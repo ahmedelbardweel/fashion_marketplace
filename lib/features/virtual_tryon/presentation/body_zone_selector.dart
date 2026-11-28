@@ -114,9 +114,15 @@ class _InteractiveBodyZoneSelectorState
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: AppColors.surface,
-      builder: (context) => FractionallySizedBox(
-        heightFactor: .94,
-        child: MeasurementEditor(
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) => SafeArea(
+        top: true,
+        bottom: true,
+        child: FractionallySizedBox(
+          heightFactor: .88,
+          child: MeasurementEditor(
           initial: editing?.measurements,
           initialLabel: editing?.label,
           showProfileLabel: true,
@@ -140,6 +146,7 @@ class _InteractiveBodyZoneSelectorState
               setState(() => _profileCollection = updated);
             }
           },
+        ),
         ),
       ),
     );

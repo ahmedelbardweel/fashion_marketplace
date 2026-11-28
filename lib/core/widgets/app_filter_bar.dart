@@ -197,6 +197,7 @@ class _AppSearchFieldState extends State<AppSearchField> {
       child: TextField(
         controller: _controller,
         autofocus: widget.autofocus,
+        onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
         onChanged: (text) {
           if (text.isEmpty) {
             ActiveVisualSearchStore.instance.clear();
@@ -204,7 +205,10 @@ class _AppSearchFieldState extends State<AppSearchField> {
           setState(() {});
           widget.onChanged(text);
         },
-        onSubmitted: widget.onSubmitted,
+        onSubmitted: (value) {
+          FocusManager.instance.primaryFocus?.unfocus();
+          widget.onSubmitted?.call(value);
+        },
         textInputAction: TextInputAction.search,
         cursorColor: InputDesign.cursor,
         style: TextStyle(
@@ -1304,6 +1308,11 @@ class AppFilterRangeInputs extends StatelessWidget {
             Expanded(
               child: TextField(
                 controller: minController,
+                textInputAction: TextInputAction.done,
+                onTapOutside: (_) =>
+                    FocusManager.instance.primaryFocus?.unfocus(),
+                onSubmitted: (_) =>
+                    FocusManager.instance.primaryFocus?.unfocus(),
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
@@ -1320,6 +1329,11 @@ class AppFilterRangeInputs extends StatelessWidget {
             Expanded(
               child: TextField(
                 controller: maxController,
+                textInputAction: TextInputAction.done,
+                onTapOutside: (_) =>
+                    FocusManager.instance.primaryFocus?.unfocus(),
+                onSubmitted: (_) =>
+                    FocusManager.instance.primaryFocus?.unfocus(),
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),

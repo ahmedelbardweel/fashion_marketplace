@@ -608,7 +608,7 @@ abstract final class SheetDesign {
   static Color get handle => AppPalette.gray300;
   static const double handleWidth = 40;
   static const double handleHeight = 4;
-  static const double maxHeightFactor = 0.92;
+  static const double maxHeightFactor = 0.88;
   static const double titleSize = 18;
   static const FontWeight titleWeight = AppFont.bold;
 }

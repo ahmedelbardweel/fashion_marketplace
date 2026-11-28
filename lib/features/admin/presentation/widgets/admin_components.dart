@@ -8,6 +8,7 @@ import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_empty.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
+import '../../../../core/widgets/app_text_field.dart';
 import '../../../../core/widgets/receipt_image_viewer.dart';
 import '../../../auth/domain/models/app_user.dart';
 import '../../../shop/domain/models/shop.dart';
@@ -883,14 +884,13 @@ Future<void> showAdminOrderStatusSheet(
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
                                   children: [
-                                    TextField(
+                                    AppTextField(
                                       controller: noteCtrl,
+                                      label: 'سبب المشكلة في الحوالة',
+                                      hint:
+                                          'مثال: المبلغ المحوّل ناقص أو صورة الإشعار غير واضحة',
+                                      prefixIcon: AppIcons.notes,
                                       maxLines: 3,
-                                      decoration: InputDecoration(
-                                        hintText:
-                                            'مثال: المبلغ المحوّل ناقص أو صورة الإشعار غير واضحة'
-                                                .tr,
-                                      ),
                                     ),
                                     const SizedBox(height: AppSpacing.md),
                                     AppButton(

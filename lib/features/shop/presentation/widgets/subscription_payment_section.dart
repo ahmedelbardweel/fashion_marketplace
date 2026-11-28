@@ -454,6 +454,11 @@ class TransferReceiptUploader extends StatelessWidget {
               enabled: enabled,
               minLines: 2,
               maxLines: 3,
+              textInputAction: TextInputAction.done,
+              onTapOutside: (_) =>
+                  FocusManager.instance.primaryFocus?.unfocus(),
+              onSubmitted: (_) =>
+                  FocusManager.instance.primaryFocus?.unfocus(),
               style: TextStyle(fontSize: 13, color: AppColors.text),
               decoration: InputDecoration(
                 isDense: true,

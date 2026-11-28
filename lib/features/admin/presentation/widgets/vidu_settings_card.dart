@@ -12,6 +12,8 @@ import '../../../../core/utils/snackbar_utils.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_empty.dart';
+import '../../../../core/widgets/app_skeleton.dart';
+import '../../../../core/widgets/app_text_field.dart';
 import '../../domain/models/decart_settings_status.dart';
 import '../providers/admin_providers.dart';
 
@@ -164,12 +166,12 @@ class ViduCreditsInlineBanner extends ConsumerWidget {
                         ref.invalidate(adminViduKeysProvider);
                       }),
                 icon: isLoading
-                    ? SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
+                    ? AppSkeleton(
+                        enabled: true,
+                        child: Icon(
+                          AppIcons.refresh,
                           color: AppColors.primary,
+                          size: 20,
                         ),
                       )
                     : Icon(AppIcons.refresh, color: AppColors.icon, size: 20),
@@ -430,17 +432,16 @@ class _ViduSettingsCardState extends ConsumerState<ViduSettingsCard> {
               context,
             ).textTheme.titleSmall?.copyWith(fontWeight: AppFont.bold),
           ),
-          const SizedBox(height: AppSpacing.xs),
-          TextFormField(
+          const SizedBox(height: AppSpacing.sm),
+          AppTextField(
             controller: _labelController,
             enabled: !_saving,
-            decoration: InputDecoration(
-              labelText: 'اسم تعريفي للمفتاح (اختياري)'.tr,
-              hintText: 'مثال: حساب Vidu أساسي / احتياطي 2'.tr,
-            ),
+            label: 'اسم تعريفي للمفتاح (اختياري)',
+            hint: 'مثال: حساب Vidu أساسي / احتياطي 2',
+            prefixIcon: AppIcons.notes,
           ),
-          const SizedBox(height: AppSpacing.sm),
-          TextFormField(
+          const SizedBox(height: AppSpacing.md),
+          AppTextField(
             controller: _keyController,
             obscureText: true,
             autocorrect: false,
@@ -448,10 +449,10 @@ class _ViduSettingsCardState extends ConsumerState<ViduSettingsCard> {
             autofillHints: const [],
             textDirection: TextDirection.ltr,
             enabled: !_saving,
-            decoration: InputDecoration(
-              labelText: 'مفتاح Vidu الجديد'.tr,
-              hintText: 'vda_…',
-            ),
+            label: 'مفتاح Vidu الجديد',
+            hint: 'vda_…',
+            prefixIcon: AppIcons.lock,
+            errorMaxLines: 2,
             validator: (value) =>
                 RegExp(
                   r'^vda_[A-Za-z0-9][A-Za-z0-9_-]{2,63}_[A-Za-z0-9_-]{16,512}$',
@@ -459,7 +460,7 @@ class _ViduSettingsCardState extends ConsumerState<ViduSettingsCard> {
                 ? null
                 : 'أدخل مفتاح Vidu رسمي صالح يبدأ بـ vda_'.tr,
           ),
-          const SizedBox(height: AppSpacing.xs),
+          const SizedBox(height: AppSpacing.sm),
           Text(
             'تُحفظ جميع مفاتيح Vidu مشفّرة في السيرفر (Vault)، ويقوم النظام تلقائياً بقراءة مجموع التوكن والانتقال للمفتاح التالي فور نفاد أي مفتاح دون انقطاع للعميل.'
                 .tr,

@@ -45,11 +45,15 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
 
   DecartVtonSdkService? _decartService;
   ViduLiveTryonSession? _viduService;
+  DecartTryonNotifier? _cachedController;
   TryonProvider _boundProvider = TryonProvider.decart;
   bool _listenersBound = false;
 
-  DecartTryonNotifier get _controller =>
-      ref.read(decartTryonProvider(widget.productId).notifier);
+  DecartTryonNotifier get _controller {
+    final notifier = ref.read(decartTryonProvider(widget.productId).notifier);
+    _cachedController = notifier;
+    return notifier;
+  }
 
   bool get _isVidu => _viduService != null;
   ValueNotifier<bool> get _isGeneratingListenable =>
@@ -81,6 +85,9 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
     _isGeneratingListenable.addListener(_generationChanged);
     _qualityListenable.addListener(_generationChanged);
     _sessionConfigListenable.addListener(_configChanged);
+    _cachedController = ref.read(
+      decartTryonProvider(widget.productId).notifier,
+    );
     _listenersBound = true;
   }
 
@@ -605,50 +612,57 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (sheetContext) => Consumer(
-        builder: (context, ref, _) {
-          final currentState = ref.watch(decartTryonProvider(widget.productId));
-          return DraggableScrollableSheet(
-            expand: false,
-            initialChildSize: 0.78,
-            minChildSize: 0.55,
-            maxChildSize: 0.92,
-            builder: (context, _) => Column(
-              children: [
-                const SizedBox(height: 10),
-                Container(
-                  width: 44,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.gray300,
-                    borderRadius: BorderRadius.circular(4),
+      builder: (sheetContext) => SafeArea(
+        top: true,
+        bottom: true,
+        child: Consumer(
+          builder: (context, ref, _) {
+            final currentState = ref.watch(
+              decartTryonProvider(widget.productId),
+            );
+            return DraggableScrollableSheet(
+              expand: false,
+              initialChildSize: 0.78,
+              minChildSize: 0.55,
+              maxChildSize: 0.88,
+              builder: (context, _) => Column(
+                children: [
+                  const SizedBox(height: 10),
+                  Container(
+                    width: 44,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.gray300,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                Expanded(
-                  child: InteractiveBodyZoneSelector(
-                    measurementProfileId:
-                        ref.watch(authControllerProvider).user?.id ?? 'guest',
-                    selectedZone: currentState.effectiveZone,
-                    selectedProduct: currentState.selectedProduct,
-                    availableProducts: currentState.availableProducts,
-                    onZoneSelected: (zone) {
-                      _controller.selectBodyZone(zone);
-                    },
-                    onProductSelected: (product) {
-                      _controller.selectGarment(product);
-                    },
-                    onContinue: () => Navigator.of(sheetContext).pop(),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: InteractiveBodyZoneSelector(
+                      measurementProfileId:
+                          ref.watch(authControllerProvider).user?.id ?? 'guest',
+                      selectedZone: currentState.effectiveZone,
+                      selectedProduct: currentState.selectedProduct,
+                      availableProducts: currentState.availableProducts,
+                      onZoneSelected: (zone) {
+                        _controller.selectBodyZone(zone);
+                      },
+                      onProductSelected: (product) {
+                        _controller.selectGarment(product);
+                      },
+                      onContinue: () => Navigator.of(sheetContext).pop(),
+                    ),
                   ),
-                ),
-              ],
-            ),
-          );
-        },
+                ],
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -656,6 +670,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
   void _openLightingTipsSheet(BuildContext context, TryonBodyZone activeZone) {
     showModalBottomSheet<void>(
       context: context,
+      useSafeArea: true,
       backgroundColor: const Color(0xFF121212),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -813,6 +828,9 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
 
   @override
   void dispose() {
+    final wasClosing = _closing;
+    _closing = true;
+    _started = false;
     _performance.stop();
     _disableRingLight(updateUi: false);
     _warmupTimer?.cancel();
@@ -826,8 +844,11 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
     _zoomNotifier.dispose();
     _switchingCameraNotifier.dispose();
     _cameraFlipTurnsNotifier.dispose();
-    if (_ready && !_closing) {
-      final controller = _controller;
+    // Never call `ref.read` inside `dispose()`; use cached notifier reference
+    // so `super.dispose()` always completes and unmounts Riverpod listeners.
+    final controller = _cachedController;
+    _cachedController = null;
+    if (_ready && !wasClosing && controller != null) {
       Future<void>.delayed(const Duration(milliseconds: 50), () {
         if (controller.mounted) {
           unawaited(controller.suspend());

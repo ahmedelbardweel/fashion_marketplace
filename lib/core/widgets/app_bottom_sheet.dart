@@ -13,9 +13,10 @@ class AppBottomSheet {
     bool isDismissible = true,
     bool enableDrag = true,
     bool isScrollControlled = true,
-    bool useSafeArea = false,
+    bool useSafeArea = true,
     double? maxHeightFactor,
   }) {
+    final topSafeInset = MediaQuery.paddingOf(context).top;
     return showModalBottomSheet<T>(
       context: context,
       isDismissible: isDismissible,
@@ -26,24 +27,41 @@ class AppBottomSheet {
       barrierColor: SheetDesign.scrim,
       builder: (context) {
         final media = MediaQuery.of(context);
-        final maxHeight =
-            media.size.height * (maxHeightFactor ?? SheetDesign.maxHeightFactor);
+        final safeMaxHeight =
+            (media.size.height - topSafeInset - AppSpacing.md).clamp(
+              240.0,
+              media.size.height,
+            );
+        final requestedMaxHeight =
+            media.size.height *
+            (maxHeightFactor ?? SheetDesign.maxHeightFactor);
+        final maxHeight = requestedMaxHeight < safeMaxHeight
+            ? requestedMaxHeight
+            : safeMaxHeight;
 
-        return Padding(
-          padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: maxHeight),
-              child: Material(
-                color: SheetDesign.background,
-                shape: const RoundedRectangleBorder(
-                  borderRadius: BorderRadius.vertical(
-                    top: Radius.circular(SheetDesign.topRadius),
+        return SafeArea(
+          top: true,
+          bottom: false,
+          child: Padding(
+            padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: maxHeight),
+                child: Material(
+                  color: SheetDesign.background,
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(SheetDesign.topRadius),
+                    ),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: SafeArea(
+                    top: false,
+                    bottom: true,
+                    child: child,
                   ),
                 ),
-                clipBehavior: Clip.antiAlias,
-                child: child,
               ),
             ),
           ),

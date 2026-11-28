@@ -288,7 +288,7 @@ class _ShopProductFormScreenState extends ConsumerState<ShopProductFormScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      maxHeightFactor: 1.0,
+      maxHeightFactor: 0.88,
       child: StatefulBuilder(
         builder: (sheetCtx, setSheetState) {
           final query = searchCtrl.text.trim().toLowerCase();
@@ -1386,9 +1386,10 @@ class _ShopProductFormScreenState extends ConsumerState<ShopProductFormScreen> {
                       color: FashionColorPalette.resolveColor(v.color),
                       shape: BoxShape.circle,
                       border: Border.all(
-                        color: FashionColorPalette.isLightColor(
-                          FashionColorPalette.resolveColor(v.color),
-                        )
+                        color:
+                            FashionColorPalette.isLightColor(
+                              FashionColorPalette.resolveColor(v.color),
+                            )
                             ? AppColors.borderStrong
                             : AppColors.border,
                       ),
@@ -1788,11 +1789,7 @@ class _ShopColorSwatchOption extends StatelessWidget {
                   ),
                   alignment: Alignment.center,
                   child: selected
-                      ? Icon(
-                          Icons.check_rounded,
-                          size: 15,
-                          color: checkColor,
-                        )
+                      ? Icon(Icons.check_rounded, size: 15, color: checkColor)
                       : null,
                 ),
               ),

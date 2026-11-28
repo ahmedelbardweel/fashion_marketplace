@@ -44,6 +44,7 @@ class ViduLiveRtcHandler(private val appContext: Context) :
     private var hasRemoteFrame: Boolean = false
     private var showOriginal: Boolean = false
     private var isFrontCamera: Boolean = true
+    private var activeCameraFront: Boolean = true
     private var previewStarted: Boolean = false
     private var joinedChannel: Boolean = false
     private var lastDestroyAtMs: Long = 0L
@@ -222,11 +223,11 @@ class ViduLiveRtcHandler(private val appContext: Context) :
                         val rtc = engine
                         if (rtc != null) {
                             rtc.switchCamera()
-                            val dir = rtc.currentCameraDirection
-                            isFrontCamera =
-                                dir != AliRtcEngine.AliRtcCameraDirection.CAMERA_REAR
+                            activeCameraFront = !activeCameraFront
+                            isFrontCamera = activeCameraFront
                         } else {
                             isFrontCamera = !isFrontCamera
+                            activeCameraFront = isFrontCamera
                         }
                         result.success(isFrontCamera)
                     } catch (e: Throwable) {
@@ -345,6 +346,16 @@ class ViduLiveRtcHandler(private val appContext: Context) :
                 if (engine !== rtc) return
                 if (uid != null) {
                     emit("remoteOnline", mapOf("uid" to uid))
+                    mainHandler.post {
+                        if (engine !== rtc || !joinedChannel) return@post
+                        val isTarget =
+                            targetRenderUid.isEmpty() ||
+                                uid == targetRenderUid ||
+                                uid == boundRemoteUid
+                        if (isTarget) {
+                            attachRemoteStream(uid)
+                        }
+                    }
                 }
             }
 
@@ -410,11 +421,27 @@ class ViduLiveRtcHandler(private val appContext: Context) :
             }
         })
 
-        rtc.setChannelProfile(AliRtcEngine.AliRTCSdkChannelProfile.AliRTCSdkCommunication)
+        rtc.setChannelProfile(AliRtcEngine.AliRTCSdkChannelProfile.AliRTCSdkInteractiveLive)
+        rtc.setClientRole(AliRtcEngine.AliRTCSdkClientRole.AliRTCSdkInteractive)
         rtc.setAudioOnlyMode(false)
         rtc.setDefaultSubscribeAllRemoteAudioStreams(false)
-        rtc.setDefaultSubscribeAllRemoteVideoStreams(false)
+        rtc.setDefaultSubscribeAllRemoteVideoStreams(true)
+        rtc.subscribeAllRemoteVideoStreams(true)
         return rtc
+    }
+
+    private fun configureCameraDirectionBeforePreview(rtc: AliRtcEngine, preferFront: Boolean) {
+        try {
+            val capturerCfg = AliRtcEngine.AliEngineCameraCapturerConfiguration().apply {
+                cameraDirection = if (preferFront) {
+                    AliRtcEngine.AliRtcCameraDirection.CAMERA_FRONT
+                } else {
+                    AliRtcEngine.AliRtcCameraDirection.CAMERA_REAR
+                }
+            }
+            rtc.setCameraCapturerConfiguration(capturerCfg)
+            activeCameraFront = preferFront
+        } catch (_: Throwable) {}
     }
 
     private fun startCameraPreview(preferFront: Boolean, dataSaver: Boolean) {
@@ -424,6 +451,7 @@ class ViduLiveRtcHandler(private val appContext: Context) :
         isFrontCamera = preferFront
         hasRemoteFrame = false
         showOriginal = false
+        val wasPreviewStarted = previewStarted
         val rtc = ensureEngine()
         applyVideoEncoderProfile(dataSaver)
         val root = containerView
@@ -431,12 +459,13 @@ class ViduLiveRtcHandler(private val appContext: Context) :
             ensureTextureViews(root.context)
             rebindViewsIfNeeded()
         }
-        rtc.startPreview()
-        previewStarted = true
-        if (!preferFront && rtc.currentCameraDirection == AliRtcEngine.AliRtcCameraDirection.CAMERA_FRONT) {
+        if (!wasPreviewStarted) {
+            configureCameraDirectionBeforePreview(rtc, preferFront)
+            rtc.startPreview()
+            previewStarted = true
+        } else if (activeCameraFront != preferFront) {
             rtc.switchCamera()
-        } else if (preferFront && rtc.currentCameraDirection == AliRtcEngine.AliRtcCameraDirection.CAMERA_REAR) {
-            rtc.switchCamera()
+            activeCameraFront = preferFront
         }
         updateLayerVisibility()
     }
@@ -468,13 +497,12 @@ class ViduLiveRtcHandler(private val appContext: Context) :
         }
 
         if (!previewStarted) {
+            configureCameraDirectionBeforePreview(rtc, preferFront)
             rtc.startPreview()
             previewStarted = true
-        }
-        if (!preferFront && rtc.currentCameraDirection == AliRtcEngine.AliRtcCameraDirection.CAMERA_FRONT) {
+        } else if (activeCameraFront != preferFront) {
             rtc.switchCamera()
-        } else if (preferFront && rtc.currentCameraDirection == AliRtcEngine.AliRtcCameraDirection.CAMERA_REAR) {
-            rtc.switchCamera()
+            activeCameraFront = preferFront
         }
         rtc.publishLocalVideoStream(true)
         rtc.publishLocalAudioStream(false)

@@ -65,11 +65,20 @@ class ProductSizeChartEditor extends StatelessWidget {
                   context: context,
                   isScrollControlled: true,
                   useSafeArea: true,
-                  builder: (_) => FractionallySizedBox(
-                    heightFactor: .9,
-                    child: _SizeRowEditor(
-                      size: size,
-                      initial: rows.where((r) => r.size == size).firstOrNull,
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(24),
+                    ),
+                  ),
+                  builder: (_) => SafeArea(
+                    top: true,
+                    bottom: true,
+                    child: FractionallySizedBox(
+                      heightFactor: .88,
+                      child: _SizeRowEditor(
+                        size: size,
+                        initial: rows.where((r) => r.size == size).firstOrNull,
+                      ),
                     ),
                   ),
                 );

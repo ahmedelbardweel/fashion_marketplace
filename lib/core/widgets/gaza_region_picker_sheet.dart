@@ -151,7 +151,7 @@ Future<GazaRegion?> showGazaRegionPickerSheet({
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    maxHeightFactor: 1.0,
+    maxHeightFactor: 0.88,
     child: StatefulBuilder(
       builder: (sheetCtx, setSheetState) {
         final q = searchCtrl.text.trim().toLowerCase();

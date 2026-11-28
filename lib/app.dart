@@ -13,6 +13,7 @@ import 'core/offline/offline_providers.dart';
 import 'core/offline/offline_sync_engine.dart';
 import 'core/theme/app_design.dart';
 import 'core/theme/app_theme.dart';
+import 'core/widgets/keyboard_dismiss_host.dart';
 import 'features/admin/presentation/providers/admin_providers.dart';
 import 'features/auth/domain/models/user_role.dart';
 import 'features/auth/presentation/providers/auth_provider.dart';
@@ -247,7 +248,9 @@ class _FashionMarketplaceAppState extends ConsumerState<FashionMarketplaceApp> {
               key: ValueKey('${themeMode.name}_${locale.languageCode}'),
               child: InAppNotificationOverlay(
                 onNotificationTap: _handleNotificationTap,
-                child: child ?? const SizedBox.shrink(),
+                child: KeyboardDismissHost(
+                  child: child ?? const SizedBox.shrink(),
+                ),
               ),
             ),
           ),

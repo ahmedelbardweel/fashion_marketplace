@@ -180,7 +180,7 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      maxHeightFactor: 0.94,
+      maxHeightFactor: 0.88,
       child: AppBottomSheetScaffold(
         title: 'تجربة الملابس — Decart API'.tr,
         child: const DecartSettingsCard(embedded: true),
@@ -193,7 +193,7 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      maxHeightFactor: 0.94,
+      maxHeightFactor: 0.88,
       child: AppBottomSheetScaffold(
         title: 'تجربة الملابس — Vidu API'.tr,
         child: const ViduSettingsCard(embedded: true),
@@ -206,6 +206,7 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      maxHeightFactor: 0.88,
       child: AppBottomSheetScaffold(
         title: 'التحكم في تكلفة التجربة الافتراضية'.tr,
         child: const TryonCostControlsCard(embedded: true),
@@ -378,6 +379,8 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
               AppTextField(
                 controller: controller,
                 label: 'القيمة'.tr,
+                hint: 'أدخل قيمة الإعداد'.tr,
+                prefixIcon: AppIcons.settings,
                 validator: (value) =>
                     Validators.required(value, field: 'القيمة'.tr),
               ),

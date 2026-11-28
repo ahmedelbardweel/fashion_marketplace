@@ -9,6 +9,7 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_skeleton.dart';
+import '../../../../core/widgets/app_text_field.dart';
 import '../../domain/models/decart_settings_status.dart';
 import '../providers/admin_providers.dart';
 
@@ -195,41 +196,45 @@ class _TryonCostControlsCardState extends ConsumerState<TryonCostControlsCard> {
                           },
                   ),
                   const SizedBox(height: AppSpacing.md),
-                  TextFormField(
+                  AppTextField(
                     controller: _durationController,
                     enabled: !_saving,
+                    label: 'مدة جلسة البث المباشر (بالثواني)',
+                    hint: '30',
+                    prefixIcon: AppIcons.settings,
+                    suffixText: 'ثانية',
+                    helperText:
+                        'تُطبق على جلسات Decart وVidu المباشرة بين 10 و300 ثانية (الافتراضي 30).',
+                    helperMaxLines: 2,
+                    errorMaxLines: 2,
                     keyboardType: TextInputType.number,
                     inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: InputDecoration(
-                      labelText: 'مدة جلسة البث المباشر (بالثواني)'.tr,
-                      helperText:
-                          'تُطبق على جلسات Decart وVidu المباشرة بين 10 و300 ثانية (الافتراضي 30).'
-                              .tr,
-                    ),
                     validator: (value) {
                       final n = int.tryParse(value?.trim() ?? '');
                       if (n == null || n < 10 || n > 300) {
-                        return 'أدخل مدة بين 10 و300 ثانية.'.tr;
+                        return 'أدخل مدة بين 10 و300 ثانية.';
                       }
                       return null;
                     },
                   ),
                   const SizedBox(height: AppSpacing.md),
-                  TextFormField(
+                  AppTextField(
                     controller: _dailyLimitController,
                     enabled: !_saving,
+                    label: 'الحد اليومي للمحاولات لكل مستخدم',
+                    hint: '3',
+                    prefixIcon: AppIcons.tryOn,
+                    suffixText: 'محاولة/يوم',
+                    helperText:
+                        'يُطبق على كل من Decart وVidu بين 1 و100 محاولة يومياً (الافتراضي 3).',
+                    helperMaxLines: 2,
+                    errorMaxLines: 2,
                     keyboardType: TextInputType.number,
                     inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: InputDecoration(
-                      labelText: 'الحد اليومي للمحاولات لكل مستخدم'.tr,
-                      helperText:
-                          'يُطبق على كل من Decart وVidu بين 1 و100 محاولة يومياً (الافتراضي 3).'
-                              .tr,
-                    ),
                     validator: (value) {
                       final n = int.tryParse(value?.trim() ?? '');
                       if (n == null || n < 1 || n > 100) {
-                        return 'أدخل عدداً بين 1 و100 محاولة يومياً.'.tr;
+                        return 'أدخل عدداً بين 1 و100 محاولة يومياً.';
                       }
                       return null;
                     },

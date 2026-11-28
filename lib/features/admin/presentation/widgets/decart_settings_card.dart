@@ -12,6 +12,7 @@ import '../../../../core/utils/snackbar_utils.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_empty.dart';
+import '../../../../core/widgets/app_text_field.dart';
 import '../../domain/models/decart_settings_status.dart';
 import '../providers/admin_providers.dart';
 import 'decart_credits_badge.dart';
@@ -270,17 +271,16 @@ class _DecartSettingsCardState extends ConsumerState<DecartSettingsCard> {
               context,
             ).textTheme.titleSmall?.copyWith(fontWeight: AppFont.bold),
           ),
-          const SizedBox(height: AppSpacing.xs),
-          TextFormField(
+          const SizedBox(height: AppSpacing.sm),
+          AppTextField(
             controller: _labelController,
             enabled: !_saving,
-            decoration: InputDecoration(
-              labelText: 'اسم تعريفي للمفتاح (اختياري)'.tr,
-              hintText: 'مثال: حساب أساسي / احتياطي 2'.tr,
-            ),
+            label: 'اسم تعريفي للمفتاح (اختياري)',
+            hint: 'مثال: حساب أساسي / احتياطي 2',
+            prefixIcon: AppIcons.notes,
           ),
-          const SizedBox(height: AppSpacing.sm),
-          TextFormField(
+          const SizedBox(height: AppSpacing.md),
+          AppTextField(
             controller: _keyController,
             obscureText: true,
             autocorrect: false,
@@ -288,10 +288,10 @@ class _DecartSettingsCardState extends ConsumerState<DecartSettingsCard> {
             autofillHints: const [],
             textDirection: TextDirection.ltr,
             enabled: !_saving,
-            decoration: InputDecoration(
-              labelText: 'مفتاح Decart الجديد'.tr,
-              hintText: 'dct_wasla_…',
-            ),
+            label: 'مفتاح Decart الجديد',
+            hint: 'dct_wasla_…',
+            prefixIcon: AppIcons.lock,
+            errorMaxLines: 2,
             validator: (value) =>
                 RegExp(
                   r'^dct_[A-Za-z0-9][A-Za-z0-9-]{0,63}_[A-Za-z0-9_-]{20,512}$',
@@ -300,7 +300,7 @@ class _DecartSettingsCardState extends ConsumerState<DecartSettingsCard> {
                 : 'أدخل مفتاح Decart صالحاً يبدأ بـ dct_ (مثل dct_wasla_ أو dct_app_)'
                       .tr,
           ),
-          const SizedBox(height: AppSpacing.xs),
+          const SizedBox(height: AppSpacing.sm),
           Text(
             'تُحفظ جميع المفاتيح مشفّرة في السيرفر، ويقوم النظام تلقائياً بحساب مجموع التوكن والانتقال للمفتاح التالي فور نفاد أي مفتاح دون انقطاع للعميل.'
                 .tr,

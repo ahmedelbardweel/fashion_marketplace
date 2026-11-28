@@ -600,6 +600,16 @@ private final class ViduLiveRtcHandler: NSObject, FlutterStreamHandler, AliRtcEn
 
   func onRemoteUser(onLineNotify uid: String, elapsed: Int32) {
     emit("remoteOnline", extras: ["uid": uid])
+    DispatchQueue.main.async { [weak self] in
+      guard let self = self else { return }
+      let isTarget =
+        self.targetRenderUid.isEmpty ||
+        uid == self.targetRenderUid ||
+        uid == self.boundRemoteUid
+      if isTarget {
+        self.attachRemoteStream(uid: uid)
+      }
+    }
   }
 
   func onRemoteUserOffLineNotify(_ uid: String, offlineReason reason: AliRtcUserOfflineReason) {

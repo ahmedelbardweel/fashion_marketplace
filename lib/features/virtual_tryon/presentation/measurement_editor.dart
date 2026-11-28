@@ -103,7 +103,7 @@ class _MeasurementEditorState extends State<MeasurementEditor> {
     controller: _fields[field],
     enabled: !_saving,
     keyboardType: const TextInputType.numberWithOptions(decimal: true),
-    textInputAction: TextInputAction.next,
+    textInputAction: TextInputAction.done,
     onChanged: (_) => setState(() {}),
     label: measureLabel(context, field),
     prefixIcon: AppIcons.ruler,
@@ -253,7 +253,11 @@ class _MeasurementEditorState extends State<MeasurementEditor> {
                           key: const ValueKey('measurement-profile-label'),
                           controller: _labelController,
                           enabled: !_saving,
-                          textInputAction: TextInputAction.next,
+                          textInputAction: TextInputAction.done,
+                          onTapOutside: (_) =>
+                              FocusManager.instance.primaryFocus?.unfocus(),
+                          onSubmitted: (_) =>
+                              FocusManager.instance.primaryFocus?.unfocus(),
                           decoration: InputDecoration(
                             labelText: _t(
                               'اسم الشخص (اختياري)',

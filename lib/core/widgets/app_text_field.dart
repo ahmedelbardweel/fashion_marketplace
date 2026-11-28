@@ -10,6 +10,9 @@ class AppTextField extends StatelessWidget {
     this.label,
     this.hint,
     this.obscureText = false,
+    this.autocorrect = true,
+    this.enableSuggestions = true,
+    this.textDirection,
     this.keyboardType,
     this.textInputAction,
     this.validator,
@@ -32,6 +35,9 @@ class AppTextField extends StatelessWidget {
   final String? label;
   final String? hint;
   final bool obscureText;
+  final bool autocorrect;
+  final bool enableSuggestions;
+  final TextDirection? textDirection;
   final TextInputType? keyboardType;
   final TextInputAction? textInputAction;
   final String? Function(String?)? validator;
@@ -68,8 +74,12 @@ class AppTextField extends StatelessWidget {
           controller: controller,
           focusNode: focusNode,
           obscureText: obscureText,
+          autocorrect: autocorrect,
+          enableSuggestions: enableSuggestions,
+          textDirection: textDirection,
           keyboardType: keyboardType,
-          textInputAction: textInputAction,
+          textInputAction: textInputAction ?? TextInputAction.done,
+          onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
           validator: validator == null
               ? null
               : (val) {
@@ -77,7 +87,13 @@ class AppTextField extends StatelessWidget {
                   return res == null ? null : AppLang.tr(res);
                 },
           onChanged: onChanged,
-          onFieldSubmitted: onFieldSubmitted,
+          onFieldSubmitted: (value) {
+            if ((textInputAction ?? TextInputAction.done) ==
+                TextInputAction.done) {
+              FocusManager.instance.primaryFocus?.unfocus();
+            }
+            onFieldSubmitted?.call(value);
+          },
           enabled: enabled,
           autofillHints: autofillHints,
           maxLines: obscureText ? 1 : maxLines,

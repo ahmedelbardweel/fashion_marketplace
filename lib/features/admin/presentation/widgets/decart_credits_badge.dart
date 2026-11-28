@@ -9,6 +9,7 @@ import '../../../../core/utils/snackbar_utils.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_empty.dart';
+import '../../../../core/widgets/app_skeleton.dart';
 import '../../domain/models/decart_settings_status.dart';
 import '../providers/admin_providers.dart';
 import 'decart_settings_card.dart';
@@ -229,12 +230,11 @@ class _TryonProviderSwitcherWidgetState
                 ),
               ),
               if (_switching)
-                SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: AppColors.primary,
+                AppSkeleton(
+                  enabled: true,
+                  child: AppStatusBadge(
+                    label: active.displayName,
+                    tone: BadgeTone.primary,
                   ),
                 )
               else
@@ -522,12 +522,12 @@ class DecartCreditsInlineBanner extends ConsumerWidget {
                         ref.invalidate(adminDecartKeysProvider);
                       }),
                 icon: isLoading
-                    ? SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
+                    ? AppSkeleton(
+                        enabled: true,
+                        child: Icon(
+                          AppIcons.refresh,
                           color: AppColors.primary,
+                          size: 20,
                         ),
                       )
                     : Icon(AppIcons.refresh, color: AppColors.icon, size: 20),

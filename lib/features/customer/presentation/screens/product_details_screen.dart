@@ -408,7 +408,7 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                 top: true,
                 bottom: true,
                 child: SizedBox(
-                  height: MediaQuery.of(ctx).size.height * 0.90,
+                  height: MediaQuery.of(ctx).size.height * 0.85,
                   child: Column(
                     children: [
                       // Handle & Header
@@ -526,6 +526,15 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                                   TextField(
                                     controller: commentController,
                                     maxLines: 3,
+                                    textInputAction: TextInputAction.done,
+                                    onTapOutside: (_) => FocusManager
+                                        .instance
+                                        .primaryFocus
+                                        ?.unfocus(),
+                                    onSubmitted: (_) => FocusManager
+                                        .instance
+                                        .primaryFocus
+                                        ?.unfocus(),
                                     style: Theme.of(ctx).textTheme.bodyMedium
                                         ?.copyWith(color: AppColors.text),
                                     decoration: InputDecoration(
