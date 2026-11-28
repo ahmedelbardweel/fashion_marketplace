@@ -79,6 +79,7 @@ class ViduLiveRtcHandler(private val appContext: Context) :
 
     private fun ensureTextureViews(context: Context) {
         val root = containerView ?: return
+        val rtc = engine ?: return
         if (localTextureView != null && remoteTextureView != null) return
 
         root.removeAllViews()
@@ -87,11 +88,14 @@ class ViduLiveRtcHandler(private val appContext: Context) :
             ViewGroup.LayoutParams.MATCH_PARENT,
         )
 
-        val localTv = TextureView(context).apply {
+        // AliRTC's native C++ renderer invokes JNI `setNative(long)` on the view,
+        // so the TextureViews MUST be created via `rtc.createRenderTextureView(context)`
+        // rather than a plain `android.view.TextureView(context)`.
+        val localTv = (rtc.createRenderTextureView(context) ?: TextureView(context)).apply {
             layoutParams = matchParent
             visibility = View.VISIBLE
         }
-        val remoteTv = TextureView(context).apply {
+        val remoteTv = (rtc.createRenderTextureView(context) ?: TextureView(context)).apply {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -492,6 +496,10 @@ class ViduLiveRtcHandler(private val appContext: Context) :
 
     private fun attachRemoteStream(uid: String) {
         val rtc = engine ?: return
+        val root = containerView
+        if (root != null) {
+            ensureTextureViews(root.context)
+        }
         val remoteTv = remoteTextureView ?: return
         boundRemoteUid = uid
         val remoteCanvas = AliRtcEngine.AliRtcVideoCanvas().apply {
@@ -507,9 +515,23 @@ class ViduLiveRtcHandler(private val appContext: Context) :
         previewStarted = false
         joinedChannel = false
         val rtc = engine ?: return
+        val prevRemoteUid = boundRemoteUid
         engine = null
         boundRemoteUid = null
         hasRemoteFrame = false
+        localTextureView = null
+        remoteTextureView = null
+        try {
+            containerView?.removeAllViews()
+        } catch (_: Throwable) {}
+        try {
+            rtc.setLocalViewConfig(null, AliRtcEngine.AliRtcVideoTrack.AliRtcVideoTrackCamera)
+        } catch (_: Throwable) {}
+        if (prevRemoteUid != null) {
+            try {
+                rtc.setRemoteViewConfig(null, prevRemoteUid, AliRtcEngine.AliRtcVideoTrack.AliRtcVideoTrackCamera)
+            } catch (_: Throwable) {}
+        }
         try {
             rtc.stopPreview()
         } catch (_: Throwable) {}
