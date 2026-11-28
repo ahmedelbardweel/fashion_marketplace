@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
@@ -8,21 +6,33 @@ import 'package:path/path.dart' as p;
 /// upload/download size for weak or metered internet connections.
 enum ImageCompressPreset {
   /// Product photos, covers, gallery & catalog images (max 1200px, JPEG 82).
-  product(maxDimension: 1200, jpegQuality: 82, preserveAlphaIfTransparent: true),
+  product(
+    maxDimension: 1200,
+    jpegQuality: 82,
+    preserveAlphaIfTransparent: true,
+  ),
 
   /// Home & promo banners (max 1440px, JPEG 82).
-  banner(maxDimension: 1440, jpegQuality: 82, preserveAlphaIfTransparent: false),
+  banner(
+    maxDimension: 1440,
+    jpegQuality: 82,
+    preserveAlphaIfTransparent: false,
+  ),
 
   /// Transfer receipts & verification documents (max 1280px, JPEG 80 — text stays crisp).
-  receipt(maxDimension: 1280, jpegQuality: 80, preserveAlphaIfTransparent: false),
+  receipt(
+    maxDimension: 1280,
+    jpegQuality: 80,
+    preserveAlphaIfTransparent: false,
+  ),
 
   /// Shop logos (max 512px, preserves transparent PNG cutouts).
   logo(maxDimension: 512, jpegQuality: 85, preserveAlphaIfTransparent: true),
 
-  /// Virtual Try-On garment reference sent to Lucy VTON (max 768px, JPEG 82 -> ~60-90 KB).
+  /// Virtual Try-On garment reference sent to Lucy VTON (max 640px, JPEG 78 -> ~35-55 KB).
   tryonGarment(
-    maxDimension: 768,
-    jpegQuality: 82,
+    maxDimension: 640,
+    jpegQuality: 78,
     preserveAlphaIfTransparent: false,
   ),
 
@@ -65,6 +75,7 @@ class _CompressJob {
     required this.jpegQuality,
     required this.preserveAlphaIfTransparent,
     required this.preferPng,
+    this.maxDecodedPixels,
   });
 
   final Uint8List bytes;
@@ -72,6 +83,7 @@ class _CompressJob {
   final int jpegQuality;
   final bool preserveAlphaIfTransparent;
   final bool preferPng;
+  final int? maxDecodedPixels;
 }
 
 class _CompressOutput {
@@ -90,9 +102,26 @@ class _CompressOutput {
 /// never drops frames on the UI thread.
 _CompressOutput _compressInIsolate(_CompressJob job) {
   try {
-    final decodedRaw = img.decodeImage(job.bytes);
+    final decoder = img.findDecoderForData(job.bytes);
+    if (job.maxDecodedPixels != null) {
+      final info = decoder?.startDecode(job.bytes);
+      if (info == null ||
+          info.width <= 0 ||
+          info.height <= 0 ||
+          info.width * info.height > job.maxDecodedPixels! ||
+          info.numFrames > 1) {
+        throw const FormatException('Try-on reference exceeds decode budget');
+      }
+    }
+    final decodedRaw = job.maxDecodedPixels == null
+        ? img.decodeImage(job.bytes)
+        : decoder?.decode(job.bytes, frame: 0);
     if (decodedRaw == null) {
-      return _CompressOutput(bytes: job.bytes, isPng: job.preferPng, changed: false);
+      return _CompressOutput(
+        bytes: job.bytes,
+        isPng: job.preferPng,
+        changed: false,
+      );
     }
 
     // Normalize phone camera EXIF rotation so photos never upload sideways.
@@ -152,6 +181,7 @@ _CompressOutput _compressInIsolate(_CompressJob job) {
 
     return _CompressOutput(bytes: encoded, isPng: keepPng, changed: true);
   } catch (_) {
+    if (job.maxDecodedPixels != null) rethrow;
     return _CompressOutput(
       bytes: job.bytes,
       isPng: job.preferPng,
@@ -196,10 +226,7 @@ class AppImageCompressor {
   /// enough to store directly without burning CPU on re-encoding.
   static const int diskCacheSkipBytes = 160 * 1024;
 
-  static bool isCompressibleImage({
-    String? fileName,
-    String? contentType,
-  }) {
+  static bool isCompressibleImage({String? fileName, String? contentType}) {
     final ct = contentType?.toLowerCase().trim() ?? '';
     if (ct.isNotEmpty) {
       if (ct.contains('svg') || ct.contains('gif')) return false;
@@ -219,8 +246,7 @@ class AppImageCompressor {
     String? contentType,
     ImageCompressPreset preset = ImageCompressPreset.product,
   }) async {
-    final fallbackContentType =
-        (contentType?.trim().isNotEmpty ?? false)
+    final fallbackContentType = (contentType?.trim().isNotEmpty ?? false)
         ? contentType!.trim()
         : _guessContentType(fileName);
 
@@ -288,6 +314,9 @@ class AppImageCompressor {
         jpegQuality: preset.jpegQuality,
         preserveAlphaIfTransparent: preset.preserveAlphaIfTransparent,
         preferPng: preferPng,
+        maxDecodedPixels: preset == ImageCompressPreset.tryonGarment
+            ? 12 * 1024 * 1024
+            : null,
       ),
     );
     return output.bytes;
@@ -300,6 +329,8 @@ class AppImageCompressor {
     try {
       return await compute(_compressInIsolate, job);
     } catch (_) {
+      // Never retry expensive or rejected try-on decoding on the UI isolate.
+      if (job.maxDecodedPixels != null) rethrow;
       return _compressInIsolate(job);
     }
   }

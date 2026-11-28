@@ -1,30 +1,19 @@
 import 'dart:async';
 
-import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../config/supabase_config.dart';
 import '../notifications/push_notification_service.dart';
 import '../offline/offline_image_cache_service.dart';
 import '../offline/offline_sync_engine.dart';
 
 /// Bandwidth profile for live Virtual Try-On sessions.
 ///
-/// [dataSaver] is the default so weak/metered networks (e.g. mobile 3G/4G)
-/// stay stable with >60% less upload bandwidth than full 2 Mbps / 30 fps.
+/// [dataSaver] is the default so weak/metered networks and mid-range phones
+/// request less encoding and upload work. Actual resource use is device-dependent.
 enum TryonBandwidthMode {
-  dataSaver(
-    maxBitrate: 800000,
-    maxFramerate: 15,
-    connectTimeoutMs: 60000,
-  ),
-  highQuality(
-    maxBitrate: 1800000,
-    maxFramerate: 24,
-    connectTimeoutMs: 45000,
-  );
+  dataSaver(maxBitrate: 650000, maxFramerate: 15, connectTimeoutMs: 60000),
+  highQuality(maxBitrate: 1200000, maxFramerate: 20, connectTimeoutMs: 45000);
 
   const TryonBandwidthMode({
     required this.maxBitrate,
@@ -52,97 +41,43 @@ class TryonNetworkFocus {
 
   static final TryonNetworkFocus instance = TryonNetworkFocus._();
 
-  static const int _fastWifiRttThresholdMs = 380;
-
   int _activeCount = 0;
   bool _pausedRealtime = false;
   String? _realtimeUserId;
   String? _realtimeRole;
-  bool _manualOverride = false;
-  bool _probing = false;
+  bool _deviceConstrained = false;
 
   final ValueNotifier<TryonBandwidthMode> bandwidthMode =
       ValueNotifier<TryonBandwidthMode>(TryonBandwidthMode.dataSaver);
 
   bool get isActive => _activeCount > 0;
 
-  /// Lightweight, zero-payload network check run ONLY BEFORE starting Try-On
-  /// (never during an active session).
-  ///
-  /// Defaults safely to [TryonBandwidthMode.dataSaver]. Upgrades to
-  /// [TryonBandwidthMode.highQuality] only when connected over Wi-Fi/Ethernet
-  /// with a fast, low-latency HEAD probe (<= 380 ms).
+  /// Start conservatively. A quick HTTP ping cannot establish sustained
+  /// upload capacity, encoder capability, or thermal headroom.
   Future<TryonBandwidthMode> autoDetectBandwidthMode({
     bool resetManualOverride = false,
   }) async {
-    if (resetManualOverride) {
-      _manualOverride = false;
+    if (resetManualOverride && !isActive) {
+      _deviceConstrained = false;
       bandwidthMode.value = TryonBandwidthMode.dataSaver;
-    }
-    if (isActive || _manualOverride || _probing) {
-      return bandwidthMode.value;
-    }
-
-    _probing = true;
-    try {
-      final results = await Connectivity()
-          .checkConnectivity()
-          .timeout(const Duration(seconds: 2));
-      final isFastInterface =
-          results.contains(ConnectivityResult.wifi) ||
-          results.contains(ConnectivityResult.ethernet);
-
-      // On cellular or offline/unknown interfaces, always stay on Data Saver.
-      if (!isFastInterface) {
-        if (!_manualOverride && !isActive) {
-          bandwidthMode.value = TryonBandwidthMode.dataSaver;
-        }
-        return bandwidthMode.value;
-      }
-
-      // Single 0-byte HEAD probe to measure real link latency without downloading data.
-      final baseUrl = SupabaseConfig.url.trim();
-      if (baseUrl.isEmpty) return bandwidthMode.value;
-      final anonKey = SupabaseConfig.anonKey.trim();
-      final sw = Stopwatch()..start();
-      final response = await http
-          .head(
-            Uri.parse('$baseUrl/rest/v1/'),
-            headers: {if (anonKey.isNotEmpty) 'apikey': anonKey},
-          )
-          .timeout(const Duration(milliseconds: 1500));
-      sw.stop();
-
-      if (!_manualOverride && !isActive) {
-        final fastLink =
-            response.statusCode > 0 &&
-            response.statusCode < 500 &&
-            sw.elapsedMilliseconds <= _fastWifiRttThresholdMs;
-        bandwidthMode.value = fastLink
-            ? TryonBandwidthMode.highQuality
-            : TryonBandwidthMode.dataSaver;
-      }
-    } catch (_) {
-      // Any timeout or jitter keeps the safe Data Saver default.
-      if (!_manualOverride && !isActive) {
-        bandwidthMode.value = TryonBandwidthMode.dataSaver;
-      }
-    } finally {
-      _probing = false;
     }
     return bandwidthMode.value;
   }
 
+  void constrainForDevicePressure() {
+    // Latch for this room visit; avoid quality oscillation under pressure.
+    _deviceConstrained = true;
+    bandwidthMode.value = TryonBandwidthMode.dataSaver;
+  }
+
   void setManualBandwidthMode(TryonBandwidthMode mode) {
-    _manualOverride = true;
-    bandwidthMode.value = mode;
+    bandwidthMode.value = _deviceConstrained
+        ? TryonBandwidthMode.dataSaver
+        : mode;
   }
 
   /// Grants exclusive in-app bandwidth focus to the active Try-On session.
-  void acquire({
-    String? userId,
-    String? userRole,
-  }) {
+  void acquire({String? userId, String? userRole}) {
     _activeCount++;
     if (_activeCount > 1) return;
 
@@ -154,7 +89,9 @@ class TryonNetworkFocus {
         _realtimeUserId = userId;
         _realtimeRole = userRole;
         _pausedRealtime = true;
-        unawaited(PushNotificationService.instance.stopRealtimeListener(client));
+        unawaited(
+          PushNotificationService.instance.stopRealtimeListener(client),
+        );
       } catch (_) {
         _pausedRealtime = false;
       }

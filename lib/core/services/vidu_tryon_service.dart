@@ -29,11 +29,7 @@ enum ViduLiveStatus {
 }
 
 class ViduTryonException implements Exception {
-  const ViduTryonException(
-    this.message, {
-    this.code,
-    this.dailyLimit,
-  });
+  const ViduTryonException(this.message, {this.code, this.dailyLimit});
 
   final String message;
   final String? code;
@@ -76,8 +72,61 @@ class ViduLiveSessionData {
 ///    for `conn_init`, free live `switch_prompt` garment swaps, and `hangup`.
 /// 3) Streams live video via native Android AliRTC (`AliVCSDK_ARTC`).
 class ViduLiveService {
-  ViduLiveService({SupabaseClient? client})
-    : _client = client ?? SupabaseConfig.client;
+  ViduLiveService({
+    SupabaseClient? client,
+    this.ensureOnline,
+    this.ensureCameraPermission,
+    this.createSession,
+    this.endSession,
+    this.isPlatformSupported,
+  }) : _client = client ?? SupabaseConfig.client;
+
+  final Future<void> Function()? ensureOnline;
+  final Future<bool> Function()? ensureCameraPermission;
+  final Future<Map<String, dynamic>> Function(String)? createSession;
+  final Future<void> Function(String, bool)? endSession;
+  final bool? isPlatformSupported;
+  bool get _nativeSupported =>
+      isPlatformSupported ??
+      (!kIsWeb && (io.Platform.isAndroid || io.Platform.isIOS));
+
+  Future<ViduLiveSessionData>? _starting;
+  Future<void>? _stopping;
+  Future<void>? _disposing;
+  // AliRTC owns a process-wide engine; even successive service instances must
+  // finish native leave before another preview/join touches that engine.
+  static Future<void> _nativeTail = Future<void>.value();
+  static ViduLiveService? _nativeOwner;
+  Future<T?> _native<T>(String method, [Map<String, dynamic>? args]) {
+    final operation = _nativeTail.then<T?>((_) async {
+      if (method == 'startPreview' || method == 'join') {
+        if (_disposed || !_active) {
+          throw const ViduTryonException('تم إلغاء الجلسة.', code: 'cancelled');
+        }
+        if (_nativeOwner != null && !identical(_nativeOwner, this)) {
+          throw const ViduTryonException(
+            'الكاميرا قيد الاستخدام. أعد المحاولة بعد قليل.',
+            code: 'camera_busy',
+          );
+        }
+        _nativeOwner = this;
+      } else if (!identical(_nativeOwner, this)) {
+        // An obsolete/disposed room must never tear down another room's engine.
+        return null;
+      }
+      try {
+        return await _rtcMethods.invokeMethod<T>(method, args);
+      } finally {
+        if (method == 'leave' && identical(_nativeOwner, this))
+          _nativeOwner = null;
+      }
+    });
+    _nativeTail = operation.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    return operation;
+  }
 
   static const MethodChannel _rtcMethods = MethodChannel(
     'fashion/vidu_rtc/methods',
@@ -106,6 +155,7 @@ class ViduLiveService {
   Timer? _initDeadline;
   Timer? _initRetryTimer;
   Timer? _switchIndicatorTimer;
+  Timer? _firstFrameDeadline;
 
   String? _activeLiveId;
   String _activeConnId = '';
@@ -146,21 +196,19 @@ class ViduLiveService {
   Future<ViduLiveSessionData> startSession({
     required String garmentImageUrl,
     required TryonBandwidthMode bandwidthMode,
+  }) => _starting ??= _startSession(
+    garmentImageUrl: garmentImageUrl,
+    bandwidthMode: bandwidthMode,
+  ).whenComplete(() => _starting = null);
+
+  Future<ViduLiveSessionData> _startSession({
+    required String garmentImageUrl,
+    required TryonBandwidthMode bandwidthMode,
   }) async {
-    if (kIsWeb || !(io.Platform.isAndroid || io.Platform.isIOS)) {
+    if (!_nativeSupported) {
       throw const ViduTryonException(
         'البث المباشر لـ Vidu متاح على هواتف أندرويد وآيفون فقط.',
         code: 'unsupported_platform',
-      );
-    }
-
-    await NetworkGuard.ensureOnline();
-
-    final camStatus = await Permission.camera.request();
-    if (!camStatus.isGranted) {
-      throw const ViduTryonException(
-        'يرجى السماح بالوصول إلى الكاميرا لتشغيل التجربة المباشرة.',
-        code: 'camera_denied',
       );
     }
 
@@ -171,126 +219,214 @@ class ViduLiveService {
 
     final gen = ++_generation;
     _active = true;
-    _wentLive = false;
-    _activeLiveId = null;
-    _seqId = 0;
-    hasRemoteFrame.value = false;
-    errorMessage.value = null;
-    status.value = ViduLiveStatus.creatingSession;
-    stageMessage.value = 'جارٍ تشغيل الكاميرا وتجهيز البث...';
-
-    // Immediately turn on the native local camera preview so the customer sees
-    // themselves right away during warmup instead of a black screen.
     try {
-      await _rtcMethods.invokeMethod<dynamic>('startPreview', <String, dynamic>{
-        'useFrontCamera': isFrontCamera.value,
-      });
-    } catch (_) {}
+      await (ensureOnline ?? NetworkGuard.ensureOnline)();
+      _checkCurrent(gen);
+      final granted =
+          await (ensureCameraPermission?.call() ??
+              Permission.camera.request().then((value) => value.isGranted));
+      _checkCurrent(gen);
+      if (!granted) {
+        throw const ViduTryonException(
+          'يرجى السماح بالوصول إلى الكاميرا لتشغيل التجربة المباشرة.',
+          code: 'camera_denied',
+        );
+      }
+      _wentLive = false;
+      _activeLiveId = null;
+      _seqId = 0;
+      hasRemoteFrame.value = false;
+      errorMessage.value = null;
+      status.value = ViduLiveStatus.creatingSession;
+      stageMessage.value = 'جارٍ تشغيل الكاميرا وتجهيز البث...';
 
+      // Immediately turn on the native local camera preview so the customer sees
+      // themselves right away during warmup instead of a black screen.
+      final previewArgs = <String, dynamic>{
+        'useFrontCamera': isFrontCamera.value,
+        'dataSaver': bandwidthMode == TryonBandwidthMode.dataSaver,
+      };
+      try {
+        await _native<dynamic>('startPreview', previewArgs);
+      } on PlatformException catch (first) {
+        debugPrint(
+          '[ViduLive] startPreview failed: ${first.code} ${first.message}',
+        );
+        if (first.code == 'camera_denied') {
+          throw const ViduTryonException(
+            'يرجى السماح بالوصول إلى الكاميرا لتشغيل التجربة المباشرة.',
+            code: 'camera_denied',
+          );
+        }
+        if (first.code == 'abi_unsupported') {
+          throw const ViduTryonException(
+            'البث المباشر يتطلب هاتفاً حقيقياً (ARM64) ولا يعمل على محاكي الكمبيوتر (x86_64).',
+            code: 'abi_unsupported',
+          );
+        }
+        // The native RTC engine may still be releasing the camera from the
+        // previous session; give it a moment and try once more.
+        await Future<void>.delayed(const Duration(milliseconds: 900));
+        _checkCurrent(gen);
+        try {
+          await _native<dynamic>('startPreview', previewArgs);
+        } on PlatformException catch (second) {
+          debugPrint(
+            '[ViduLive] startPreview retry failed: ${second.code} ${second.message}',
+          );
+          throw const ViduTryonException(
+            'تعذر تشغيل الكاميرا. أعد المحاولة.',
+            code: 'camera_unavailable',
+          );
+        }
+      }
+
+      if (!_isCurrent(gen)) {
+        throw const ViduTryonException('تم إلغاء الجلسة.', code: 'cancelled');
+      }
+
+      late final Map<String, dynamic> created;
+      try {
+        if (createSession != null) {
+          created = await createSession!(garmentImageUrl);
+        } else {
+          final response = await NetworkGuard.run(
+            () => _client.functions.invoke(
+              'vidu-tryon',
+              body: {
+                'action': 'create_live',
+                'garmentImage': garmentImageUrl.trim(),
+              },
+            ),
+            timeout: const Duration(seconds: 35),
+          );
+          created = asStringMap(response.data);
+        }
+      } on AppNetworkException catch (e) {
+        _fail(gen, e.userMessage);
+        throw ViduTryonException(e.userMessage, code: 'network');
+      } on FunctionException catch (e) {
+        final mapped = _mapFunctionError(e);
+        _fail(gen, mapped.message);
+        throw mapped;
+      }
+
+      if (!_isCurrent(gen)) {
+        final lateId = created['liveId']?.toString();
+        if (lateId != null && lateId.isNotEmpty) {
+          unawaited(_endRemoteSession(lateId, true));
+        }
+        throw const ViduTryonException('تم إلغاء الجلسة.', code: 'cancelled');
+      }
+
+      final rtcMap = asStringMap(created['rtc']);
+      final liveId = created['liveId']?.toString().trim() ?? '';
+      final clientSecret = created['clientSecret']?.toString().trim() ?? '';
+      final renderUid = created['renderUid']?.toString().trim() ?? '';
+      final rtcToken = rtcMap['token']?.toString().trim() ?? '';
+      final rtcChannelId = rtcMap['channelId']?.toString().trim() ?? '';
+      final rtcUserId = rtcMap['userId']?.toString().trim() ?? '';
+
+      if (liveId.isEmpty ||
+          clientSecret.isEmpty ||
+          rtcToken.isEmpty ||
+          renderUid.isEmpty) {
+        const msg =
+            'يلزم إعادة نشر دالة vidu-tryon على Supabase لتفعيل البث المباشر.';
+        _fail(gen, msg);
+        throw const ViduTryonException(msg, code: 'invalid_response');
+      }
+
+      _activeLiveId = liveId;
+      _activeConnId = _generateConnId();
+
+      final sessionData = ViduLiveSessionData(
+        liveId: liveId,
+        clientSecret: clientSecret,
+        renderUid: renderUid,
+        rtcToken: rtcToken,
+        rtcChannelId: rtcChannelId,
+        rtcUserId: rtcUserId,
+        sessionDurationSeconds:
+            ((created['sessionDurationSeconds'] as num?)?.toInt() ?? 30).clamp(
+              10,
+              300,
+            ),
+        dailyLimit: (created['dailyLimit'] as num?)?.toInt() ?? 3,
+        usedToday: (created['usedToday'] as num?)?.toInt() ?? 1,
+        remainingToday: (created['remainingToday'] as num?)?.toInt() ?? 2,
+      );
+
+      // Connect DIRECTLY to Vidu control WebSocket using session-scoped client_secret.
+      status.value = ViduLiveStatus.warmingUp;
+      stageMessage.value = 'جارٍ تجهيز البث المباشر...';
+      await _connectDirectViduWebSocket(gen, liveId, clientSecret);
+
+      if (!_isCurrent(gen)) {
+        throw const ViduTryonException('تم إلغاء الجلسة.', code: 'cancelled');
+      }
+
+      // Join AliRTC channel natively on Android.
+      status.value = ViduLiveStatus.joiningRtc;
+      stageMessage.value = 'جارٍ تشغيل الكاميرا والاتصال بالبث المباشر...';
+      _attachRtcEvents(gen);
+
+      try {
+        await _native<dynamic>('join', <String, dynamic>{
+          'token': rtcToken,
+          'channelId': rtcChannelId,
+          'userId': rtcUserId,
+          'renderUid': renderUid,
+          'dataSaver': bandwidthMode == TryonBandwidthMode.dataSaver,
+          'useFrontCamera': isFrontCamera.value,
+        });
+      } on PlatformException catch (e) {
+        final msg = e.message ?? 'تعذر تشغيل محرك الكاميرا المباشرة.';
+        _fail(gen, msg);
+        throw ViduTryonException(msg, code: e.code);
+      }
+
+      if (!_isCurrent(gen)) {
+        throw const ViduTryonException('تم إلغاء الجلسة.', code: 'cancelled');
+      }
+
+      status.value = ViduLiveStatus.live;
+      stageMessage.value = 'بث مباشر نشط';
+      if (!hasRemoteFrame.value) {
+        _firstFrameDeadline = Timer(const Duration(seconds: 25), () {
+          if (!_isCurrent(gen) || hasRemoteFrame.value) return;
+          _fail(gen, 'تأخر وصول فيديو التجربة. تحقق من اتصالك وأعد المحاولة.');
+          unawaited(stopSession());
+        });
+      }
+      return sessionData;
+    } catch (_) {
+      if (gen == _generation) await stopSession();
+      rethrow;
+    }
+  }
+
+  void _checkCurrent(int gen) {
     if (!_isCurrent(gen)) {
       throw const ViduTryonException('تم إلغاء الجلسة.', code: 'cancelled');
     }
+  }
 
-    late final Map<String, dynamic> created;
+  Future<void> _endRemoteSession(String liveId, bool failedBeforeLive) async {
     try {
-      final response = await NetworkGuard.run(
-        () => _client.functions.invoke(
+      if (endSession != null) {
+        await endSession!(liveId, failedBeforeLive);
+      } else {
+        await _client.functions.invoke(
           'vidu-tryon',
           body: {
-            'action': 'create_live',
-            'garmentImage': garmentImageUrl.trim(),
+            'action': 'end_live',
+            'liveId': liveId,
+            'failedBeforeLive': failedBeforeLive,
           },
-        ),
-        timeout: const Duration(seconds: 35),
-      );
-      created = asStringMap(response.data);
-    } on AppNetworkException catch (e) {
-      _fail(gen, e.userMessage);
-      throw ViduTryonException(e.userMessage, code: 'network');
-    } on FunctionException catch (e) {
-      final mapped = _mapFunctionError(e);
-      _fail(gen, mapped.message);
-      throw mapped;
-    }
-
-    if (!_isCurrent(gen)) {
-      throw const ViduTryonException('تم إلغاء الجلسة.', code: 'cancelled');
-    }
-
-    final rtcMap = asStringMap(created['rtc']);
-    final liveId = created['liveId']?.toString().trim() ?? '';
-    final clientSecret = created['clientSecret']?.toString().trim() ?? '';
-    final renderUid = created['renderUid']?.toString().trim() ?? '';
-    final rtcToken = rtcMap['token']?.toString().trim() ?? '';
-    final rtcChannelId = rtcMap['channelId']?.toString().trim() ?? '';
-    final rtcUserId = rtcMap['userId']?.toString().trim() ?? '';
-
-    if (liveId.isEmpty ||
-        clientSecret.isEmpty ||
-        rtcToken.isEmpty ||
-        renderUid.isEmpty) {
-      const msg =
-          'يلزم إعادة نشر دالة vidu-tryon على Supabase لتفعيل البث المباشر.';
-      _fail(gen, msg);
-      throw const ViduTryonException(msg, code: 'invalid_response');
-    }
-
-    _activeLiveId = liveId;
-    _activeConnId = _generateConnId();
-
-    final sessionData = ViduLiveSessionData(
-      liveId: liveId,
-      clientSecret: clientSecret,
-      renderUid: renderUid,
-      rtcToken: rtcToken,
-      rtcChannelId: rtcChannelId,
-      rtcUserId: rtcUserId,
-      sessionDurationSeconds:
-          ((created['sessionDurationSeconds'] as num?)?.toInt() ?? 30).clamp(
-            10,
-            300,
-          ),
-      dailyLimit: (created['dailyLimit'] as num?)?.toInt() ?? 3,
-      usedToday: (created['usedToday'] as num?)?.toInt() ?? 1,
-      remainingToday: (created['remainingToday'] as num?)?.toInt() ?? 2,
-    );
-
-    // Connect DIRECTLY to Vidu control WebSocket using session-scoped client_secret.
-    status.value = ViduLiveStatus.warmingUp;
-    stageMessage.value = 'جارٍ تجهيز البث المباشر...';
-    await _connectDirectViduWebSocket(gen, liveId, clientSecret);
-
-    if (!_isCurrent(gen)) {
-      throw const ViduTryonException('تم إلغاء الجلسة.', code: 'cancelled');
-    }
-
-    // Join AliRTC channel natively on Android.
-    status.value = ViduLiveStatus.joiningRtc;
-    stageMessage.value = 'جارٍ تشغيل الكاميرا والاتصال بالبث المباشر...';
-    _attachRtcEvents(gen);
-
-    try {
-      await _rtcMethods.invokeMethod<dynamic>('join', <String, dynamic>{
-        'token': rtcToken,
-        'channelId': rtcChannelId,
-        'userId': rtcUserId,
-        'renderUid': renderUid,
-        'dataSaver': bandwidthMode == TryonBandwidthMode.dataSaver,
-        'useFrontCamera': isFrontCamera.value,
-      });
-    } on PlatformException catch (e) {
-      final msg = e.message ?? 'تعذر تشغيل محرك الكاميرا المباشرة.';
-      _fail(gen, msg);
-      throw ViduTryonException(msg, code: e.code);
-    }
-
-    if (!_isCurrent(gen)) {
-      throw const ViduTryonException('تم إلغاء الجلسة.', code: 'cancelled');
-    }
-
-    status.value = ViduLiveStatus.live;
-    stageMessage.value = 'بث مباشر نشط';
-    return sessionData;
+        );
+      }
+    } catch (_) {}
   }
 
   Future<void> _connectDirectViduWebSocket(
@@ -299,6 +435,11 @@ class ViduLiveService {
     String clientSecret,
   ) async {
     final completer = Completer<void>();
+    // Cancellation/deadline can occur while WebSocket.connect is still pending.
+    // Observe errors immediately, then propagate them through the await below.
+    unawaited(
+      completer.future.then<void>((_) {}, onError: (Object _, StackTrace _) {}),
+    );
     _onLiveCompleter = completer;
 
     final deadlineAt = DateTime.now().add(const Duration(seconds: 75));
@@ -437,10 +578,7 @@ class ViduLiveService {
             final reason = hangup['hangup_reason']?.toString() ?? 'ended';
             if (!completer.isCompleted) {
               completer.completeError(
-                ViduTryonException(
-                  _friendlyHangupReason(reason),
-                  code: reason,
-                ),
+                ViduTryonException(_friendlyHangupReason(reason), code: reason),
               );
             } else {
               onServerEnded?.call(_friendlyHangupReason(reason));
@@ -526,13 +664,17 @@ class ViduLiveService {
       final type = event['type']?.toString();
       switch (type) {
         case 'remoteFirstFrame':
+          _firstFrameDeadline?.cancel();
+          _firstFrameDeadline = null;
           hasRemoteFrame.value = true;
           isSwitchingGarment.value = false;
         case 'remoteOffline':
           hasRemoteFrame.value = false;
         case 'error':
-          final msg = event['message']?.toString() ?? 'حدث خطأ في البث المباشر.';
-          errorMessage.value = msg;
+          final msg =
+              event['message']?.toString() ?? 'حدث خطأ في البث المباشر.';
+          _fail(gen, msg);
+          unawaited(stopSession());
       }
     });
   }
@@ -540,7 +682,12 @@ class ViduLiveService {
   /// Dynamically swaps the worn garment on the LIVE video stream (free of extra charge).
   Future<void> switchGarment(String garmentImageUrl) async {
     final ws = _socket;
-    if (ws == null || ws.readyState != io.WebSocket.open) return;
+    if (_disposed ||
+        !_active ||
+        ws == null ||
+        ws.readyState != io.WebSocket.open) {
+      throw const TryonFailure('الجلسة غير متصلة حالياً.');
+    }
     final clean = garmentImageUrl.trim();
     if (clean.isEmpty) return;
     isSwitchingGarment.value = true;
@@ -561,8 +708,10 @@ class ViduLiveService {
 
   Future<void> switchCamera() async {
     try {
-      final front = await _rtcMethods.invokeMethod<bool>('switchCamera');
-      if (front != null && !_disposed) {
+      if (_disposed || !_active) return;
+      final gen = _generation;
+      final front = await _native<bool>('switchCamera');
+      if (front != null && _isCurrent(gen)) {
         isFrontCamera.value = front;
       }
     } catch (_) {}
@@ -570,21 +719,25 @@ class ViduLiveService {
 
   Future<void> setShowOriginal(bool showOriginal) async {
     try {
-      await _rtcMethods.invokeMethod<void>('setShowOriginal', {
-        'showOriginal': showOriginal,
-      });
+      if (_disposed || !_active) return;
+      await _native<void>('setShowOriginal', {'showOriginal': showOriginal});
     } catch (_) {}
   }
 
   Future<void> setBandwidthMode(TryonBandwidthMode mode) async {
     try {
-      await _rtcMethods.invokeMethod<void>('setBandwidthMode', {
+      if (_disposed || !_active) return;
+      await _native<void>('setBandwidthMode', {
         'dataSaver': mode == TryonBandwidthMode.dataSaver,
       });
     } catch (_) {}
   }
 
-  Future<void> stopSession() async {
+  Future<void> stopSession() => _stopping ??= _stopSession().whenComplete(() {
+    _stopping = null;
+  });
+
+  Future<void> _stopSession() async {
     final endingLiveId = _activeLiveId;
     final failedBeforeLive = endingLiveId != null && !_wentLive;
 
@@ -597,6 +750,8 @@ class ViduLiveService {
     _initRetryTimer = null;
     _switchIndicatorTimer?.cancel();
     _switchIndicatorTimer = null;
+    _firstFrameDeadline?.cancel();
+    _firstFrameDeadline = null;
 
     if (_onLiveCompleter != null && !_onLiveCompleter!.isCompleted) {
       _onLiveCompleter!.completeError(
@@ -621,36 +776,29 @@ class ViduLiveService {
       } catch (_) {}
     }
 
-    await _wsSub?.cancel();
+    // Take ownership synchronously: a second stop cannot close a new socket.
+    final wsSub = _wsSub;
+    final socket = _socket;
+    final rtcSub = _rtcSub;
     _wsSub = null;
-    try {
-      await _socket?.close();
-    } catch (_) {}
     _socket = null;
-
-    await _rtcSub?.cancel();
     _rtcSub = null;
 
-    if (!kIsWeb && (io.Platform.isAndroid || io.Platform.isIOS)) {
+    // Stop camera locally before waiting for network shutdown.
+    if (_nativeSupported) {
       try {
-        await _rtcMethods.invokeMethod<void>('leave');
+        await _native<void>('leave');
       } catch (_) {}
     }
+    await wsSub?.cancel();
+    await rtcSub?.cancel();
+    try {
+      await socket?.close().timeout(const Duration(seconds: 2));
+    } catch (_) {}
 
     // Best-effort notify Supabase to refresh key balance & refund if init never reached live.
     if (endingLiveId != null) {
-      unawaited(
-        _client.functions
-            .invoke(
-              'vidu-tryon',
-              body: {
-                'action': 'end_live',
-                'liveId': endingLiveId,
-                'failedBeforeLive': failedBeforeLive,
-              },
-            )
-            .catchError((_) => FunctionResponse(status: 200)),
-      );
+      unawaited(_endRemoteSession(endingLiveId, failedBeforeLive));
     }
 
     if (!_disposed) {
@@ -662,7 +810,9 @@ class ViduLiveService {
     }
   }
 
-  Future<void> dispose() async {
+  Future<void> dispose() => _disposing ??= _dispose();
+
+  Future<void> _dispose() async {
     _disposed = true;
     await stopSession();
     status.dispose();
@@ -773,19 +923,20 @@ class ViduLiveTryonSession implements TryonSession {
   final ViduLiveService _live;
   final void Function(DecartSessionConfig cfg)? onQuotaUpdated;
   final void Function(TryonBlockReason reason, {int? dailyLimit})?
-      onQuotaBlocked;
+  onQuotaBlocked;
 
   final _events = StreamController<TryonSessionEvent>.broadcast();
 
   final ValueNotifier<bool> isGenerating = ValueNotifier<bool>(false);
   final ValueNotifier<VtonConnectionQuality> connectionQuality = ValueNotifier(
-    VtonConnectionQuality.good,
+    VtonConnectionQuality.unknown,
   );
   final ValueNotifier<DecartSessionConfig?> sessionConfig = ValueNotifier(null);
   ValueNotifier<String> get stageMessage => _live.stageMessage;
 
   bool _disposed = false;
   bool _connectedReported = false;
+  int _generation = 0;
 
   @override
   Stream<TryonSessionEvent> get events => _events.stream;
@@ -804,6 +955,10 @@ class ViduLiveTryonSession implements TryonSession {
     final st = _live.status.value;
     final hasFrame = _live.hasRemoteFrame.value;
     final switching = _live.isSwitchingGarment.value;
+    if (st == ViduLiveStatus.error) {
+      _emit(DecartSessionStatus.error, _live.errorMessage.value);
+      return;
+    }
 
     isGenerating.value =
         (st == ViduLiveStatus.live && (!hasFrame || switching)) ||
@@ -812,7 +967,6 @@ class ViduLiveTryonSession implements TryonSession {
 
     if (st == ViduLiveStatus.live && hasFrame && !_connectedReported) {
       _connectedReported = true;
-      connectionQuality.value = VtonConnectionQuality.good;
       _emit(DecartSessionStatus.connected);
     }
   }
@@ -835,6 +989,7 @@ class ViduLiveTryonSession implements TryonSession {
   Future<void> start(GarmentSelection garment) async {
     if (_disposed) return;
     garment.validate();
+    final gen = ++_generation;
     _connectedReported = false;
     _emit(DecartSessionStatus.initializing);
     try {
@@ -843,8 +998,13 @@ class ViduLiveTryonSession implements TryonSession {
         garmentImageUrl: garment.imageUrl,
         bandwidthMode: mode,
       );
-      if (_disposed) return;
+      if (_disposed || gen != _generation) return;
 
+      // Pressure may have changed the budget during the remote handshake.
+      await _live.setBandwidthMode(
+        TryonNetworkFocus.instance.bandwidthMode.value,
+      );
+      if (_disposed || gen != _generation) return;
       final cfg = DecartSessionConfig(
         clientToken: 'vidu_live',
         model: 'vidu-s2-editing',
@@ -858,12 +1018,10 @@ class ViduLiveTryonSession implements TryonSession {
       sessionConfig.value = cfg;
       onQuotaUpdated?.call(cfg);
 
-      _emit(DecartSessionStatus.connecting);
-      if (!_connectedReported) {
-        _connectedReported = true;
-        _emit(DecartSessionStatus.connected);
-      }
+      if (!_connectedReported) _emit(DecartSessionStatus.connecting);
+      _syncState();
     } on ViduTryonException catch (error) {
+      if (_disposed || gen != _generation) return;
       if (error.code == 'cancelled') return;
       final blocked = blockReasonFromViduCode(error.code);
       if (blocked != null) {
@@ -872,6 +1030,7 @@ class ViduLiveTryonSession implements TryonSession {
       _emit(DecartSessionStatus.error, error.message);
       throw TryonFailure(error.message);
     } catch (_) {
+      if (_disposed || gen != _generation) return;
       const msg = 'تعذر بدء البث المباشر حالياً. يرجى المحاولة مجدداً.';
       _emit(DecartSessionStatus.error, msg);
       throw const TryonFailure(msg);
@@ -890,6 +1049,7 @@ class ViduLiveTryonSession implements TryonSession {
 
   @override
   Future<void> stop() async {
+    ++_generation;
     _connectedReported = false;
     await _live.stopSession();
   }
@@ -898,6 +1058,7 @@ class ViduLiveTryonSession implements TryonSession {
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    ++_generation;
     TryonNetworkFocus.instance.bandwidthMode.removeListener(_bandwidthChanged);
     _live.hasRemoteFrame.removeListener(_syncState);
     _live.isSwitchingGarment.removeListener(_syncState);

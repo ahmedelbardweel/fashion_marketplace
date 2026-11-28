@@ -78,10 +78,66 @@ jobs:
           android.useAndroidX=true
           android.newDsl=false
           android.builtInKotlin=false
+          systemProp.org.gradle.internal.http.connectionTimeout=120000
+          systemProp.org.gradle.internal.http.socketTimeout=120000
+          systemProp.org.gradle.internal.repository.max.tentatives=5
+          systemProp.org.gradle.internal.repository.initial.backoff=2000
+          EOF
+          mkdir -p ~/.gradle/init.d
+          cat << 'EOF' > ~/.gradle/init.d/maven-mirror.init.gradle.kts
+          val gcsMavenCentral = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+          settingsEvaluated {
+              pluginManagement.repositories {
+                  maven { url = gcsMavenCentral }
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+              dependencyResolutionManagement.repositories {
+                  maven { url = gcsMavenCentral }
+              }
+          }
+          beforeSettings {
+              buildscript.repositories {
+                  maven { url = gcsMavenCentral }
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          allprojects {
+              buildscript.repositories {
+                  maven { url = gcsMavenCentral }
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+              repositories {
+                  maven { url = gcsMavenCentral }
+                  google()
+                  mavenCentral()
+              }
+          }
           EOF
       - name: Build Android APK
         if: matrix.platform == 'android'
-        run: flutter build apk --release --build-number=${{ github.run_number }}
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            log_file="$RUNNER_TEMP/android-build-$attempt.log"
+            if flutter build apk --release --build-number=${{ github.run_number }} > "$log_file" 2>&1; then
+              cat "$log_file"
+              exit 0
+            else
+              build_status=$?
+            fi
+            cat "$log_file"
+            if [ "$attempt" -eq 3 ] || ! grep -Eiq 'status code (429|500|502|503|504)|Too Many Requests|Could not GET|Read timed out|Connection reset' "$log_file"; then
+              exit "$build_status"
+            fi
+            echo "::warning::Transient Maven/Gradle download failure (HTTP 429/5xx); retrying Android build ($attempt/3)."
+            sleep $((attempt * 15))
+          done
       - name: Work around broken download.onnxruntime.ai target on iOS CI
         if: matrix.platform == 'ios'
         shell: bash

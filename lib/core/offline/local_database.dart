@@ -3530,13 +3530,15 @@ class LocalDatabase {
 
       final shops = await db.query(
         'shops',
-        columns: ['logo_url'],
+        columns: ['logo_path', 'cover_path'],
         where: "status = 'approved'",
         limit: 20,
       );
       for (final s in shops) {
-        final u = s['logo_url']?.toString().trim();
-        if (u != null && u.startsWith('http')) urls.add(u);
+        final logo = s['logo_path']?.toString().trim();
+        if (logo != null && logo.startsWith('http')) urls.add(logo);
+        final cover = s['cover_path']?.toString().trim();
+        if (cover != null && cover.startsWith('http')) urls.add(cover);
       }
 
       final covers = await db.rawQuery('''

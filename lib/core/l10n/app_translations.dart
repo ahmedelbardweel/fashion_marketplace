@@ -1096,6 +1096,8 @@ class AppLang {
         'Network connection is weak; try-on quality may temporarily drop.',
     'توقفت التجربة. يمكنك إعادة المحاولة الآن.':
         'Try-on stopped. You can retry now.',
+    'أوقفنا التجربة مؤقتاً لتخفيف الضغط على الجهاز. حاول مجدداً بعد قليل.':
+        'Try-on paused to reduce device load. Please try again shortly.',
     'انتظر لحظة، جارٍ تجهيز الإطلالة…': 'One moment, preparing your live look…',
     'جارٍ تبديل القطعة…': 'Switching garment…',
     'جارٍ تطبيق القطعة على جسمك…': 'Applying garment to your body…',

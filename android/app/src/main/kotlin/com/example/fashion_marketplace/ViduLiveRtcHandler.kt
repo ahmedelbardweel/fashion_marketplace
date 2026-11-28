@@ -2,8 +2,10 @@ package com.example.fashion_marketplace
 
 import android.content.Context
 import android.graphics.Color
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
@@ -44,6 +46,7 @@ class ViduLiveRtcHandler(private val appContext: Context) :
     private var isFrontCamera: Boolean = true
     private var previewStarted: Boolean = false
     private var joinedChannel: Boolean = false
+    private var lastDestroyAtMs: Long = 0L
 
     fun createPlatformView(context: Context): PlatformView {
         val root = FrameLayout(context).apply {
@@ -93,11 +96,13 @@ class ViduLiveRtcHandler(private val appContext: Context) :
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
             )
-            visibility = if (hasRemoteFrame && !showOriginal) View.VISIBLE else View.INVISIBLE
+            // Keep the remote renderer drawable behind the local preview until
+            // the SDK reports an actual first frame.
+            visibility = View.VISIBLE
         }
 
-        root.addView(localTv)
         root.addView(remoteTv)
+        root.addView(localTv)
         localTextureView = localTv
         remoteTextureView = remoteTv
     }
@@ -129,13 +134,16 @@ class ViduLiveRtcHandler(private val appContext: Context) :
     private fun updateLayerVisibility() {
         mainHandler.post {
             val remoteTv = remoteTextureView ?: return@post
-            remoteTv.visibility =
-                if (hasRemoteFrame && !showOriginal) View.VISIBLE else View.INVISIBLE
+            remoteTv.visibility = View.VISIBLE
+            localTextureView?.visibility =
+                if (hasRemoteFrame && !showOriginal) View.INVISIBLE else View.VISIBLE
         }
     }
 
     private fun emit(type: String, extras: Map<String, Any?> = emptyMap()) {
+        val sourceEngine = engine
         mainHandler.post {
+            if (engine !== sourceEngine) return@post
             val payload = HashMap<String, Any?>()
             payload["type"] = type
             payload.putAll(extras)
@@ -155,14 +163,23 @@ class ViduLiveRtcHandler(private val appContext: Context) :
         when (call.method) {
             "startPreview" -> {
                 val preferFront = call.argument<Boolean>("useFrontCamera") ?: true
-                mainHandler.post {
+                val dataSaver = call.argument<Boolean>("dataSaver") ?: true
+                val elapsedSinceDestroy = SystemClock.elapsedRealtime() - lastDestroyAtMs
+                val settleDelayMs = if (lastDestroyAtMs > 0L && elapsedSinceDestroy < 650L) {
+                    650L - elapsedSinceDestroy
+                } else {
+                    0L
+                }
+                mainHandler.postDelayed({
                     try {
-                        startCameraPreview(preferFront)
+                        startCameraPreview(preferFront, dataSaver)
                         result.success(true)
+                    } catch (e: UnsupportedOperationException) {
+                        result.error("abi_unsupported", e.message ?: "Unsupported emulator ABI", null)
                     } catch (e: Throwable) {
                         result.error("preview_failed", e.message ?: "AliRTC preview failed", null)
                     }
-                }
+                }, settleDelayMs)
             }
 
             "join" -> {
@@ -187,6 +204,8 @@ class ViduLiveRtcHandler(private val appContext: Context) :
                             preferFront = preferFront,
                         )
                         result.success(true)
+                    } catch (e: UnsupportedOperationException) {
+                        result.error("abi_unsupported", e.message ?: "Unsupported emulator ABI", null)
                     } catch (e: Throwable) {
                         result.error("join_failed", e.message ?: "AliRTC join failed", null)
                     }
@@ -248,12 +267,12 @@ class ViduLiveRtcHandler(private val appContext: Context) :
             if (dataSaver) {
                 dimensions = AliRtcEngine.AliRtcVideoDimensions(544, 952)
                 frameRate = 15
-                bitrate = 800
+                bitrate = 650
                 minBitrate = 250
             } else {
                 dimensions = AliRtcEngine.AliRtcVideoDimensions(720, 1280)
-                frameRate = 24
-                bitrate = 1800
+                frameRate = 20
+                bitrate = 1200
                 minBitrate = 500
             }
         }
@@ -263,8 +282,20 @@ class ViduLiveRtcHandler(private val appContext: Context) :
     private fun ensureEngine(): AliRtcEngine {
         val existing = engine
         if (existing != null) return existing
-        val rtc = AliRtcEngine.getInstance(appContext)
-            ?: throw IllegalStateException("AliRtcEngine unavailable")
+        val primaryAbi = Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
+        val rtc = try {
+            AliRtcEngine.getInstance(appContext)
+        } catch (e: UnsatisfiedLinkError) {
+            null
+        }
+        if (rtc == null) {
+            if (primaryAbi.startsWith("x86")) {
+                throw UnsupportedOperationException(
+                    "AliRTC native library (liball_in_one.so) only supports ARM64/ARMv7 physical Android devices, not $primaryAbi emulators.",
+                )
+            }
+            throw IllegalStateException("AliRtcEngine unavailable (ABI=$primaryAbi)")
+        }
         engine = rtc
 
         rtc.setRtcEngineEventListener(object : AliRtcEngineEventListener() {
@@ -274,6 +305,7 @@ class ViduLiveRtcHandler(private val appContext: Context) :
                 userIdCb: String?,
                 elapsed: Int,
             ) {
+                if (engine !== rtc) return
                 if (result == 0) {
                     emit("joined", mapOf("channel" to (channel ?: "")))
                 } else {
@@ -285,6 +317,7 @@ class ViduLiveRtcHandler(private val appContext: Context) :
             }
 
             override fun onOccurError(error: Int, message: String?) {
+                if (engine !== rtc) return
                 emit("error", mapOf("code" to error, "message" to (message ?: "RTC error $error")))
             }
 
@@ -292,6 +325,7 @@ class ViduLiveRtcHandler(private val appContext: Context) :
                 status: AliRtcEngine.AliRtcConnectionStatus?,
                 reason: AliRtcEngine.AliRtcConnectionStatusChangeReason?,
             ) {
+                if (engine !== rtc) return
                 emit(
                     "connectionStatus",
                     mapOf(
@@ -304,6 +338,7 @@ class ViduLiveRtcHandler(private val appContext: Context) :
 
         rtc.setRtcEngineNotify(object : AliRtcEngineNotify() {
             override fun onRemoteUserOnLineNotify(uid: String?, elapsed: Int) {
+                if (engine !== rtc) return
                 if (uid != null) {
                     emit("remoteOnline", mapOf("uid" to uid))
                 }
@@ -313,11 +348,14 @@ class ViduLiveRtcHandler(private val appContext: Context) :
                 uid: String?,
                 reason: AliRtcEngine.AliRtcUserOfflineReason?,
             ) {
+                mainHandler.post {
+                if (engine !== rtc) return@post
                 if (uid != null && uid == boundRemoteUid) {
                     hasRemoteFrame = false
                     boundRemoteUid = null
                     updateLayerVisibility()
                     emit("remoteOffline", mapOf("uid" to uid))
+                }
                 }
             }
 
@@ -326,17 +364,18 @@ class ViduLiveRtcHandler(private val appContext: Context) :
                 audioTrack: AliRtcEngine.AliRtcAudioTrack?,
                 videoTrack: AliRtcEngine.AliRtcVideoTrack?,
             ) {
-                if (uid == null) return
+                if (uid == null || engine !== rtc) return
                 val isTarget =
                     targetRenderUid.isEmpty() ||
                         uid == targetRenderUid ||
-                        boundRemoteUid == null
+                        uid == boundRemoteUid
                 if (!isTarget) return
                 val hasCamera =
                     videoTrack == AliRtcEngine.AliRtcVideoTrack.AliRtcVideoTrackCamera ||
                         videoTrack == AliRtcEngine.AliRtcVideoTrack.AliRtcVideoTrackBoth
                 if (hasCamera) {
                     mainHandler.post {
+                        if (engine !== rtc || !joinedChannel) return@post
                         attachRemoteStream(uid)
                     }
                 }
@@ -350,28 +389,31 @@ class ViduLiveRtcHandler(private val appContext: Context) :
                 elapsed: Int,
             ) {
                 if (uid == null) return
+                mainHandler.post {
+                if (engine !== rtc || !joinedChannel) return@post
                 val isTarget =
                     targetRenderUid.isEmpty() ||
                         uid == targetRenderUid ||
                         uid == boundRemoteUid
-                if (!isTarget) return
+                if (!isTarget) return@post
                 hasRemoteFrame = true
                 updateLayerVisibility()
                 emit(
                     "remoteFirstFrame",
                     mapOf("uid" to uid, "width" to width, "height" to height),
                 )
+                }
             }
         })
 
         rtc.setChannelProfile(AliRtcEngine.AliRTCSdkChannelProfile.AliRTCSdkCommunication)
         rtc.setAudioOnlyMode(false)
         rtc.setDefaultSubscribeAllRemoteAudioStreams(false)
-        rtc.setDefaultSubscribeAllRemoteVideoStreams(true)
+        rtc.setDefaultSubscribeAllRemoteVideoStreams(false)
         return rtc
     }
 
-    private fun startCameraPreview(preferFront: Boolean) {
+    private fun startCameraPreview(preferFront: Boolean, dataSaver: Boolean) {
         if (joinedChannel) {
             teardownEngine()
         }
@@ -379,6 +421,7 @@ class ViduLiveRtcHandler(private val appContext: Context) :
         hasRemoteFrame = false
         showOriginal = false
         val rtc = ensureEngine()
+        applyVideoEncoderProfile(dataSaver)
         val root = containerView
         if (root != null) {
             ensureTextureViews(root.context)
@@ -476,6 +519,7 @@ class ViduLiveRtcHandler(private val appContext: Context) :
         try {
             rtc.destroy()
         } catch (_: Throwable) {}
+        lastDestroyAtMs = SystemClock.elapsedRealtime()
         updateLayerVisibility()
     }
 

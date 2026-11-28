@@ -1,9 +1,15 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data' show BytesBuilder;
 
+import 'package:crypto/crypto.dart';
 import 'package:decart_vton_flutter/decart_vton_flutter.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../features/virtual_tryon/data/decart_session_config.dart';
@@ -77,12 +83,10 @@ String validateVtonClientToken(String raw) {
 }
 
 class _LiveVtonClient implements VtonClient {
-  _LiveVtonClient({
-    MethodChannel? methods,
-    EventChannel? eventsChannel,
-  }) : _methods = methods ?? const MethodChannel('ai.decart.vton/methods'),
-       _eventsChannel =
-           eventsChannel ?? const EventChannel('ai.decart.vton/events');
+  _LiveVtonClient({MethodChannel? methods, EventChannel? eventsChannel})
+    : _methods = methods ?? const MethodChannel('ai.decart.vton/methods'),
+      _eventsChannel =
+          eventsChannel ?? const EventChannel('ai.decart.vton/events');
 
   final MethodChannel _methods;
   final EventChannel _eventsChannel;
@@ -183,12 +187,13 @@ class _LiveVtonClient implements VtonClient {
       'connectionState' => VtonConnectionStateChanged(
         VtonConnectionState.fromWire(map['state'] as String?),
       ),
-      'sessionStarted' => map['sessionId'] is String
-          ? VtonSessionStarted(
-              sessionId: map['sessionId'] as String,
-              subscribeToken: map['subscribeToken'] as String?,
-            )
-          : null,
+      'sessionStarted' =>
+        map['sessionId'] is String
+            ? VtonSessionStarted(
+                sessionId: map['sessionId'] as String,
+                subscribeToken: map['subscribeToken'] as String?,
+              )
+            : null,
       'generationTick' => VtonGenerationTick(
         Duration(
           milliseconds: (((map['seconds'] as num?)?.toDouble() ?? 0) * 1000)
@@ -317,6 +322,10 @@ class _LiveVtonClient implements VtonClient {
   @override
   Future<void> disconnect() => _serialize(() async {
     if (_disposed || !_initialized) return;
+    if (_connectionState == VtonConnectionState.disconnected ||
+        _connectionState == VtonConnectionState.idle) {
+      return;
+    }
     await _invokeVoid('disconnect', const <String, Object?>{});
     _connectionState = VtonConnectionState.disconnected;
   });
@@ -409,9 +418,16 @@ class DecartVtonSdkService implements TryonSession {
   DecartSessionConfig? _latestConfig;
   GarmentSelection? _lastGarment;
   final Map<String, Uint8List> _compressedGarmentCache = <String, Uint8List>{};
+  final Map<String, Future<Uint8List>> _garmentLoads = {};
+  final Set<http.Client> _garmentClients = {};
+  final Map<String, String> _compressedGarmentFileCache = <String, String>{};
+  DecartSessionStatus? _lastEmittedStatus;
+  String? _lastEmittedError;
   bool _front = true;
   bool _disposed = false;
   int _generation = 0;
+  bool _active = false;
+  Future<void>? _stopping;
 
   @override
   Stream<TryonSessionEvent> get events => _events.stream;
@@ -423,11 +439,15 @@ class DecartVtonSdkService implements TryonSession {
   Future<void> start(GarmentSelection garment) async {
     if (_disposed) return;
     final gen = ++_generation;
+    await _stopping;
+    if (_disposed || gen != _generation) return;
+    _active = true;
 
     final supported = isPlatformSupported ?? isVtonNativePlatformSupported;
     if (!supported) {
       throw TryonFailure(
-        'التجربة المباشرة بتقنية Lucy VTON متاحة على هواتف أندرويد وآيفون فقط.'.tr,
+        'التجربة المباشرة بتقنية Lucy VTON متاحة على هواتف أندرويد وآيفون فقط.'
+            .tr,
       );
     }
 
@@ -455,7 +475,7 @@ class DecartVtonSdkService implements TryonSession {
       if (!client.isInitialized) {
         await client.initialize(
           clientTokenProvider: _provideClientToken,
-          logLevel: kDebugMode ? VtonLogLevel.info : VtonLogLevel.warn,
+          logLevel: kDebugMode ? VtonLogLevel.warn : VtonLogLevel.error,
         );
       }
       if (_disposed || gen != _generation) return;
@@ -473,20 +493,24 @@ class DecartVtonSdkService implements TryonSession {
     } on TryonFailure catch (failure) {
       if (_disposed || gen != _generation) return;
       _emit(DecartSessionStatus.error, failure.message);
+      _releaseFailedSession();
       rethrow;
     } on DecartVtonException catch (error) {
       if (_disposed || gen != _generation) return;
       final failure = vtonExceptionToFailure(error);
       _emit(DecartSessionStatus.error, failure.message);
+      _releaseFailedSession();
       throw failure;
     } catch (error) {
       if (_disposed || gen != _generation) return;
       final failure = error is TryonFailure
           ? error
           : TryonFailure(
-              'تعذر بدء جلسة التجربة المباشرة. تحقق من الاتصال وأعد المحاولة.'.tr,
+              'تعذر بدء جلسة التجربة المباشرة. تحقق من الاتصال وأعد المحاولة.'
+                  .tr,
             );
       _emit(DecartSessionStatus.error, failure.message);
+      _releaseFailedSession();
       throw failure;
     }
   }
@@ -494,6 +518,7 @@ class DecartVtonSdkService implements TryonSession {
   @override
   Future<void> select(GarmentSelection garment) async {
     if (_disposed) return;
+    final gen = _generation;
     final client = _client;
     if (client == null || !client.connectionState.isLive) {
       throw TryonFailure('الجلسة غير متصلة حالياً.'.tr);
@@ -502,6 +527,7 @@ class DecartVtonSdkService implements TryonSession {
     _lastGarment = garment;
     try {
       final outfit = await _buildOutfit(garment);
+      if (_disposed || !_active || gen != _generation) return;
       await client.setOutfit(outfit: outfit);
     } on TryonFailure {
       rethrow;
@@ -515,6 +541,7 @@ class DecartVtonSdkService implements TryonSession {
   @override
   Future<void> switchCamera() async {
     if (_disposed) return;
+    final gen = _generation;
     final client = _client;
     if (client == null || !client.connectionState.isLive) {
       _front = !_front;
@@ -522,8 +549,10 @@ class DecartVtonSdkService implements TryonSession {
     }
     try {
       final facing = await client.switchCamera();
+      if (_disposed || gen != _generation) return;
       _front = facing == VtonCameraFacing.front;
     } on DecartVtonException catch (error) {
+      if (_disposed || gen != _generation) return;
       // Fallback for iOS/Android camera drivers where in-place LiveKit lens
       // switching is unsupported: reconnect seamlessly with the opposite lens.
       final garment = _lastGarment;
@@ -532,37 +561,63 @@ class DecartVtonSdkService implements TryonSession {
       try {
         await client.disconnect();
       } catch (_) {}
+      if (_disposed || gen != _generation) return;
       await start(garment);
     }
   }
 
   @override
-  Future<void> stop() async {
+  Future<void> stop() {
+    if (_disposed) return Future.value();
+    if (_stopping != null) return _stopping!;
+    if (!_active) {
+      ++_generation;
+      return Future.value();
+    }
+    return _stopping ??= _stop().whenComplete(() => _stopping = null);
+  }
+
+  Future<void> _stop({bool notify = true}) async {
     _generation++;
+    _active = false;
+    for (final client in _garmentClients.toList()) {
+      client.close();
+    }
     isGenerating.value = false;
     connectionQuality.value = VtonConnectionQuality.unknown;
     final client = _client;
+    // Native connect may still be queued while the public state is idle.
+    // The client serializes disconnect behind that connect and checks state then.
     if (client != null) {
       try {
         await client.disconnect();
       } catch (_) {}
     }
-    if (!_disposed) _emit(DecartSessionStatus.disconnected);
+    if (!_disposed && notify) _emit(DecartSessionStatus.disconnected);
+  }
+
+  void _releaseFailedSession() {
+    _stopping ??= _stop(notify: false).whenComplete(() => _stopping = null);
   }
 
   @override
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    _active = false;
     _generation++;
+    await _stopping;
+    for (final client in _garmentClients.toList()) {
+      client.close();
+    }
+    _garmentClients.clear();
     await _sdkEvents?.cancel();
     _sdkEvents = null;
     final client = _client;
     _client = null;
     if (client != null) {
-      try {
-        await client.disconnect();
-      } catch (_) {}
+      // Native release() already disconnects & tears down streams cleanly on
+      // both Android and iOS; avoid double-disconnect races on teardown.
       try {
         await client.dispose();
       } catch (_) {}
@@ -571,6 +626,7 @@ class DecartVtonSdkService implements TryonSession {
     connectionQuality.dispose();
     sessionConfig.dispose();
     _compressedGarmentCache.clear();
+    _cleanupCompressedGarmentFiles();
     await _events.close();
   }
 
@@ -579,28 +635,98 @@ class DecartVtonSdkService implements TryonSession {
   Future<void> prewarmGarmentImage(String? imageUrl) async {
     if (_disposed) return;
     final clean = imageUrl?.trim() ?? '';
-    if (clean.isEmpty || _compressedGarmentCache.containsKey(clean)) return;
+    if (clean.isEmpty || _compressedGarmentFileCache.containsKey(clean)) return;
     try {
-      await _loadCompressedGarmentBytes(clean);
+      final bytes = await _loadCompressedGarmentBytes(clean);
+      if (!_disposed) {
+        await _writeCompressedGarmentTempFile(clean, bytes);
+      }
     } catch (_) {}
   }
 
   void _rememberCompressedGarment(String url, Uint8List bytes) {
-    if (_compressedGarmentCache.length >= 8) {
+    if (_disposed) return;
+    _compressedGarmentCache.remove(url);
+    if (_compressedGarmentCache.length >= 4) {
       _compressedGarmentCache.remove(_compressedGarmentCache.keys.first);
     }
     _compressedGarmentCache[url] = bytes;
   }
 
-  Future<Uint8List> _loadCompressedGarmentBytes(String url) async {
+  /// Persists the compressed garment JPEG to a temp file so native Android/iOS
+  /// SDKs stream/mmap it directly instead of copying bytes across MethodChannel.
+  Future<String?> _writeCompressedGarmentTempFile(
+    String url,
+    Uint8List bytes,
+  ) async {
+    if (_disposed || kIsWeb || bytes.isEmpty) return null;
+    final cachedPath = _compressedGarmentFileCache[url];
+    if (cachedPath != null) {
+      try {
+        if (File(cachedPath).existsSync()) return cachedPath;
+      } catch (_) {}
+      _compressedGarmentFileCache.remove(url);
+    }
+    try {
+      final tempDir = await getTemporaryDirectory();
+      if (_disposed) return null;
+      final garmentDir = Directory(
+        p.join(tempDir.path, 'vton_garments', _fileNamespace),
+      );
+      if (!garmentDir.existsSync()) {
+        await garmentDir.create(recursive: true);
+      }
+      final hash = sha256.convert(utf8.encode(url)).toString().substring(0, 20);
+      final target = File(p.join(garmentDir.path, '$hash.jpg'));
+      await target.writeAsBytes(bytes, flush: true);
+      if (_disposed) {
+        await target.delete();
+        return null;
+      }
+
+      if (_compressedGarmentFileCache.length >= 4) {
+        final oldestKey = _compressedGarmentFileCache.keys.first;
+        final oldestPath = _compressedGarmentFileCache.remove(oldestKey);
+        if (oldestPath != null && oldestPath != target.path) {
+          unawaited(
+            File(oldestPath).delete().then<void>((_) {}, onError: (_, _) {}),
+          );
+        }
+      }
+      _compressedGarmentFileCache[url] = target.path;
+      return target.path;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _cleanupCompressedGarmentFiles() {
+    final paths = _compressedGarmentFileCache.values.toList(growable: false);
+    _compressedGarmentFileCache.clear();
+    for (final path in paths) {
+      unawaited(File(path).delete().then<void>((_) {}, onError: (_, _) {}));
+    }
+  }
+
+  final String _fileNamespace = DateTime.now().microsecondsSinceEpoch
+      .toString();
+
+  Future<Uint8List> _loadCompressedGarmentBytes(String url) {
+    return _garmentLoads[url] ??= _loadGarment(url).whenComplete(() {
+      _garmentLoads.remove(url);
+    });
+  }
+
+  Future<Uint8List> _loadGarment(String url) async {
     final inMem = _compressedGarmentCache[url];
     if (inMem != null && inMem.isNotEmpty) return inMem;
 
     Uint8List? rawBytes;
-    final cached = await OfflineImageCacheService.instance.getOrDownloadFile(
-      url,
-    );
+    final cached = OfflineImageCacheService.instance.getCachedFileSync(url);
     if (cached != null && await cached.exists()) {
+      if (await cached.length() > _maxGarmentBytes) {
+        throw TryonFailure('حجم صورة القطعة كبير جداً للتجربة.'.tr);
+      }
       final fileBytes = await cached.readAsBytes();
       if (fileBytes.isNotEmpty) {
         rawBytes = fileBytes;
@@ -615,22 +741,47 @@ class DecartVtonSdkService implements TryonSession {
 
       final client = _http ?? http.Client();
       final ownsClient = _http == null;
+      if (ownsClient) _garmentClients.add(client);
       try {
         final response = await client
-            .get(uri)
+            .send(http.Request('GET', uri))
             .timeout(const Duration(seconds: 20));
-        if (response.statusCode != 200 || response.bodyBytes.isEmpty) {
+        if (response.statusCode != 200) {
           throw TryonFailure('تعذر تحميل صورة القطعة للتجربة.'.tr);
         }
-        if (response.bodyBytes.length > _maxGarmentBytes) {
+        if ((response.contentLength ?? 0) > _maxGarmentBytes) {
           throw TryonFailure('حجم صورة القطعة كبير جداً للتجربة.'.tr);
         }
-        rawBytes = response.bodyBytes;
+        // Bound the download while receiving it, before buffering/decoding.
+        final bytes = BytesBuilder(copy: false);
+        await (() async {
+          await for (final chunk in response.stream) {
+            if (_disposed) throw const TryonFailure('تم إلغاء التجربة.');
+            if (bytes.length + chunk.length > _maxGarmentBytes) {
+              throw TryonFailure('حجم صورة القطعة كبير جداً للتجربة.'.tr);
+            }
+            bytes.add(chunk);
+          }
+        })().timeout(
+          const Duration(seconds: 20),
+          onTimeout: () {
+            if (ownsClient) client.close();
+            throw TimeoutException('Garment download');
+          },
+        );
+        rawBytes = bytes.takeBytes();
       } finally {
-        if (ownsClient) client.close();
+        if (ownsClient) {
+          _garmentClients.remove(client);
+          client.close();
+        }
       }
     }
 
+    if (_disposed) throw const TryonFailure('تم إلغاء التجربة.');
+    if (rawBytes.isEmpty || rawBytes.length > _maxGarmentBytes) {
+      throw TryonFailure('حجم صورة القطعة غير مناسب للتجربة.'.tr);
+    }
     final compressed = await AppImageCompressor.compressBytes(
       rawBytes,
       preset: ImageCompressPreset.tryonGarment,
@@ -742,8 +893,9 @@ class DecartVtonSdkService implements TryonSession {
           'person\'s ears. Keep face identity, natural body shape, clothing, '
           'and background unchanged.';
     }
-    if (RegExp(r'\bnecklaces?\b|\bpendants?\b|\bchains?\b|\bchokers?\b|\bscarf|\bscarves\b|شال|وشاح|عقد|سلسل|قلاد')
-        .hasMatch(meta)) {
+    if (RegExp(
+      r'\bnecklaces?\b|\bpendants?\b|\bchains?\b|\bchokers?\b|\bscarf|\bscarves\b|شال|وشاح|عقد|سلسل|قلاد',
+    ).hasMatch(meta)) {
       return 'Add the neck accessory ($shortName) from the reference image '
           'naturally around the person\'s neck. Keep face identity, natural '
           'body shape, clothing, and background unchanged.';
@@ -770,6 +922,17 @@ class DecartVtonSdkService implements TryonSession {
 
     final prompt = buildSdkPrompt(garment);
     final compressedBytes = await _loadCompressedGarmentBytes(garment.imageUrl);
+    final filePath = await _writeCompressedGarmentTempFile(
+      garment.imageUrl,
+      compressedBytes,
+    );
+    if (filePath != null) {
+      return VtonOutfit(
+        prompt: prompt,
+        referenceImagePath: filePath,
+        enhance: false,
+      );
+    }
     return VtonOutfit(
       prompt: prompt,
       referenceImage: compressedBytes,
@@ -778,7 +941,7 @@ class DecartVtonSdkService implements TryonSession {
   }
 
   void _handleSdkEvent(VtonEvent event) {
-    if (_disposed) return;
+    if (_disposed || !_active) return;
     switch (event) {
       case VtonConnectionStateChanged(:final state):
         isGenerating.value = state == VtonConnectionState.generating;
@@ -798,10 +961,12 @@ class DecartVtonSdkService implements TryonSession {
               DecartSessionStatus.error,
               'انقطع الاتصال بخادم التجربة. أعد المحاولة.'.tr,
             );
+            _releaseFailedSession();
         }
       case VtonErrorOccurred(:final error):
         if (isBenignSdkTelemetryError(error)) return;
         _emit(DecartSessionStatus.error, vtonExceptionToFailure(error).message);
+        _releaseFailedSession();
       case VtonConnectionQualityChanged(:final quality):
         connectionQuality.value = quality;
       case VtonSessionStarted():
@@ -813,9 +978,11 @@ class DecartVtonSdkService implements TryonSession {
   }
 
   void _emit(DecartSessionStatus status, [String? error]) {
-    if (!_events.isClosed) {
-      _events.add(TryonSessionEvent(status, error: error));
-    }
+    if (_events.isClosed) return;
+    if (_lastEmittedStatus == status && _lastEmittedError == error) return;
+    _lastEmittedStatus = status;
+    _lastEmittedError = error;
+    _events.add(TryonSessionEvent(status, error: error));
   }
 
   static Future<bool> _defaultCameraPermission() async {

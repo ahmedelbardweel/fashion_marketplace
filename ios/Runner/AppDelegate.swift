@@ -1,5 +1,6 @@
 import AliVCSDK_ARTC
 import AudioToolbox
+import AVFoundation
 import Flutter
 import UIKit
 import UserNotifications
@@ -78,6 +79,21 @@ import MediaPipeTasksVision
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
 
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "FashionTryonPerformance") {
+      let channel = FlutterMethodChannel(name: "fashion/tryon_performance", binaryMessenger: registrar.messenger())
+      channel.setMethodCallHandler { call, result in
+        guard call.method == "budget" else {
+          result(FlutterMethodNotImplemented)
+          return
+        }
+        let thermal = ProcessInfo.processInfo.thermalState
+        result([
+          "constrained": thermal == .serious || thermal == .critical,
+          "critical": thermal == .critical,
+        ])
+      }
+    }
+
     if let apnsRegistrar = engineBridge.pluginRegistry.registrar(forPlugin: "FashionApnsBridge") {
       let channel = FlutterMethodChannel(name: "fashion/apns", binaryMessenger: apnsRegistrar.messenger())
       apnsChannel = channel
@@ -105,6 +121,8 @@ import MediaPipeTasksVision
           result(nil)
         case "go":
           AudioServicesPlaySystemSound(1113)
+          result(nil)
+        case "release":
           result(nil)
         default:
           result(FlutterMethodNotImplemented)
@@ -180,8 +198,8 @@ private final class ViduRtcContainerView: UIView {
     clipsToBounds = true
     localView.backgroundColor = .black
     remoteView.backgroundColor = .clear
-    addSubview(localView)
     addSubview(remoteView)
+    addSubview(localView)
   }
 
   required init?(coder: NSCoder) {
@@ -211,11 +229,13 @@ private final class ViduLiveRtcHandler: NSObject, FlutterStreamHandler, AliRtcEn
   private var previewStarted: Bool = false
   private var joinedChannel: Bool = false
   private var remoteFallbackWorkItem: DispatchWorkItem?
+  private var lastDestroyAt: Date = .distantPast
 
   func createPlatformView(frame: CGRect) -> FlutterPlatformView {
     let initialBounds = frame.isEmpty ? CGRect(x: 0, y: 0, width: 320, height: 480) : frame
     let root = ViduRtcContainerView(frame: initialBounds)
-    root.remoteView.isHidden = !(hasRemoteFrame && !showOriginal)
+    root.remoteView.isHidden = false
+    root.localView.isHidden = hasRemoteFrame && !showOriginal
 
     containerView = root
     localRenderView = root.localView
@@ -251,17 +271,23 @@ private final class ViduLiveRtcHandler: NSObject, FlutterStreamHandler, AliRtcEn
     switch call.method {
     case "startPreview":
       let preferFront = (args?["useFrontCamera"] as? Bool) ?? true
+      let dataSaver = (args?["dataSaver"] as? Bool) ?? true
       DispatchQueue.main.async { [weak self] in
         guard let self = self else {
           result(false)
           return
         }
-        do {
-          try self.startCameraPreview(preferFront: preferFront)
-          result(true)
-        } catch {
-          result(FlutterError(code: "preview_failed", message: error.localizedDescription, details: nil))
+        let auth = AVCaptureDevice.authorizationStatus(for: .video)
+        if auth == .denied || auth == .restricted {
+          result(FlutterError(code: "camera_denied", message: "Camera access denied", details: nil))
+          return
         }
+        self.startCameraPreviewWithRetry(
+          preferFront: preferFront,
+          dataSaver: dataSaver,
+          attempt: 0,
+          result: result
+        )
       }
 
     case "join":
@@ -349,7 +375,8 @@ private final class ViduLiveRtcHandler: NSObject, FlutterStreamHandler, AliRtcEn
   private func updateLayerVisibility() {
     DispatchQueue.main.async { [weak self] in
       guard let self = self, let remoteView = self.remoteRenderView else { return }
-      remoteView.isHidden = !(self.hasRemoteFrame && !self.showOriginal)
+      remoteView.isHidden = false
+      self.localRenderView?.isHidden = self.hasRemoteFrame && !self.showOriginal
     }
   }
 
@@ -380,11 +407,11 @@ private final class ViduLiveRtcHandler: NSObject, FlutterStreamHandler, AliRtcEn
     if dataSaver {
       cfg.dimensions = CGSize(width: 544, height: 952)
       cfg.frameRate = 15
-      cfg.bitrate = 800
+      cfg.bitrate = 650
     } else {
       cfg.dimensions = CGSize(width: 720, height: 1280)
-      cfg.frameRate = 24
-      cfg.bitrate = 1800
+      cfg.frameRate = 20
+      cfg.bitrate = 1200
     }
     cfg.orientationMode = .adaptive
     rtc.setVideoEncoderConfiguration(cfg)
@@ -411,7 +438,42 @@ private final class ViduLiveRtcHandler: NSObject, FlutterStreamHandler, AliRtcEn
     return rtc
   }
 
-  private func startCameraPreview(preferFront: Bool) throws {
+  /// AliRTC's process-wide engine is released asynchronously by `destroy()`.
+  /// Creating it again on the next run-loop tick (retry / new session right
+  /// after leave) makes `sharedInstance` return nil on iOS, so wait for the
+  /// previous teardown to settle and retry a few times before failing.
+  private func startCameraPreviewWithRetry(
+    preferFront: Bool,
+    dataSaver: Bool,
+    attempt: Int,
+    result: @escaping FlutterResult
+  ) {
+    let settleDelay = max(0, 0.8 - Date().timeIntervalSince(lastDestroyAt))
+    let delay = attempt == 0 ? settleDelay : max(settleDelay, 0.35 * Double(attempt))
+    DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+      guard let self = self else {
+        result(false)
+        return
+      }
+      do {
+        try self.startCameraPreview(preferFront: preferFront, dataSaver: dataSaver)
+        result(true)
+      } catch {
+        if attempt < 3 {
+          self.startCameraPreviewWithRetry(
+            preferFront: preferFront,
+            dataSaver: dataSaver,
+            attempt: attempt + 1,
+            result: result
+          )
+        } else {
+          result(FlutterError(code: "preview_failed", message: error.localizedDescription, details: nil))
+        }
+      }
+    }
+  }
+
+  private func startCameraPreview(preferFront: Bool, dataSaver: Bool) throws {
     if joinedChannel {
       teardownEngine()
     }
@@ -419,6 +481,7 @@ private final class ViduLiveRtcHandler: NSObject, FlutterStreamHandler, AliRtcEn
     hasRemoteFrame = false
     showOriginal = false
     let rtc = try ensureEngine()
+    applyVideoEncoderProfile(dataSaver: dataSaver)
     rebindViewsIfNeeded()
     rtc.startPreview()
     previewStarted = true
@@ -500,14 +563,7 @@ private final class ViduLiveRtcHandler: NSObject, FlutterStreamHandler, AliRtcEn
       remoteCanvas.rotationMode = ._0
       rtc.setRemoteViewConfig(remoteCanvas, uid: uid, for: .camera)
     }
-    // Safety fallback in case onFirstRemoteVideoFrameDrawn is delayed on iOS.
-    cancelRemoteFallback()
-    let work = DispatchWorkItem { [weak self] in
-      guard let self = self, self.boundRemoteUid == uid, !self.hasRemoteFrame else { return }
-      self.markRemoteFrameReady(uid: uid, width: 0, height: 0)
-    }
-    remoteFallbackWorkItem = work
-    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
+    // Readiness comes from onFirstRemoteVideoFrameDrawn, never from a timer.
   }
 
   private func markRemoteFrameReady(uid: String, width: Int, height: Int) {
@@ -536,6 +592,7 @@ private final class ViduLiveRtcHandler: NSObject, FlutterStreamHandler, AliRtcEn
     rtc.stopPreview()
     rtc.leaveChannel()
     AliRtcEngine.destroy()
+    lastDestroyAt = Date()
     updateLayerVisibility()
   }
 
@@ -566,7 +623,7 @@ private final class ViduLiveRtcHandler: NSObject, FlutterStreamHandler, AliRtcEn
       let isTarget =
         self.targetRenderUid.isEmpty ||
         uid == self.targetRenderUid ||
-        self.boundRemoteUid == nil
+        uid == self.boundRemoteUid
       guard isTarget else { return }
       if videoTrack == .camera || videoTrack == .both {
         self.attachRemoteStream(uid: uid)

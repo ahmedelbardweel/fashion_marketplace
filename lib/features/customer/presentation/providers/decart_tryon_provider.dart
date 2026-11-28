@@ -55,8 +55,7 @@ class DecartTryonState {
   bool get isOverlayLoading =>
       status == DecartSessionStatus.initializing ||
       status == DecartSessionStatus.connecting;
-  String? get effectiveImageUrl =>
-      (selectedImageUrl?.isNotEmpty ?? false)
+  String? get effectiveImageUrl => (selectedImageUrl?.isNotEmpty ?? false)
       ? selectedImageUrl
       : selectedProduct?.tryonReferenceImage;
   TryonBodyZone get effectiveZone =>
@@ -170,13 +169,18 @@ final viduLiveTryonSessionProvider = Provider.autoDispose
       return service;
     });
 
+// A quota refresh must not replace an engine while it owns the camera.
+// The screen refreshes this choice only while the room is idle.
+final roomTryonProvider = StateProvider.autoDispose
+    .family<TryonProvider, String>(
+      (ref, id) =>
+          ref.read(tryonQuotaProvider).valueOrNull?.activeProvider ??
+          TryonProvider.decart,
+    );
+
 final decartTryonProvider = StateNotifierProvider.autoDispose
     .family<DecartTryonNotifier, DecartTryonState, String>((ref, id) {
-      final activeProvider = ref.watch(
-        tryonQuotaProvider.select(
-          (q) => q.valueOrNull?.activeProvider ?? TryonProvider.decart,
-        ),
-      );
+      final activeProvider = ref.watch(roomTryonProvider(id));
       final TryonSession service = activeProvider == TryonProvider.vidu
           ? ref.watch(viduLiveTryonSessionProvider(id))
           : ref.watch(decartVtonSdkServiceProvider(id));
@@ -197,14 +201,22 @@ class DecartTryonNotifier extends StateNotifier<DecartTryonState> {
   DecartTryonNotifier(this._session, this._loadCatalog, this._initialId)
     : super(const DecartTryonState()) {
     _subscription = _session.events.listen((event) {
-      if (!mounted) return;
+      if (!mounted || _suspended) return;
+      final nextIsFront = _session.isUsingFrontCamera;
+      final nextIsUpdating = event.status == DecartSessionStatus.connected
+          ? state.isUpdating
+          : false;
+      if (state.status == event.status &&
+          state.errorMessage == event.error &&
+          state.isFrontCamera == nextIsFront &&
+          state.isUpdating == nextIsUpdating) {
+        return;
+      }
       state = state.copyWith(
         status: event.status,
         errorMessage: event.error,
-        isFrontCamera: _session.isUsingFrontCamera,
-        isUpdating: event.status == DecartSessionStatus.connected
-            ? state.isUpdating
-            : false,
+        isFrontCamera: nextIsFront,
+        isUpdating: nextIsUpdating,
       );
       if (event.status == DecartSessionStatus.error) _scheduleRecovery();
     });
@@ -222,15 +234,25 @@ class DecartTryonNotifier extends StateNotifier<DecartTryonState> {
   final _recovery = AutomaticTryonRecovery();
   Timer? _retryTimer;
   Completer<void>? _startFinished;
+  Future<void>? _stopFuture;
+  Future<List<CustomerProduct>>? _catalogRequest;
+  bool _switchingCamera = false;
   int _revision = 0;
+
+  Future<List<CustomerProduct>> _catalog() {
+    return _catalogRequest ??= _loadCatalog().whenComplete(() {
+      _catalogRequest = null;
+    });
+  }
 
   void _scheduleRecovery() {
     if (!mounted ||
         _suspended ||
         _starting ||
         _retryTimer != null ||
-        state.status != DecartSessionStatus.error)
+        state.status != DecartSessionStatus.error) {
       return;
+    }
     final delay = _recovery.nextDelay(state.errorMessage);
     if (delay == null) return;
     state = state.copyWith(
@@ -280,7 +302,7 @@ class DecartTryonNotifier extends StateNotifier<DecartTryonState> {
   Future<void> preloadCatalog() async {
     if (!mounted || state.availableProducts.isNotEmpty || _starting) return;
     try {
-      final catalog = await _loadCatalog();
+      final catalog = await _catalog();
       if (!mounted || state.availableProducts.isNotEmpty) return;
       final garments = catalog.where(supports).toList();
       if (garments.isEmpty) return;
@@ -333,8 +355,10 @@ class DecartTryonNotifier extends StateNotifier<DecartTryonState> {
       retryPending: false,
     );
     try {
+      await _stopFuture;
+      if (!mounted || _suspended || revision != _revision) return;
       if (state.availableProducts.isEmpty) {
-        final catalog = await _loadCatalog();
+        final catalog = await _catalog();
         if (!mounted || revision != _revision) return;
         final garments = catalog.where(supports).toList();
         if (garments.isEmpty) {
@@ -343,7 +367,8 @@ class DecartTryonNotifier extends StateNotifier<DecartTryonState> {
         final initial = garments.where((p) => p.id == _initialId).firstOrNull;
         if (initial == null) {
           throw TryonFailure(
-            'المنتج المطلوب غير متاح للتجربة أو لا يملك صورة أمامية مناسبة. لم يتم استبداله بمنتج آخر.'.tr,
+            'المنتج المطلوب غير متاح للتجربة أو لا يملك صورة أمامية مناسبة. لم يتم استبداله بمنتج آخر.'
+                .tr,
           );
         }
         state = state.copyWith(
@@ -477,23 +502,35 @@ class DecartTryonNotifier extends StateNotifier<DecartTryonState> {
   }
 
   Future<void> switchCamera() async {
+    if (!mounted || _suspended || _switchingCamera || _starting) return;
+    _switchingCamera = true;
+    final revision = _revision;
     // Allow toggling camera both before connecting and during a live session.
     try {
       await _session.switchCamera();
-      if (mounted) {
+      if (mounted && !_suspended && revision == _revision) {
         state = state.copyWith(isFrontCamera: _session.isUsingFrontCamera);
       }
     } catch (_) {
-      if (mounted) state = state.copyWith(errorMessage: 'تعذر تبديل الكاميرا.'.tr);
+      if (mounted && !_suspended && revision == _revision) {
+        state = state.copyWith(errorMessage: 'تعذر تبديل الكاميرا.'.tr);
+      }
+    } finally {
+      _switchingCamera = false;
     }
   }
 
-  Future<void> suspend() async {
+  Future<void> suspend() {
+    // Every pause invalidates a pending resume, even if native shutdown is
+    // already in progress. Only the native stop itself is coalesced.
+    ++_revision;
+    if (_stopFuture != null) return _stopFuture!;
+    if (_suspended) return Future.value();
     _suspended = true;
     _retryTimer?.cancel();
     _retryTimer = null;
-    ++_revision;
     _pending = null;
+    _pendingImageUrl = null;
     _debounce?.cancel();
     if (mounted) {
       state = state.copyWith(
@@ -502,19 +539,24 @@ class DecartTryonNotifier extends StateNotifier<DecartTryonState> {
         retryPending: false,
       );
     }
-    await _session.stop();
+    return _stopFuture = _session.stop().whenComplete(() {
+      _stopFuture = null;
+    });
   }
 
   Future<void> retry() => start();
 
   @override
   void dispose() {
+    final alreadySuspended = _suspended;
     _suspended = true;
     _retryTimer?.cancel();
     ++_revision;
     _debounce?.cancel();
     unawaited(_subscription.cancel());
-    unawaited(_session.stop());
+    if (!alreadySuspended) {
+      unawaited(_session.stop());
+    }
     super.dispose();
   }
 }

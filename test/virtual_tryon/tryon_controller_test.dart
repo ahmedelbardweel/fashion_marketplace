@@ -34,6 +34,9 @@ class FakeSession implements TryonSession {
   final controller = StreamController<TryonSessionEvent>.broadcast(sync: true);
   final selections = <String>[];
   Completer<void>? update;
+  Completer<void>? stopGate;
+  Completer<void>? cameraGate;
+  int cameraSwitches = 0;
   int starts = 0;
   int stops = 0;
   @override
@@ -53,10 +56,15 @@ class FakeSession implements TryonSession {
   }
 
   @override
-  Future<void> switchCamera() async {}
+  Future<void> switchCamera() async {
+    cameraSwitches++;
+    await cameraGate?.future;
+  }
+
   @override
   Future<void> stop() async {
     stops++;
+    await stopGate?.future;
   }
 
   @override
@@ -66,17 +74,74 @@ class FakeSession implements TryonSession {
 }
 
 void main() {
-  test('reference selection excludes rear and 3D assets but accepts background filenames', () {
-    CustomerProduct withImage(String path, String kind) => CustomerProduct.fromMap(
-      const {'id': 'x', 'name': 'Dress'}, images: [ProductImage(
-        id: 'image', productId: 'x', filePath: 'https://example.com/$path',
-        kind: kind, sortOrder: 0,
-      )]);
-    expect(withImage('dress-back.png', 'ar').tryonReferenceImage, isNull);
-    expect(withImage('dress.glb', 'gallery').tryonReferenceImage, isNull);
-    expect(withImage('dress-background-removed.png', 'ar').tryonReferenceImage,
-      'https://example.com/dress-background-removed.png');
+  test(
+    'reentry waits for native stop and repeated pauses share shutdown',
+    () async {
+      final session = FakeSession();
+      final notifier = DecartTryonNotifier(
+        session,
+        () async => [product('a')],
+        'a',
+      );
+      await notifier.start();
+      session.stopGate = Completer<void>();
+      final stopping = notifier.suspend();
+      final again = notifier.suspend();
+      expect(identical(stopping, again), isTrue);
+      final restarting = notifier.start();
+      await Future<void>.delayed(Duration.zero);
+      expect(session.starts, 1);
+      expect(session.stops, 1);
+      session.stopGate!.complete();
+      await Future.wait([stopping, again, restarting]);
+      expect(session.starts, 2);
+      notifier.dispose();
+      await session.dispose();
+    },
+  );
+
+  test('rapid camera taps produce one in-flight native switch', () async {
+    final session = FakeSession();
+    final notifier = DecartTryonNotifier(
+      session,
+      () async => [product('a')],
+      'a',
+    );
+    await notifier.start();
+    session.cameraGate = Completer<void>();
+    final switching = notifier.switchCamera();
+    await notifier.switchCamera();
+    expect(session.cameraSwitches, 1);
+    session.cameraGate!.complete();
+    await switching;
+    notifier.dispose();
+    await session.dispose();
   });
+
+  test(
+    'reference selection excludes rear and 3D assets but accepts background filenames',
+    () {
+      CustomerProduct withImage(String path, String kind) =>
+          CustomerProduct.fromMap(
+            const {'id': 'x', 'name': 'Dress'},
+            images: [
+              ProductImage(
+                id: 'image',
+                productId: 'x',
+                filePath: 'https://example.com/$path',
+                kind: kind,
+                sortOrder: 0,
+              ),
+            ],
+          );
+      expect(withImage('dress-back.png', 'ar').tryonReferenceImage, isNull);
+      expect(withImage('dress.glb', 'gallery').tryonReferenceImage, isNull);
+      expect(
+        withImage('dress-background-removed.png', 'ar').tryonReferenceImage,
+        'https://example.com/dress-background-removed.png',
+      );
+    },
+  );
   test('prompt targets the garment region and retains product details', () {
     for (final entry in {
       'فستان سهرة': 'outfit',
@@ -230,22 +295,25 @@ void main() {
     await session.dispose();
   });
 
-  test('failure can be cleared by retry and catalog supports other garment regions', () async {
-    final session = FakeSession();
-    var fail = true;
-    final notifier = DecartTryonNotifier(session, () async {
-      if (fail) throw const TryonFailure('catalog failed');
-      return [product('a'), product('shoe', category: 'Shoes')];
-    }, 'a');
-    await notifier.start();
-    expect(notifier.state.errorMessage, 'catalog failed');
-    fail = false;
-    await notifier.retry();
-    expect(notifier.state.errorMessage, isNull);
-    expect(notifier.state.availableProducts.map((p) => p.id), ['a', 'shoe']);
-    notifier.dispose();
-    await session.dispose();
-  });
+  test(
+    'failure can be cleared by retry and catalog supports other garment regions',
+    () async {
+      final session = FakeSession();
+      var fail = true;
+      final notifier = DecartTryonNotifier(session, () async {
+        if (fail) throw const TryonFailure('catalog failed');
+        return [product('a'), product('shoe', category: 'Shoes')];
+      }, 'a');
+      await notifier.start();
+      expect(notifier.state.errorMessage, 'catalog failed');
+      fail = false;
+      await notifier.retry();
+      expect(notifier.state.errorMessage, isNull);
+      expect(notifier.state.availableProducts.map((p) => p.id), ['a', 'shoe']);
+      notifier.dispose();
+      await session.dispose();
+    },
+  );
 
   testWidgets('rejected update preserves applied garment and allows retry', (
     tester,
@@ -271,34 +339,37 @@ void main() {
     await session.dispose();
   });
 
-  test('TryonBodyZone infers boots, shorts, pants, full outfits and tops accurately', () {
-    expect(
-      TryonBodyZone.infer('بوات جلد طبيعي', 'بوات وأحذية رجالي'),
-      TryonBodyZone.footwear,
-    );
-    expect(
-      TryonBodyZone.infer('شورت صيفي قطني', 'ملابس رجالي'),
-      TryonBodyZone.lowerShorts,
-    );
-    expect(
-      TryonBodyZone.infer('بنطلون جينز كلاسيك', 'بناطيل وجينز رجالي'),
-      TryonBodyZone.lowerPants,
-    );
-    expect(
-      TryonBodyZone.infer('فستان سهرة مخمل', 'فساتين وعبايات نسائية'),
-      TryonBodyZone.fullBody,
-    );
-    expect(
-      TryonBodyZone.infer('بلوزة حرير ناعمة', 'بلوزات وتيشيرتات نسائية'),
-      TryonBodyZone.upperBody,
-    );
-    const customShorts = GarmentSelection(
-      id: 's1',
-      name: 'شورت كتان',
-      imageUrl: 'https://example.com/s1.png',
-      targetZone: TryonBodyZone.lowerShorts,
-    );
-    expect(customShorts.region, 'lower body garment');
-    expect(customShorts.prompt, contains('SHORTS / UPPER LEGS ONLY'));
-  });
+  test(
+    'TryonBodyZone infers boots, shorts, pants, full outfits and tops accurately',
+    () {
+      expect(
+        TryonBodyZone.infer('بوات جلد طبيعي', 'بوات وأحذية رجالي'),
+        TryonBodyZone.footwear,
+      );
+      expect(
+        TryonBodyZone.infer('شورت صيفي قطني', 'ملابس رجالي'),
+        TryonBodyZone.lowerShorts,
+      );
+      expect(
+        TryonBodyZone.infer('بنطلون جينز كلاسيك', 'بناطيل وجينز رجالي'),
+        TryonBodyZone.lowerPants,
+      );
+      expect(
+        TryonBodyZone.infer('فستان سهرة مخمل', 'فساتين وعبايات نسائية'),
+        TryonBodyZone.fullBody,
+      );
+      expect(
+        TryonBodyZone.infer('بلوزة حرير ناعمة', 'بلوزات وتيشيرتات نسائية'),
+        TryonBodyZone.upperBody,
+      );
+      const customShorts = GarmentSelection(
+        id: 's1',
+        name: 'شورت كتان',
+        imageUrl: 'https://example.com/s1.png',
+        targetZone: TryonBodyZone.lowerShorts,
+      );
+      expect(customShorts.region, 'lower body garment');
+      expect(customShorts.prompt, contains('SHORTS / UPPER LEGS ONLY'));
+    },
+  );
 }

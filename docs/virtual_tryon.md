@@ -1,5 +1,9 @@
 # Live virtual try-on
 
+For the current native **Decart + Vidu** customer screen, see
+[runtime stability and validation](virtual_tryon_performance.md). The layers
+and pose-guard details below describe the older WebRTC implementation.
+
 ## Layers
 
 - `lib/features/virtual_tryon/domain/tryon_session.dart`: session boundary, garment input and exact requested prompt.

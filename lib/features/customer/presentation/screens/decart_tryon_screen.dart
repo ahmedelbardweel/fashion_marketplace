@@ -1,8 +1,6 @@
 import 'dart:async';
 import 'dart:io' as io;
-import 'dart:ui';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,6 +18,8 @@ import '../../../virtual_tryon/data/decart_session_config.dart';
 import '../../../virtual_tryon/data/tryon_onboarding_store.dart';
 import '../../../virtual_tryon/domain/tryon_quota.dart';
 import '../../../virtual_tryon/presentation/tryon_guidelines_view.dart';
+import '../../../virtual_tryon/presentation/tryon_performance_monitor.dart';
+import '../../../virtual_tryon/presentation/tryon_video_viewport.dart';
 import '../../../virtual_tryon/presentation/tryon_preparation.dart';
 import '../../../virtual_tryon/presentation/tryon_quota_provider.dart';
 import '../../domain/models/customer_product.dart';
@@ -83,6 +83,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
     _sessionConfigListenable.addListener(_configChanged);
     _listenersBound = true;
   }
+
   bool _ready = false,
       _started = false,
       _showGarments = false,
@@ -107,6 +108,8 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
   );
   bool _warmupActive = false;
   bool _ringLightEnabled = false;
+  bool _closing = false;
+  bool _startRequested = false;
   bool _hasConnectedInSession = false;
   bool _networkFocusAcquired = false;
   bool _isPinching = false;
@@ -115,14 +118,52 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
   double _pinchBaseZoom = 1.0;
   bool _sessionTimedOut = false;
   String? _rendererError;
+  late final TryonPerformanceMonitor _performance;
+  DateTime? _lastMemoryWarning;
+
+  void _reduceDeviceLoad() {
+    if (!mounted) return;
+    TryonNetworkFocus.instance.constrainForDevicePressure();
+    PaintingBinding.instance.imageCache.clear();
+    _disableRingLight();
+  }
+
+  void _stopForDevicePressure() {
+    _reduceDeviceLoad();
+    if (!mounted || !_started || _closing || _teardown != null) return;
+    _returnToBodyMap();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'أوقفنا التجربة مؤقتاً لتخفيف الضغط على الجهاز. حاول مجدداً بعد قليل.'
+              .tr,
+        ),
+      ),
+    );
+  }
+
+  @override
+  void didHaveMemoryPressure() {
+    if (!_started) return;
+    final now = DateTime.now();
+    final previous = _lastMemoryWarning;
+    _lastMemoryWarning = now;
+    _reduceDeviceLoad();
+    if (previous != null &&
+        now.difference(previous) < const Duration(seconds: 15)) {
+      _stopForDevicePressure();
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    _performance = TryonPerformanceMonitor(
+      onConstrained: _reduceDeviceLoad,
+      onCritical: _stopForDevicePressure,
+    );
     WidgetsBinding.instance.addObserver(this);
-    final activeProvider =
-        ref.read(tryonQuotaProvider).valueOrNull?.activeProvider ??
-        TryonProvider.decart;
+    final activeProvider = ref.read(roomTryonProvider(widget.productId));
     _bindProvider(activeProvider);
     WidgetsBinding.instance.addPostFrameCallback((_) => _initialize());
   }
@@ -130,8 +171,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
   Future<void> _initialize() async {
     var accepted = false;
     try {
-      // Default to Data Saver, then run a single 0-byte latency check BEFORE
-      // Try-On starts (never during live streaming) to auto-select the best mode.
+      // Start with a conservative encoder budget; OS pressure can only lower it.
       unawaited(
         TryonNetworkFocus.instance.autoDetectBandwidthMode(
           resetManualOverride: true,
@@ -166,10 +206,10 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
     } catch (_) {
       if (mounted) {
         setState(() {
-        _guidelinesAccepted = accepted;
-        _checkingGuidelines = false;
-        _ready = true;
-      });
+          _guidelinesAccepted = accepted;
+          _checkingGuidelines = false;
+          _ready = true;
+        });
       }
     }
   }
@@ -204,6 +244,10 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
       if (!mounted || data is! Map) return;
       final loaded = TryonQuota.fromMap(Map<String, dynamic>.from(data));
       ref.read(tryonQuotaProvider.notifier).updateFromQuota(loaded);
+      if (!_started && !_closing && _teardown == null && !_startRequested) {
+        ref.read(roomTryonProvider(widget.productId).notifier).state =
+            loaded.activeProvider;
+      }
       setState(() {
         _quota = loaded;
         if (_countdownTimer == null && !_started) {
@@ -224,7 +268,8 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
 
   void _startCountdown() {
     if (_countdownTimer != null || _sessionTimedOut) return;
-    final total = _sessionConfigListenable.value?.sessionDurationSeconds ??
+    final total =
+        _sessionConfigListenable.value?.sessionDurationSeconds ??
         _quota.sessionDurationSeconds;
     _remainingSecondsNotifier.value = total;
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
@@ -262,6 +307,10 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
     );
   }
 
+  void _releaseCountdownSound() {
+    unawaited(_soundChannel.invokeMethod<void>('release').catchError((_) {}));
+  }
+
   void _startWarmup() {
     _warmupTimer?.cancel();
     _warmupSecondsNotifier.value = _warmupDurationSeconds;
@@ -278,6 +327,11 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
         _warmupTimer = null;
         _warmupSecondsNotifier.value = 0;
         _playCountdownCue(finish: true);
+        // Release native ToneGenerator handle once warmup finishes.
+        Future<void>.delayed(
+          const Duration(milliseconds: 220),
+          _releaseCountdownSound,
+        );
         setState(() => _warmupActive = false);
       } else {
         // ValueNotifier updates ONLY the centered digit — zero PlatformView rebuilds!
@@ -291,6 +345,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
     _warmupTimer?.cancel();
     _warmupTimer = null;
     _warmupSecondsNotifier.value = 0;
+    _releaseCountdownSound();
     if (_warmupActive && mounted) {
       setState(() => _warmupActive = false);
     } else {
@@ -337,37 +392,94 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
     );
   }
 
-  void _stopAndExitToProduct() {
+  Future<void>? _teardown;
+
+  /// Detach video before releasing its engine. The deadline also permits
+  /// cleanup when backgrounding stops Flutter from producing another frame.
+  void _suspendAfterPlatformViewUnmount({
+    bool releaseFocus = false,
+    bool refreshQuotaIfIdle = false,
+  }) {
+    if (_teardown != null) return;
+    final controller = _controller;
+    _teardown = () async {
+      try {
+        await WidgetsBinding.instance.endOfFrame.timeout(
+          const Duration(milliseconds: 120),
+          onTimeout: () {},
+        );
+        if (controller.mounted) await controller.suspend();
+      } finally {
+        if (releaseFocus) _releaseNetworkFocus();
+        _teardown = null;
+        if (refreshQuotaIfIdle && mounted && !_started && !_closing) {
+          unawaited(_loadQuota());
+        }
+      }
+    }();
+  }
+
+  Future<void> _stopAndExitToProduct() async {
+    if (_closing) return;
+    final controller = _controller;
+    _disableRingLight();
     HapticFeedback.lightImpact();
     _warmupTimer?.cancel();
     _warmupTimer = null;
-    _warmupActive = false;
     _warmupSecondsNotifier.value = 0;
     _stopCountdown();
-    // Pop IMMEDIATELY (0ms UI latency) before tearing down native WebRTC/camera
-    // and resuming background network services so the route transition stays 60fps.
+    _releaseCountdownSound();
+
+    // Step 1: Unmount native PlatformView on this frame while EglBase/Room is alive.
+    if (mounted) {
+      setState(() {
+        _closing = true;
+        _started = false;
+        _warmupActive = false;
+        _hasConnectedInSession = false;
+        _showGarments = false;
+        _showOriginal = false;
+      });
+      await WidgetsBinding.instance.endOfFrame.timeout(
+        const Duration(milliseconds: 120),
+        onTimeout: () {},
+      );
+    } else {
+      _closing = true;
+      _warmupActive = false;
+    }
+
+    // Step 2: Tear down WebRTC/camera cleanly now that zero video views are attached.
+    if (controller.mounted) {
+      await controller.suspend();
+    }
+    _releaseNetworkFocus();
+    _performance.stop();
+
+    // Step 3: Pop cleanly without native surface teardown racing route animation.
     if (mounted) {
       context.pop();
     }
-    final controller = _controller;
-    Future<void>.delayed(const Duration(milliseconds: 80), () {
-      if (controller.mounted) {
-        unawaited(controller.suspend());
-      }
-      _releaseNetworkFocus();
-    });
   }
 
   void _handleSessionTimeout() {
-    _releaseNetworkFocus();
-    unawaited(_controller.suspend());
-    unawaited(_loadQuota());
-    if (!mounted) return;
+    _performance.stop();
+    _stopWarmup();
+    _stopCountdown();
     _remainingSecondsNotifier.value = 0;
-    setState(() {
+    if (mounted) {
+      setState(() {
+        _sessionTimedOut = true;
+        _showGarments = false;
+      });
+    } else {
       _sessionTimedOut = true;
-      _showGarments = false;
-    });
+    }
+    _suspendAfterPlatformViewUnmount(
+      releaseFocus: true,
+      refreshQuotaIfIdle: false,
+    );
+    unawaited(_loadQuota());
   }
 
   String _formatCountdown(int seconds) {
@@ -407,54 +519,68 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
   }
 
   Future<void> _start() async {
-    if (!mounted || !_foreground) return;
-    if (!_quota.enabled) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'تم إيقاف خدمة التجربة الافتراضية مؤقتاً من قبل الإدارة.'.tr,
+    if (!mounted || !_foreground || _closing || _startRequested) return;
+    _startRequested = true;
+    try {
+      await _teardown;
+      if (!mounted || !_foreground || _closing) return;
+      if (!_quota.enabled) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'تم إيقاف خدمة التجربة الافتراضية مؤقتاً من قبل الإدارة.'.tr,
+            ),
           ),
-        ),
-      );
-      return;
-    }
-    if (!_quota.hasRemaining) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'استنفدت محاولاتك اليومية للتجربة (${_quota.dailyLimit} محاولات). يمكنك التجربة مجدداً غداً.'
-                .tr,
+        );
+        return;
+      }
+      if (!_quota.hasRemaining) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'استنفدت محاولاتك اليومية للتجربة (${_quota.dailyLimit} محاولات). يمكنك التجربة مجدداً غداً.'
+                  .tr,
+            ),
           ),
-        ),
-      );
-      return;
+        );
+        return;
+      }
+      _stopCountdown();
+      if (!mounted || !_foreground) return;
+      // Release unused catalog bitmaps; live images still belong to visible UI.
+      PaintingBinding.instance.imageCache.clear();
+      _acquireNetworkFocus();
+      _remainingSecondsNotifier.value = _quota.sessionDurationSeconds;
+      _zoomNotifier.value = 1.0;
+      setState(() {
+        _closing = false;
+        _started = true;
+        _hasConnectedInSession = false;
+        _sessionTimedOut = false;
+        _showOriginal = false;
+        _showGarments = false;
+      });
+      _startWarmup();
+      await _performance.start();
+      if (!mounted || !_started || !_foreground || _closing) return;
+      await _controller.start();
+    } finally {
+      _startRequested = false;
     }
-    _stopCountdown();
-    if (!mounted || !_foreground) return;
-    _acquireNetworkFocus();
-    _remainingSecondsNotifier.value = _quota.sessionDurationSeconds;
-    _zoomNotifier.value = 1.0;
-    setState(() {
-      _started = true;
-      _hasConnectedInSession = false;
-      _sessionTimedOut = false;
-      _showOriginal = false;
-      _showGarments = false;
-    });
-    _startWarmup();
-    await _controller.start();
   }
 
   void _returnToBodyMap() {
+    _performance.stop();
+    _disableRingLight();
     HapticFeedback.lightImpact();
     _warmupTimer?.cancel();
     _warmupTimer = null;
     _warmupSecondsNotifier.value = 0;
     _stopCountdown();
+    _releaseCountdownSound();
     _zoomNotifier.value = 1.0;
 
-    // Switch back to the Body Map IMMEDIATELY on this frame (0ms delay),
-    // never blocking the UI on native WebRTC/Camera2 disconnect.
+    // Step 1: Unmount PlatformView immediately on this frame while EglBase is alive.
     if (mounted) {
       setState(() {
         _started = false;
@@ -468,15 +594,11 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
       _warmupActive = false;
     }
 
-    // Tear down the native stream asynchronously right after the UI switches,
-    // and defer background sync/quota refresh so the transition has zero lag.
-    unawaited(_controller.suspend());
-    Future<void>.delayed(const Duration(milliseconds: 400), () {
-      _releaseNetworkFocus();
-      if (mounted && !_started) {
-        unawaited(_loadQuota());
-      }
-    });
+    // Step 2: Suspend native WebRTC/camera right after PlatformView.dispose().
+    _suspendAfterPlatformViewUnmount(
+      releaseFocus: true,
+      refreshQuotaIfIdle: true,
+    );
   }
 
   void _openBodyZoneModal(BuildContext context) {
@@ -622,7 +744,8 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
                   Icons.wb_sunny_outlined,
                   const Color(0xFFF59E0B),
                   'إضاءة أمامية متوازنة'.tr,
-                  'لثبات الوجه والجسم: قف في إضاءة أمامية واضحة دون ضوء خلفي قوي.'.tr,
+                  'لثبات الوجه والجسم: قف في إضاءة أمامية واضحة دون ضوء خلفي قوي.'
+                      .tr,
                 ),
                 tipRow(
                   Icons.accessibility_new_rounded,
@@ -634,7 +757,8 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
                   Icons.face_retouching_natural_rounded,
                   AppColors.primary,
                   'ثبات الوضعية والاتصال'.tr,
-                  'تجنب الحركة السريعة واستخدم شبكة إنترنت مستقرة لنتيجة أدق.'.tr,
+                  'تجنب الحركة السريعة واستخدم شبكة إنترنت مستقرة لنتيجة أدق.'
+                      .tr,
                 ),
                 const SizedBox(height: 4),
                 FilledButton(
@@ -663,12 +787,11 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
       _foreground = false;
+      _performance.stop();
       _disableRingLight();
       _stopWarmup();
       _stopCountdown();
-      _releaseNetworkFocus();
       if (_ready && _started) {
-        unawaited(_controller.suspend());
         if (mounted) {
           setState(() {
             _started = false;
@@ -678,6 +801,9 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
             _sessionTimedOut = false;
           });
         }
+        _suspendAfterPlatformViewUnmount(releaseFocus: true);
+      } else {
+        _releaseNetworkFocus();
       }
     } else if (state == AppLifecycleState.resumed && !_foreground) {
       _foreground = true;
@@ -687,8 +813,10 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
 
   @override
   void dispose() {
+    _performance.stop();
     _disableRingLight(updateUi: false);
     _warmupTimer?.cancel();
+    _releaseCountdownSound();
     _releaseNetworkFocus();
     WidgetsBinding.instance.removeObserver(this);
     _unbindServiceListeners();
@@ -698,10 +826,9 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
     _zoomNotifier.dispose();
     _switchingCameraNotifier.dispose();
     _cameraFlipTurnsNotifier.dispose();
-    PaintingBinding.instance.imageCache.clearLiveImages();
-    if (_ready) {
+    if (_ready && !_closing) {
       final controller = _controller;
-      Future(() {
+      Future<void>.delayed(const Duration(milliseconds: 50), () {
         if (controller.mounted) {
           unawaited(controller.suspend());
         }
@@ -713,11 +840,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
 
   @override
   Widget build(BuildContext context) {
-    final activeProvider = ref.watch(
-      tryonQuotaProvider.select(
-        (q) => q.valueOrNull?.activeProvider ?? TryonProvider.decart,
-      ),
-    );
+    final activeProvider = ref.watch(roomTryonProvider(widget.productId));
     _bindProvider(activeProvider);
     final state = ref.watch(decartTryonProvider(widget.productId));
     if (state.isConnected) {
@@ -817,6 +940,13 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
       );
     }
 
+    if (_closing) {
+      return const Scaffold(
+        backgroundColor: Colors.black,
+        body: SizedBox.expand(),
+      );
+    }
+
     if (!_started && !failed) {
       return Scaffold(
         backgroundColor: AppColors.background,
@@ -824,10 +954,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
           child: Column(
             children: [
               Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 2,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 child: Row(
                   children: [
                     IconButton(
@@ -839,10 +966,11 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
                       child: Text(
                         'تجربة الملابس'.tr,
                         textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          color: AppColors.text,
-                          fontWeight: FontWeight.w800,
-                        ),
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(
+                              color: AppColors.text,
+                              fontWeight: FontWeight.w800,
+                            ),
                       ),
                     ),
                     IconButton(
@@ -891,445 +1019,419 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
         }
       },
       child: AnnotatedRegion<SystemUiOverlayStyle>(
-      value: const SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.light,
-        statusBarBrightness: Brightness.dark,
-      ),
-      child: Scaffold(
-        backgroundColor: Colors.black,
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            // 1) Isolated Native Decart VTON Stream with Zero-Rebuild Pinch/Preset Zoom
-            if (_ready && isVtonNativePlatformSupported)
-              Positioned.fill(
-                child: RepaintBoundary(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.translucent,
-                    onScaleStart: (_) {
-                      _isPinching = true;
-                      _pinchBaseZoom = _zoomNotifier.value;
-                    },
-                    onScaleEnd: (_) => _isPinching = false,
-                    onScaleUpdate: (details) {
-                      if (details.pointerCount < 2) return;
-                      final next = (_pinchBaseZoom * details.scale).clamp(
-                        0.5,
-                        2.5,
-                      );
-                      if ((next - _zoomNotifier.value).abs() > 0.015) {
-                        _zoomNotifier.value = next;
-                      }
-                    },
-                    child: ClipRect(
-                      child: ValueListenableBuilder<double>(
-                        valueListenable: _zoomNotifier,
-                        builder: (context, zoom, _) {
-                          final wide = zoom <= 0.65;
-                          final fit = wide
-                              ? VtonVideoFit.contain
-                              : VtonVideoFit.cover;
-                          return AnimatedScale(
-                            scale: wide ? 1.0 : zoom,
-                            duration: _isPinching
-                                ? Duration.zero
-                                : const Duration(milliseconds: 140),
-                            curve: Curves.easeOutCubic,
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                const ColoredBox(color: Colors.black),
-                                if (_isVidu && !kIsWeb && io.Platform.isAndroid)
-                                  const AndroidView(
-                                    viewType: 'fashion/vidu_rtc_view',
-                                    creationParamsCodec: StandardMessageCodec(),
-                                  )
-                                else if (_isVidu && !kIsWeb && io.Platform.isIOS)
-                                  const UiKitView(
-                                    viewType: 'fashion/vidu_rtc_view',
-                                    creationParamsCodec: StandardMessageCodec(),
-                                  )
-                                else ...[
-                                  VtonLocalPreview(
-                                    fit: fit,
-                                    mirror: state.isFrontCamera,
-                                  ),
-                                  // Exact 1.0 / 0.0 Opacity skips offscreen saveLayer
-                                  // allocation on Android Hybrid Composition PlatformViews.
-                                  Opacity(
-                                    opacity: showOverlay ? 1.0 : 0.0,
-                                    child: IgnorePointer(
-                                      child: VtonRemoteView(fit: fit),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-                ),
-              )
-            else if (_ready)
-              Positioned.fill(
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 28),
-                    child: Text(
-                      'التجربة المباشرة بتقنية Lucy VTON متاحة على هواتف أندرويد وآيفون فقط.'.tr,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-
-            // 1.4) Full-Screen Studio Border Ring Light Overlay (auto max brightness)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: AnimatedOpacity(
-                  opacity: _ringLightEnabled ? 1.0 : 0.0,
-                  duration: const Duration(milliseconds: 220),
-                  curve: Curves.easeOut,
-                  child: const _ScreenRingLightOverlay(),
-                ),
-              ),
-            ),
-
-            // 1.5) Lightweight Frosted Blur + Giant Centered 10s Countdown
-            // Mounted ONLY while warming up so zero blur/ImageReader cost remains live.
-            if (_started && _warmupActive && !_sessionTimedOut && !failed)
-              Positioned.fill(
-                child: RepaintBoundary(child: _buildWarmupOverlay()),
-              ),
-
-            // Subtle top gradient so floating controls & status bar stay crisp
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              height: 120,
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.black.withValues(alpha: 0.50),
-                        Colors.transparent,
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-
-            // 2) Clean, Zero-Overflow Floating Top Controls over Camera
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: RepaintBoundary(
-                child: SafeArea(
-                  bottom: false,
-                  child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: Material(
-                            color: Colors.black.withValues(alpha: 0.48),
-                            shape: StadiumBorder(
-                              side: BorderSide(
-                                color: Colors.white.withValues(alpha: 0.16),
-                              ),
-                            ),
-                            child: InkWell(
-                              customBorder: const StadiumBorder(),
-                              onTap: () => _openBodyZoneModal(context),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 11,
-                                  vertical: 8,
+        value: const SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: Brightness.light,
+          statusBarBrightness: Brightness.dark,
+        ),
+        child: Scaffold(
+          backgroundColor: Colors.black,
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              // One active provider surface; remove it before session teardown.
+              if (_ready &&
+                  _started &&
+                  !_closing &&
+                  !_sessionTimedOut &&
+                  !failed &&
+                  isVtonNativePlatformSupported)
+                Positioned.fill(
+                  child: RepaintBoundary(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onScaleStart: (_) {
+                        _isPinching = true;
+                        _pinchBaseZoom = _zoomNotifier.value;
+                      },
+                      onScaleEnd: (_) => _isPinching = false,
+                      onScaleUpdate: (details) {
+                        if (details.pointerCount < 2) return;
+                        final next = (_pinchBaseZoom * details.scale).clamp(
+                          0.5,
+                          2.5,
+                        );
+                        if ((next - _zoomNotifier.value).abs() > 0.015) {
+                          _zoomNotifier.value = next;
+                        }
+                      },
+                      child: TryonVideoViewport(
+                        zoom: _zoomNotifier,
+                        isPinching: () => _isPinching,
+                        child: _isVidu
+                            ? (io.Platform.isAndroid
+                                  ? const AndroidView(
+                                      key: ValueKey('vidu_video'),
+                                      viewType: 'fashion/vidu_rtc_view',
+                                      creationParamsCodec:
+                                          StandardMessageCodec(),
+                                    )
+                                  : const UiKitView(
+                                      key: ValueKey('vidu_video'),
+                                      viewType: 'fashion/vidu_rtc_view',
+                                      creationParamsCodec:
+                                          StandardMessageCodec(),
+                                    ))
+                            : showOverlay
+                            ? const IgnorePointer(
+                                child: VtonRemoteView(
+                                  key: ValueKey('vton_remote'),
+                                  fit: VtonVideoFit.cover,
                                 ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Container(
-                                      width: 8,
-                                      height: 8,
-                                      decoration: BoxDecoration(
-                                        color: zoneColor,
-                                        shape: BoxShape.circle,
-                                      ),
+                              )
+                            : VtonLocalPreview(
+                                key: const ValueKey('vton_local'),
+                                fit: VtonVideoFit.cover,
+                                mirror: state.isFrontCamera,
+                              ),
+                      ),
+                    ),
+                  ),
+                )
+              else if (_ready && !isVtonNativePlatformSupported)
+                Positioned.fill(
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 28),
+                      child: Text(
+                        'التجربة المباشرة بتقنية Lucy VTON متاحة على هواتف أندرويد وآيفون فقط.'
+                            .tr,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+
+              // 1.4) Full-Screen Studio Border Ring Light Overlay (auto max brightness)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: AnimatedOpacity(
+                    opacity: _ringLightEnabled ? 1.0 : 0.0,
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOut,
+                    child: const _ScreenRingLightOverlay(),
+                  ),
+                ),
+              ),
+
+              // 1.5) Lightweight Frosted Blur + Giant Centered 10s Countdown
+              // Mounted ONLY while warming up so zero blur/ImageReader cost remains live.
+              if (_started && _warmupActive && !_sessionTimedOut && !failed)
+                Positioned.fill(
+                  child: RepaintBoundary(child: _buildWarmupOverlay()),
+                ),
+
+              // Subtle top gradient so floating controls & status bar stay crisp
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 120,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.black.withValues(alpha: 0.50),
+                          Colors.transparent,
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+              // 2) Clean, Zero-Overflow Floating Top Controls over Camera
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: RepaintBoundary(
+                  child: SafeArea(
+                    bottom: false,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Material(
+                                color: Colors.black.withValues(alpha: 0.48),
+                                shape: StadiumBorder(
+                                  side: BorderSide(
+                                    color: Colors.white.withValues(alpha: 0.16),
+                                  ),
+                                ),
+                                child: InkWell(
+                                  customBorder: const StadiumBorder(),
+                                  onTap: () => _openBodyZoneModal(context),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 11,
+                                      vertical: 8,
                                     ),
-                                    const SizedBox(width: 6),
-                                    Flexible(
-                                      child: Text(
-                                        activeZone.shortLabel.tr,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w700,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Container(
+                                          width: 8,
+                                          height: 8,
+                                          decoration: BoxDecoration(
+                                            color: zoneColor,
+                                            shape: BoxShape.circle,
+                                          ),
                                         ),
-                                      ),
+                                        const SizedBox(width: 6),
+                                        Flexible(
+                                          child: Text(
+                                            activeZone.shortLabel.tr,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        const Icon(
+                                          Icons.tune_rounded,
+                                          size: 14,
+                                          color: Colors.white70,
+                                        ),
+                                      ],
                                     ),
-                                    const SizedBox(width: 4),
-                                    const Icon(
-                                      Icons.tune_rounded,
-                                      size: 14,
-                                      color: Colors.white70,
-                                    ),
-                                  ],
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
+                          const SizedBox(width: 8),
+                          if (_ready)
+                            _CameraFloatingCircleButton(
+                              icon: _ringLightEnabled
+                                  ? Icons.wb_sunny_rounded
+                                  : Icons.wb_sunny_outlined,
+                              active: _ringLightEnabled,
+                              tooltip: _ringLightEnabled
+                                  ? 'إيقاف إضاءة الشاشة'.tr
+                                  : 'تشغيل إضاءة الشاشة (سطوع أقصى)'.tr,
+                              onTap: _toggleRingLight,
+                              onLongPress: () =>
+                                  _openLightingTipsSheet(context, activeZone),
+                            ),
+                        ],
                       ),
-                      const SizedBox(width: 8),
-                      if (_ready)
-                        _CameraFloatingCircleButton(
-                          icon: _ringLightEnabled
-                              ? Icons.wb_sunny_rounded
-                              : Icons.wb_sunny_outlined,
-                          active: _ringLightEnabled,
-                          tooltip: _ringLightEnabled
-                              ? 'إيقاف إضاءة الشاشة'.tr
-                              : 'تشغيل إضاءة الشاشة (سطوع أقصى)'.tr,
-                          onTap: _toggleRingLight,
-                          onLongPress: () =>
-                              _openLightingTipsSheet(context, activeZone),
-                        ),
-                    ],
+                    ),
                   ),
                 ),
               ),
-              ),
-            ),
 
-            // 2.5) Calm Compact Top Center Status & Timer Pill (zero noisy popups)
-            if (_started && !_warmupActive && !_sessionTimedOut && !failed)
-              Positioned(
-                top: MediaQuery.paddingOf(context).top + 58,
-                left: 0,
-                right: 0,
-                child: RepaintBoundary(
-                  child: IgnorePointer(
-                    child: Center(
-                      child: state.isConnected
-                          ? ValueListenableBuilder<int>(
-                              valueListenable: _remainingSecondsNotifier,
-                              builder: (context, remaining, _) => Container(
+              // 2.5) Calm Compact Top Center Status & Timer Pill (zero noisy popups)
+              if (_started && !_warmupActive && !_sessionTimedOut && !failed)
+                Positioned(
+                  top: MediaQuery.paddingOf(context).top + 58,
+                  left: 0,
+                  right: 0,
+                  child: RepaintBoundary(
+                    child: IgnorePointer(
+                      child: Center(
+                        child: state.isConnected
+                            ? ValueListenableBuilder<int>(
+                                valueListenable: _remainingSecondsNotifier,
+                                builder: (context, remaining, _) => Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color:
+                                        (remaining <= 5
+                                                ? const Color(0xFFEF4444)
+                                                : remaining <= 10
+                                                ? const Color(0xFFF59E0B)
+                                                : Colors.black)
+                                            .withValues(alpha: 0.72),
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.22,
+                                      ),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.timer_outlined,
+                                        size: 14,
+                                        color: Colors.white,
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Text(
+                                        _formatCountdown(remaining),
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w800,
+                                          fontFeatures: [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
+                                      if (state.isUpdating) ...[
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          'جارٍ التبديل…'.tr,
+                                          style: const TextStyle(
+                                            color: Colors.white70,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ] else if (isPoorSignal) ...[
+                                        const SizedBox(width: 7),
+                                        const Icon(
+                                          Icons.wifi_rounded,
+                                          size: 13,
+                                          color: Color(0xFFF59E0B),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              )
+                            : Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 12,
                                   vertical: 5,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: (remaining <= 5
-                                          ? const Color(0xFFEF4444)
-                                          : remaining <= 10
-                                          ? const Color(0xFFF59E0B)
-                                          : Colors.black)
-                                      .withValues(alpha: 0.72),
+                                  color: Colors.black.withValues(alpha: 0.65),
                                   borderRadius: BorderRadius.circular(20),
                                   border: Border.all(
-                                    color: Colors.white.withValues(alpha: 0.22),
+                                    color: Colors.white.withValues(alpha: 0.16),
                                   ),
                                 ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(
-                                      Icons.timer_outlined,
-                                      size: 14,
-                                      color: Colors.white,
-                                    ),
-                                    const SizedBox(width: 5),
-                                    Text(
-                                      _formatCountdown(remaining),
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w800,
-                                        fontFeatures: [
-                                          FontFeature.tabularFigures(),
-                                        ],
-                                      ),
-                                    ),
-                                    if (state.isUpdating) ...[
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        'جارٍ التبديل…'.tr,
-                                        style: const TextStyle(
-                                          color: Colors.white70,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ] else if (isPoorSignal) ...[
-                                      const SizedBox(width: 7),
-                                      const Icon(
-                                        Icons.wifi_rounded,
-                                        size: 13,
-                                        color: Color(0xFFF59E0B),
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                            )
-                          : Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.black.withValues(alpha: 0.65),
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.16),
-                                ),
-                              ),
-                              child: _isVidu
-                                  ? ValueListenableBuilder<String>(
-                                      valueListenable:
-                                          _viduService!.stageMessage,
-                                      builder: (context, stageText, _) => Text(
-                                        stageText.trim().isNotEmpty
-                                            ? stageText
-                                            : 'جارٍ تجهيز الإطلالة…'.tr,
+                                child: _isVidu
+                                    ? ValueListenableBuilder<String>(
+                                        valueListenable:
+                                            _viduService!.stageMessage,
+                                        builder: (context, stageText, _) =>
+                                            Text(
+                                              stageText.trim().isNotEmpty
+                                                  ? stageText
+                                                  : 'جارٍ تجهيز الإطلالة…'.tr,
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                      )
+                                    : Text(
+                                        'جارٍ تجهيز الإطلالة…'.tr,
                                         style: const TextStyle(
                                           color: Colors.white,
                                           fontSize: 11.5,
                                           fontWeight: FontWeight.w600,
                                         ),
                                       ),
-                                    )
-                                  : Text(
-                                      'جارٍ تجهيز الإطلالة…'.tr,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                            ),
+                              ),
+                      ),
                     ),
                   ),
                 ),
-              ),
 
-            // 2.7) Session Time Ended Overlay
-            if (_sessionTimedOut)
-              Positioned.fill(
-                child: Container(
-                  color: Colors.black.withValues(alpha: 0.82),
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Center(
-                    child: Container(
-                      constraints: const BoxConstraints(maxWidth: 360),
-                      padding: const EdgeInsets.all(22),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF121212),
-                        borderRadius: BorderRadius.circular(22),
-                        border: Border.all(
-                          color: const Color(0xFF262626),
+              // 2.7) Session Time Ended Overlay
+              if (_sessionTimedOut)
+                Positioned.fill(
+                  child: Container(
+                    color: Colors.black.withValues(alpha: 0.82),
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    child: Center(
+                      child: Container(
+                        constraints: const BoxConstraints(maxWidth: 360),
+                        padding: const EdgeInsets.all(22),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF121212),
+                          borderRadius: BorderRadius.circular(22),
+                          border: Border.all(color: const Color(0xFF262626)),
                         ),
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 54,
-                            height: 54,
-                            decoration: BoxDecoration(
-                              color: AppColors.primary.withValues(alpha: 0.16),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              Icons.timer_off_rounded,
-                              color: AppColors.primary,
-                              size: 28,
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          Text(
-                            'انتهى وقت الجلسة'.tr,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'انتهت مدة التجربة المحددة (${_quota.sessionDurationSeconds} ثانية). تم إغلاق الكاميرا تلقائياً.'
-                                .tr,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 13.5,
-                              height: 1.45,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            'المتبقي لك اليوم: ${_quota.remainingToday} من ${_quota.dailyLimit} محاولات'
-                                .tr,
-                            style: TextStyle(
-                              color: _quota.hasRemaining
-                                  ? AppColors.primary
-                                  : const Color(0xFFEF4444),
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 18),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: OutlinedButton(
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: Colors.white,
-                                    side: BorderSide(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.24,
-                                      ),
-                                    ),
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 12,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                  ),
-                                  onPressed: _returnToBodyMap,
-                                  child: Text('العودة'.tr),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 54,
+                              height: 54,
+                              decoration: BoxDecoration(
+                                color: AppColors.primary.withValues(
+                                  alpha: 0.16,
                                 ),
+                                shape: BoxShape.circle,
                               ),
-                              if (_quota.hasRemaining) ...[
-                                const SizedBox(width: 10),
+                              child: Icon(
+                                Icons.timer_off_rounded,
+                                color: AppColors.primary,
+                                size: 28,
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            Text(
+                              'انتهى وقت الجلسة'.tr,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'انتهت مدة التجربة المحددة (${_quota.sessionDurationSeconds} ثانية). تم إغلاق الكاميرا تلقائياً.'
+                                  .tr,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 13.5,
+                                height: 1.45,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              'المتبقي لك اليوم: ${_quota.remainingToday} من ${_quota.dailyLimit} محاولات'
+                                  .tr,
+                              style: TextStyle(
+                                color: _quota.hasRemaining
+                                    ? AppColors.primary
+                                    : const Color(0xFFEF4444),
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 18),
+                            Row(
+                              children: [
                                 Expanded(
-                                  child: FilledButton(
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor: AppColors.primary,
+                                  child: OutlinedButton(
+                                    style: OutlinedButton.styleFrom(
                                       foregroundColor: Colors.white,
+                                      side: BorderSide(
+                                        color: Colors.white.withValues(
+                                          alpha: 0.24,
+                                        ),
+                                      ),
                                       padding: const EdgeInsets.symmetric(
                                         vertical: 12,
                                       ),
@@ -1337,62 +1439,82 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
                                         borderRadius: BorderRadius.circular(12),
                                       ),
                                     ),
-                                    onPressed: _start,
-                                    child: Text('محاولة جديدة'.tr),
+                                    onPressed: _returnToBodyMap,
+                                    child: Text('العودة'.tr),
                                   ),
                                 ),
+                                if (_quota.hasRemaining) ...[
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: FilledButton(
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: AppColors.primary,
+                                        foregroundColor: Colors.white,
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 12,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                        ),
+                                      ),
+                                      onPressed: _start,
+                                      child: Text('محاولة جديدة'.tr),
+                                    ),
+                                  ),
+                                ],
                               ],
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-
-            // 3) Bottom Floating Alerts + Garment Dock + Zoom Control + Stop Try-On Bar
-            if (!_warmupActive && !_sessionTimedOut)
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: RepaintBoundary(
-                  child: SafeArea(
-                    top: false,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (fatalNotice != null)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 10),
-                              child: _CameraStatusSnackBar(
-                                message: fatalNotice.message,
-                                onRetry: fatalNotice.canRetry
-                                    ? _controller.retry
-                                    : null,
-                              ),
                             ),
-                          if (showGarmentDock) ...[
-                            _garmentDock(state),
-                            const SizedBox(height: 10),
                           ],
-                          if (_ready && !failed) ...[
-                            _buildZoomAndFlipRow(state),
-                            const SizedBox(height: 10),
-                          ],
-                          _buildBottomActionBar(state),
-                        ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-          ],
+
+              // 3) Bottom Floating Alerts + Garment Dock + Zoom Control + Stop Try-On Bar
+              if (!_warmupActive && !_sessionTimedOut)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: RepaintBoundary(
+                    child: SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (fatalNotice != null)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: _CameraStatusSnackBar(
+                                  message: fatalNotice.message,
+                                  onRetry: fatalNotice.canRetry
+                                      ? _controller.retry
+                                      : null,
+                                ),
+                              ),
+                            if (showGarmentDock) ...[
+                              _garmentDock(state),
+                              const SizedBox(height: 10),
+                            ],
+                            if (_ready && !failed) ...[
+                              _buildZoomAndFlipRow(state),
+                              const SizedBox(height: 10),
+                            ],
+                            _buildBottomActionBar(state),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
-      ),
       ),
     );
   }
@@ -1426,6 +1548,13 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
       );
     }
 
+    if (raw.contains('محاكي') || lower.contains('arm64')) {
+      return _CameraNotice(
+        message: raw.tr,
+        canRetry: false,
+      );
+    }
+
     if (raw.contains('الكاميرا') || lower.contains('camera')) {
       return _CameraNotice(
         message: raw.isNotEmpty
@@ -1442,47 +1571,49 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
   }
 
   Widget _buildWarmupOverlay() {
-    return ClipRect(
-      child: BackdropFilter(
-        // sigma 7 delivers smooth frosted glass at ~7x lower GPU memory bandwidth
-        // than sigma 18 over Android Hybrid Composition PlatformViews.
-        filter: ImageFilter.blur(sigmaX: 7, sigmaY: 7),
-        child: Container(
-          color: Colors.black.withValues(alpha: 0.34),
-          alignment: Alignment.center,
-          child: ValueListenableBuilder<int>(
-            valueListenable: _warmupSecondsNotifier,
-            builder: (context, seconds, _) => AnimatedSwitcher(
-              duration: const Duration(milliseconds: 220),
-              transitionBuilder: (child, animation) => FadeTransition(
-                opacity: animation,
-                child: ScaleTransition(
-                  scale: Tween<double>(begin: 0.78, end: 1.0).animate(
-                    CurvedAnimation(
-                      parent: animation,
-                      curve: Curves.easeOutCubic,
-                    ),
+    // Pure translucent gradient scrim (zero BackdropFilter GPU readback over
+    // active Camera2/Metal PlatformViews during the heaviest startup window).
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: RadialGradient(
+          center: Alignment.center,
+          radius: 0.95,
+          colors: [Color(0x990A0C10), Color(0xD9050608)],
+        ),
+      ),
+      child: Center(
+        child: ValueListenableBuilder<int>(
+          valueListenable: _warmupSecondsNotifier,
+          builder: (context, seconds, _) => AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: ScaleTransition(
+                scale: Tween<double>(begin: 0.78, end: 1.0).animate(
+                  CurvedAnimation(
+                    parent: animation,
+                    curve: Curves.easeOutCubic,
                   ),
-                  child: child,
                 ),
+                child: child,
               ),
-              child: Text(
-                '$seconds',
-                key: ValueKey(seconds),
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 124,
-                  height: 1.0,
-                  fontWeight: FontWeight.w900,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                  shadows: [
-                    Shadow(
-                      color: Colors.black.withValues(alpha: 0.45),
-                      blurRadius: 24,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
-                ),
+            ),
+            child: Text(
+              '$seconds',
+              key: ValueKey(seconds),
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 124,
+                height: 1.0,
+                fontWeight: FontWeight.w900,
+                fontFeatures: const [FontFeature.tabularFigures()],
+                shadows: [
+                  Shadow(
+                    color: Colors.black.withValues(alpha: 0.45),
+                    blurRadius: 24,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
               ),
             ),
           ),
@@ -1621,10 +1752,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
                   ? () => setState(() => _showGarments = !_showGarments)
                   : null,
               child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 9,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
                 decoration: BoxDecoration(
                   color: _showGarments
                       ? AppColors.primary
@@ -1702,10 +1830,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
                     }
                   : null,
               child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 9,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
                 decoration: BoxDecoration(
                   color: _showOriginal
                       ? AppColors.primary
@@ -2001,10 +2126,8 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
                     imageUrl,
                     fit: BoxFit.contain,
                     cacheWidth: 192,
-                    errorBuilder: (_, _, _) => const Icon(
-                      AppIcons.garment,
-                      color: Colors.black54,
-                    ),
+                    errorBuilder: (_, _, _) =>
+                        const Icon(AppIcons.garment, color: Colors.black54),
                   ),
                 ),
               ),
@@ -2058,7 +2181,9 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
                 : Colors.white.withValues(alpha: 0.08),
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: selected ? tileColor : Colors.white.withValues(alpha: 0.16),
+              color: selected
+                  ? tileColor
+                  : Colors.white.withValues(alpha: 0.16),
               width: selected ? 2 : 1,
             ),
           ),
@@ -2072,10 +2197,8 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
                         product.tryonReferenceImage!,
                         fit: BoxFit.contain,
                         cacheWidth: 192,
-                        errorBuilder: (_, _, _) => const Icon(
-                          AppIcons.garment,
-                          color: Colors.white70,
-                        ),
+                        errorBuilder: (_, _, _) =>
+                            const Icon(AppIcons.garment, color: Colors.white70),
                       ),
                     ),
                     Positioned(
@@ -2113,10 +2236,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
 }
 
 class _CameraNotice {
-  const _CameraNotice({
-    required this.message,
-    this.canRetry = false,
-  });
+  const _CameraNotice({required this.message, this.canRetry = false});
 
   final String message;
   final bool canRetry;
@@ -2219,10 +2339,7 @@ class _ScreenRingLightPainter extends CustomPainter {
 
 /// Minimal, steady app-standard SnackBar without icons or blinking animations.
 class _CameraStatusSnackBar extends StatelessWidget {
-  const _CameraStatusSnackBar({
-    required this.message,
-    this.onRetry,
-  });
+  const _CameraStatusSnackBar({required this.message, this.onRetry});
 
   final String message;
   final VoidCallback? onRetry;

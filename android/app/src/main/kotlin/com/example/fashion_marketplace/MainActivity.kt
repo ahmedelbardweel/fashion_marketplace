@@ -1,6 +1,8 @@
 package com.example.fashion_marketplace
 
 import android.media.AudioManager
+import android.app.ActivityManager
+import android.os.PowerManager
 import android.media.ToneGenerator
 import android.os.Build
 import android.os.Bundle
@@ -9,13 +11,24 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private var bodyAnalysis: BodyAnalysisHandler? = null
     private var viduLiveRtc: ViduLiveRtcHandler? = null
     private var toneGenerator: ToneGenerator? = null
+    private var soundExecutor: ExecutorService? = null
 
-    private fun getToneGenerator(): ToneGenerator? {
+    private fun ensureSoundExecutor(): ExecutorService {
+        val current = soundExecutor
+        if (current != null && !current.isShutdown) return current
+        return Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "fashion-tryon-sound").apply { isDaemon = true }
+        }.also { soundExecutor = it }
+    }
+
+    private fun getToneGeneratorOnSoundThread(): ToneGenerator? {
         if (toneGenerator == null) {
             toneGenerator = try {
                 ToneGenerator(AudioManager.STREAM_MUSIC, 65)
@@ -24,6 +37,13 @@ class MainActivity : FlutterActivity() {
             }
         }
         return toneGenerator
+    }
+
+    private fun releaseToneGeneratorOnSoundThread() {
+        try {
+            toneGenerator?.release()
+        } catch (_: Throwable) {}
+        toneGenerator = null
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -38,6 +58,23 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fashion/tryon_performance")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "budget") {
+                    result.notImplemented()
+                } else {
+                    val memory = ActivityManager.MemoryInfo()
+                    val manager = getSystemService(ACTIVITY_SERVICE) as ActivityManager
+                    manager.getMemoryInfo(memory)
+                    val thermal = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        (getSystemService(POWER_SERVICE) as PowerManager).currentThermalStatus
+                    } else 0
+                    result.success(mapOf(
+                        "constrained" to (manager.isLowRamDevice || memory.lowMemory || thermal >= 3),
+                        "critical" to (thermal >= 4),
+                    ))
+                }
+            }
         bodyAnalysis = BodyAnalysisHandler(applicationContext)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fashion/body_analysis")
             .setMethodCallHandler(bodyAnalysis)
@@ -55,20 +92,40 @@ class MainActivity : FlutterActivity() {
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fashion/tryon_sound")
             .setMethodCallHandler { call, result ->
-                try {
-                    when (call.method) {
-                        "tick" -> {
-                            getToneGenerator()?.startTone(ToneGenerator.TONE_PROP_BEEP, 55)
-                            result.success(null)
-                        }
-                        "go" -> {
-                            getToneGenerator()?.startTone(ToneGenerator.TONE_PROP_ACK, 130)
-                            result.success(null)
-                        }
-                        else -> result.notImplemented()
+                when (call.method) {
+                    "tick" -> {
+                        // Reply immediately and play off the UI thread so ToneGenerator
+                        // never stalls or contends with LiveKit AudioManager switches.
+                        result.success(null)
+                        try {
+                            ensureSoundExecutor().execute {
+                                try {
+                                    getToneGeneratorOnSoundThread()
+                                        ?.startTone(ToneGenerator.TONE_PROP_BEEP, 55)
+                                } catch (_: Throwable) {}
+                            }
+                        } catch (_: Throwable) {}
                     }
-                } catch (_: Throwable) {
-                    result.success(null)
+                    "go" -> {
+                        result.success(null)
+                        try {
+                            ensureSoundExecutor().execute {
+                                try {
+                                    getToneGeneratorOnSoundThread()
+                                        ?.startTone(ToneGenerator.TONE_PROP_ACK, 130)
+                                } catch (_: Throwable) {}
+                            }
+                        } catch (_: Throwable) {}
+                    }
+                    "release" -> {
+                        result.success(null)
+                        try {
+                            ensureSoundExecutor().execute {
+                                releaseToneGeneratorOnSoundThread()
+                            }
+                        } catch (_: Throwable) {}
+                    }
+                    else -> result.notImplemented()
                 }
             }
 
@@ -99,6 +156,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fashion/tryon_performance")
+            .setMethodCallHandler(null)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fashion/body_analysis")
             .setMethodCallHandler(null)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fashion/vidu_rtc/methods")
@@ -111,10 +170,16 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler(null)
         viduLiveRtc?.dispose()
         viduLiveRtc = null
-        try {
-            toneGenerator?.release()
-        } catch (_: Throwable) {}
-        toneGenerator = null
+        val exec = soundExecutor
+        soundExecutor = null
+        if (exec != null && !exec.isShutdown) {
+            try {
+                exec.execute { releaseToneGeneratorOnSoundThread() }
+            } catch (_: Throwable) {}
+            exec.shutdown()
+        } else {
+            releaseToneGeneratorOnSoundThread()
+        }
         bodyAnalysis?.dispose()
         bodyAnalysis = null
         super.cleanUpFlutterEngine(flutterEngine)
