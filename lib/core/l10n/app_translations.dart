@@ -1039,6 +1039,9 @@ class AppLang {
     'مرحباً، ابدأ الآن': 'Welcome! Start now',
     'مرحباً': 'Hello',
     'ابدأ الآن': 'Get started',
+    'مرحباً بك في عالم الأزياء': 'Welcome to Your Fashion World',
+    'جاهز لتجربة تسوق أزياء مختلفة؟ ابدأ رحلتك معنا الآن.':
+        'Ready for a smarter fashion shopping experience? Start your journey with us now.',
     'اكتشف أحدث صيحات الموضة': 'Discover Trending Styles',
     'واكب عالم الأزياء مع أحدث الإطلالات المختارة خصيصاً لك من أفضل المتاجر المعتمدة.':
         'Stay ahead of the fashion game with latest looks curated just for you',

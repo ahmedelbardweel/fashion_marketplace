@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -109,7 +110,16 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     context.go(unauthenticatedRoute);
   }
 
-  Future<void> _handleGetStarted() => _navigateAfterFinish(AppRoutes.register);
+  Future<void> _handlePrimaryAction() async {
+    if (_stepIndex < _totalPages - 1) {
+      await _pageController.nextPage(
+        duration: AppMotion.normal,
+        curve: AppMotion.curve,
+      );
+      return;
+    }
+    await _navigateAfterFinish(AppRoutes.register);
+  }
 
   Future<void> _handleLogin() => _navigateAfterFinish(AppRoutes.login);
 
@@ -117,9 +127,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   Widget build(BuildContext context) {
     final isAuthenticated = _isAuthenticated();
     final totalPages = _totalPages;
+    final isLast = _stepIndex == totalPages - 1;
     final currentSlide = _heroSlides[_stepIndex];
 
-    final primaryLabel = isAuthenticated ? 'تم'.tr : 'ابدأ الآن'.tr;
+    final primaryLabel = !isLast
+        ? 'التالي'.tr
+        : (isAuthenticated ? 'تم'.tr : 'ابدأ الآن'.tr);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
@@ -151,12 +164,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    stops: const [0.0, 0.42, 0.72, 1.0],
+                    stops: const [0.0, 0.38, 0.70, 1.0],
                     colors: [
-                      Colors.black.withValues(alpha: 0.14),
+                      Colors.black.withValues(alpha: 0.16),
                       Colors.transparent,
-                      Colors.black.withValues(alpha: 0.62),
-                      Colors.black.withValues(alpha: 0.88),
+                      Colors.black.withValues(alpha: 0.64),
+                      Colors.black.withValues(alpha: 0.90),
                     ],
                   ),
                 ),
@@ -199,7 +212,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                                   ),
                                 ),
                                 onPressed: AppHaptics.action(
-                                  _handleGetStarted,
+                                  () => _navigateAfterFinish(AppRoutes.login),
                                 ),
                                 child: Text(
                                   'إغلاق'.tr,
@@ -214,7 +227,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                           ),
                         const Spacer(),
 
-                        // Animated Title & Subtitle for current slide
+                        // Animated Title & Subtitle (with waving hand on welcome slide 3)
                         IgnorePointer(
                           child: AnimatedSwitcher(
                             duration: AppMotion.normal,
@@ -236,11 +249,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                               key: ValueKey('onboarding_copy_$_stepIndex'),
                               mainAxisSize: MainAxisSize.min,
                               children: [
+                                if (currentSlide.isWelcomeFinale) ...[
+                                  const _WavingHandGreetingBadge(),
+                                  const SizedBox(height: AppSpacing.sm),
+                                ],
                                 Text(
                                   currentSlide.title.tr,
                                   textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    fontSize: 27,
+                                  style: TextStyle(
+                                    fontSize: currentSlide.isWelcomeFinale
+                                        ? 34
+                                        : 26,
                                     fontWeight: AppFont.extraBold,
                                     color: AppPalette.white,
                                     height: 1.22,
@@ -310,10 +329,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
                         const SizedBox(height: AppSpacing.lg),
 
-                        // Primary CTA Button in our brand identity (AppButton)
+                        // Primary CTA Button ("التالي" on slides 1-2, "ابدأ الآن" on slide 3)
                         AppButton(
                           label: primaryLabel,
-                          onPressed: _handleGetStarted,
+                          onPressed: _handlePrimaryAction,
                         ),
 
                         const SizedBox(height: AppSpacing.sm),
@@ -361,35 +380,40 @@ class _HeroSlideData {
     required this.title,
     required this.description,
     this.alignment = Alignment.topCenter,
+    this.isWelcomeFinale = false,
   });
 
   final String assetPath;
   final String title;
   final String description;
   final Alignment alignment;
+  final bool isWelcomeFinale;
 }
 
 const List<_HeroSlideData> _heroSlides = [
+  // 1) الفكرة (App Idea)
   _HeroSlideData(
     assetPath: 'assets/images/onboarding/onboarding_hero_1.jpg',
-    title: 'اكتشف أحدث صيحات الموضة',
+    title: 'كل متاجرك المفضلة في مكان واحد',
     description:
-        'واكب عالم الأزياء مع أحدث الإطلالات المختارة خصيصاً لك من أفضل المتاجر المعتمدة.',
+        'تصفح أزياء المتاجر المعتمدة حسب القسم والنوع، واستخدم الفلاتر للوصول للمقاس والسعر المناسب بسهولة.',
     alignment: Alignment.topCenter,
   ),
+  // 2) التجربة (Virtual Camera Try-On)
   _HeroSlideData(
     assetPath: 'assets/images/onboarding/onboarding_hero_2.jpg',
-    title: 'إطلالات عصرية بلمسة متفرّدة',
+    title: 'جرّب القطعة قبل ما تطلبها',
     description:
-        'تصفّح أحدث التشكيلات والإصدارات الحصرية وجرّبها مباشرة بالكاميرا قبل الشراء.',
+        'افتح الكاميرا من مكانك، اختر منطقة اللبس المناسبة، وشاهد كيف تبدو القطعة عليك مباشرة قبل الشراء.',
     alignment: Alignment.topCenter,
   ),
+  // 3) مرحباً (Welcome Finale with Waving Hand)
   _HeroSlideData(
     assetPath: 'assets/images/onboarding/onboarding_hero_3.jpg',
-    title: 'تأنّق بكل ثقة ومتعة',
-    description:
-        'اختر مقاسك ولونك المفضّل واطلب بسهولة مع متابعة فورية لطلبك حتى باب بيتك.',
+    title: 'مرحباً',
+    description: 'جاهز لتجربة تسوق أزياء مختلفة؟ ابدأ رحلتك معنا الآن.',
     alignment: Alignment.center,
+    isWelcomeFinale: true,
   ),
 ];
 
@@ -415,6 +439,68 @@ class _HeroSlideBackground extends StatelessWidget {
               colors: [AppPalette.primary, AppPalette.ink],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WavingHandGreetingBadge extends StatefulWidget {
+  const _WavingHandGreetingBadge();
+
+  @override
+  State<_WavingHandGreetingBadge> createState() =>
+      _WavingHandGreetingBadgeState();
+}
+
+class _WavingHandGreetingBadgeState extends State<_WavingHandGreetingBadge>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _waveController;
+
+  @override
+  void initState() {
+    super.initState();
+    _waveController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1600),
+    )..repeat();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _waveController.stop();
+    } else if (!_waveController.isAnimating) {
+      _waveController.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _waveController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _waveController,
+        builder: (context, child) {
+          final wt = _waveController.value;
+          final activeWave = wt < 0.72
+              ? math.sin((wt / 0.72) * math.pi * 4)
+              : 0.0;
+          return Transform.rotate(
+            angle: activeWave * 0.26,
+            alignment: const Alignment(0.25, 0.70),
+            child: child,
+          );
+        },
+        child: const Text(
+          '👋',
+          style: TextStyle(fontSize: 64),
         ),
       ),
     );

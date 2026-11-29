@@ -8,7 +8,7 @@ import 'package:fashion_marketplace/features/auth/presentation/screens/onboardin
 
 void main() {
   testWidgets(
-    'onboarding displays 3 editorial hero slides with brand Get Started and Login actions without overflow',
+    'onboarding displays 1) App idea, 2) Virtual Try-On, 3) Welcome with waving hand and Next/Start buttons',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       tester.view.physicalSize = const Size(320, 640);
@@ -28,22 +28,27 @@ void main() {
         ),
       );
 
-      // Slide 1
-      expect(find.text('اكتشف أحدث صيحات الموضة'), findsOneWidget);
-      expect(find.text('ابدأ الآن'), findsOneWidget);
+      // Slide 1: الفكرة (App Idea) + زر التالي
+      expect(find.text('كل متاجرك المفضلة في مكان واحد'), findsOneWidget);
+      expect(find.text('التالي'), findsOneWidget);
       expect(find.text('تسجيل الدخول'), findsOneWidget);
 
-      // Swipe to Slide 2 (in RTL, dragging right advances to the next page)
-      await tester.drag(find.byType(PageView), const Offset(260, 0));
-      await tester.pumpAndSettle();
-      expect(find.text('إطلالات عصرية بلمسة متفرّدة'), findsOneWidget);
+      // Tap "التالي" to advance to Slide 2: التجربة (Virtual Try-On)
+      await tester.tap(find.text('التالي'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('جرّب القطعة قبل ما تطلبها'), findsOneWidget);
+      expect(find.text('التالي'), findsOneWidget);
 
-      // Swipe to Slide 3
-      await tester.drag(find.byType(PageView), const Offset(260, 0));
-      await tester.pumpAndSettle();
-      expect(find.text('تأنّق بكل ثقة ومتعة'), findsOneWidget);
+      // Tap "التالي" to advance to Slide 3: مرحباً + إشارة الترحيب 👋 + ابدأ الآن
+      await tester.tap(find.text('التالي'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('👋'), findsOneWidget);
+      expect(find.text('مرحباً'), findsOneWidget);
+      expect(find.text('ابدأ الآن'), findsOneWidget);
 
-      // Tap Get Started
+      // Tap "ابدأ الآن"
       await tester.tap(find.text('ابدأ الآن'));
       await tester.pump(const Duration(milliseconds: 200));
       expect(finished, isTrue);
