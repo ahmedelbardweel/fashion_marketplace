@@ -250,28 +250,33 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
           final sameCat = await repo.getProducts(
             categoryId: anchor.categoryId,
             excludeProductId: anchor.id,
-            limit: 24,
+            limit: _pageSize,
             offset: 0,
           );
           for (final item in sameCat) {
             if (item.id != anchor.id) candidates[item.id] = item;
           }
 
-          // Also include sibling subcategories under the same parent department
-          final allCats = await repo.getCategories();
-          final currentCat = allCats
-              .where((c) => c.id == anchor.categoryId)
-              .firstOrNull;
-          final parentId = currentCat?.parentId;
-          if (parentId != null && parentId.isNotEmpty) {
-            final deptItems = await repo.getProducts(
-              categoryId: parentId,
-              excludeProductId: anchor.id,
-              limit: 24,
-              offset: 0,
-            );
-            for (final item in deptItems) {
-              if (item.id != anchor.id) candidates.putIfAbsent(item.id, () => item);
+          // Only query sibling subcategories under the same parent department
+          // if the direct category had fewer than _pageSize matches.
+          if (candidates.length < _pageSize) {
+            final allCats = await repo.getCategories();
+            final currentCat = allCats
+                .where((c) => c.id == anchor.categoryId)
+                .firstOrNull;
+            final parentId = currentCat?.parentId;
+            if (parentId != null && parentId.isNotEmpty) {
+              final deptItems = await repo.getProducts(
+                categoryId: parentId,
+                excludeProductId: anchor.id,
+                limit: _pageSize,
+                offset: 0,
+              );
+              for (final item in deptItems) {
+                if (item.id != anchor.id) {
+                  candidates.putIfAbsent(item.id, () => item);
+                }
+              }
             }
           }
         }

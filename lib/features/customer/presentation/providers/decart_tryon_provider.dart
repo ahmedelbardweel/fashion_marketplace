@@ -186,20 +186,22 @@ final decartTryonProvider = StateNotifierProvider.autoDispose
           : ref.watch(decartVtonSdkServiceProvider(id));
       // Capture dependencies now, never read a disposed Ref after an await.
       final repository = ref.read(customerRepositoryProvider);
-      return DecartTryonNotifier(service, () async {
-        final initial = await repository.getProductDetails(id);
-        final catalog = await repository.getProducts(limit: kProductPageSize);
-        return {
-          for (final item in catalog) item.id: item,
-          ?initial?.id: initial!,
-        }.values.toList();
-      }, id);
+      return DecartTryonNotifier(
+        service,
+        () => repository.getProductDetails(id),
+        () => repository.getProducts(limit: kProductPageSize),
+        id,
+      );
     });
 
 /// Presentation depends on the domain interface, and can run against a fake.
 class DecartTryonNotifier extends StateNotifier<DecartTryonState> {
-  DecartTryonNotifier(this._session, this._loadCatalog, this._initialId)
-    : super(const DecartTryonState()) {
+  DecartTryonNotifier(
+    this._session,
+    this._loadInitialProduct,
+    this._loadCatalog,
+    this._initialId,
+  ) : super(const DecartTryonState()) {
     _subscription = _session.events.listen((event) {
       if (!mounted || _suspended) return;
       final nextIsFront = _session.isUsingFrontCamera;
@@ -222,6 +224,7 @@ class DecartTryonNotifier extends StateNotifier<DecartTryonState> {
     });
   }
   final TryonSession _session;
+  final Future<CustomerProduct?> Function() _loadInitialProduct;
   final LoadTryonCatalog _loadCatalog;
   final String _initialId;
   late final StreamSubscription<TryonSessionEvent> _subscription;
@@ -297,25 +300,45 @@ class DecartTryonNotifier extends StateNotifier<DecartTryonState> {
     );
   }
 
-  /// Preloads the initial product and catalog during Step 1 (Body Map screen)
-  /// so the user sees the product and its auto-detected body zone before starting the camera.
+  /// Preloads the initial product immediately during Step 1 (Body Map screen)
+  /// so the user sees the product and can start the camera right away without
+  /// waiting for a full catalog query (which could be slow on 100k-product DBs).
   Future<void> preloadCatalog() async {
-    if (!mounted || state.availableProducts.isNotEmpty || _starting) return;
+    if (!mounted || state.selectedProduct != null || _starting) return;
     try {
-      final catalog = await _catalog();
-      if (!mounted || state.availableProducts.isNotEmpty) return;
-      final garments = catalog.where(supports).toList();
-      if (garments.isEmpty) return;
-      final initial =
-          garments.where((p) => p.id == _initialId).firstOrNull ??
-          garments.first;
-      state = state.copyWith(
-        availableProducts: garments,
-        selectedProduct: initial,
-        selectedImageUrl: initial.tryonReferenceImage,
-        selectedZone: state.zoneManuallySelected
-            ? state.selectedZone
-            : TryonBodyZone.infer(initial.name, initial.categoryName),
+      final initial = await _loadInitialProduct();
+      if (!mounted) return;
+      if (initial != null && supports(initial)) {
+        state = state.copyWith(
+          selectedProduct: initial,
+          selectedImageUrl: initial.tryonReferenceImage,
+          availableProducts: state.availableProducts.isEmpty
+              ? [initial]
+              : state.availableProducts,
+          selectedZone: state.zoneManuallySelected
+              ? state.selectedZone
+              : TryonBodyZone.infer(initial.name, initial.categoryName),
+        );
+      }
+      // Load additional catalog garments in the background without blocking start()
+      unawaited(
+        _catalog().then((catalog) {
+          if (!mounted) return;
+          final garments = {
+            for (final item in catalog.where(supports)) item.id: item,
+            if (initial != null && supports(initial)) initial.id: initial,
+          }.values.toList();
+          if (garments.isEmpty) return;
+          final selected = state.selectedProduct ??
+              garments.where((p) => p.id == _initialId).firstOrNull ??
+              garments.first;
+          state = state.copyWith(
+            availableProducts: garments,
+            selectedProduct: selected,
+            selectedImageUrl:
+                state.selectedImageUrl ?? selected.tryonReferenceImage,
+          );
+        }).catchError((_) {}),
       );
     } catch (_) {
       // Errors will be surfaced if start() is invoked and fails.
@@ -357,28 +380,43 @@ class DecartTryonNotifier extends StateNotifier<DecartTryonState> {
     try {
       await _stopFuture;
       if (!mounted || _suspended || revision != _revision) return;
-      if (state.availableProducts.isEmpty) {
-        final catalog = await _catalog();
+      if (state.selectedProduct == null) {
+        final initial = await _loadInitialProduct();
         if (!mounted || revision != _revision) return;
-        final garments = catalog.where(supports).toList();
-        if (garments.isEmpty) {
-          throw TryonFailure('لا توجد قطع بصور أمامية متاحة للتجربة.'.tr);
-        }
-        final initial = garments.where((p) => p.id == _initialId).firstOrNull;
-        if (initial == null) {
-          throw TryonFailure(
-            'المنتج المطلوب غير متاح للتجربة أو لا يملك صورة أمامية مناسبة. لم يتم استبداله بمنتج آخر.'
-                .tr,
+        if (initial != null && supports(initial)) {
+          state = state.copyWith(
+            availableProducts: state.availableProducts.isEmpty
+                ? [initial]
+                : state.availableProducts,
+            selectedProduct: initial,
+            selectedImageUrl: initial.tryonReferenceImage,
+            selectedZone: state.zoneManuallySelected
+                ? state.selectedZone
+                : TryonBodyZone.infer(initial.name, initial.categoryName),
+          );
+        } else {
+          final catalog = await _catalog();
+          if (!mounted || revision != _revision) return;
+          final garments = catalog.where(supports).toList();
+          if (garments.isEmpty) {
+            throw TryonFailure('لا توجد قطع بصور أمامية متاحة للتجربة.'.tr);
+          }
+          final matched = garments.where((p) => p.id == _initialId).firstOrNull;
+          if (matched == null) {
+            throw TryonFailure(
+              'المنتج المطلوب غير متاح للتجربة أو لا يملك صورة أمامية مناسبة. لم يتم استبداله بمنتج آخر.'
+                  .tr,
+            );
+          }
+          state = state.copyWith(
+            availableProducts: garments,
+            selectedProduct: matched,
+            selectedImageUrl: matched.tryonReferenceImage,
+            selectedZone: state.zoneManuallySelected
+                ? state.selectedZone
+                : TryonBodyZone.infer(matched.name, matched.categoryName),
           );
         }
-        state = state.copyWith(
-          availableProducts: garments,
-          selectedProduct: initial,
-          selectedImageUrl: initial.tryonReferenceImage,
-          selectedZone: state.zoneManuallySelected
-              ? state.selectedZone
-              : TryonBodyZone.infer(initial.name, initial.categoryName),
-        );
       }
       final selected = state.selectedProduct!;
       final chosenUrl = state.effectiveImageUrl ?? selected.tryonReferenceImage;

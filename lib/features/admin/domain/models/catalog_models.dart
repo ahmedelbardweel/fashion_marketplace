@@ -379,6 +379,8 @@ class AdminNotification {
     required this.audience,
     required this.createdAt,
     this.shopId,
+    this.createdBy,
+    this.targetUserId,
     this.senderRole = 'system',
     this.targetScope = 'audience',
     this.targetRegion,
@@ -391,12 +393,90 @@ class AdminNotification {
   final String audience;
   final DateTime createdAt;
   final String? shopId;
+  final String? createdBy;
+  final String? targetUserId;
   final String senderRole;
   final String targetScope;
   final String? targetRegion;
   final Map<String, dynamic> metadata;
 
   bool get isSentByShop => senderRole == 'shop';
+
+  bool get isPersonal =>
+      targetUserId != null && targetUserId!.trim().isNotEmpty;
+
+  /// Strict role & user visibility guard so Admin, Shop, and Customer
+  /// notifications never leak across roles or between accounts on a shared device.
+  bool isVisibleTo({
+    required String role,
+    required String? userId,
+    String? userShopId,
+  }) {
+    final cleanRole = role.trim().toLowerCase();
+    final cleanUid = (userId ?? '').trim();
+    final cleanTargetUid = (targetUserId ?? '').trim();
+    final cleanCreatedBy = (createdBy ?? '').trim();
+    final cleanRoute = (route ?? '').trim();
+
+    if (cleanRole == 'customer') {
+      if (cleanRoute.startsWith('/admin') || cleanRoute.startsWith('/shop')) {
+        return false;
+      }
+      if (audience == 'shop' || audience == 'admin') {
+        return false;
+      }
+      if (cleanTargetUid.isNotEmpty || targetScope == 'user') {
+        return cleanUid.isNotEmpty && cleanTargetUid == cleanUid;
+      }
+      return audience == 'customer' || audience == 'all';
+    }
+
+    if (cleanRole == 'shop') {
+      if (cleanRoute.startsWith('/admin')) {
+        return false;
+      }
+      // Personal notifications targeted to a specific user
+      if (cleanTargetUid.isNotEmpty || targetScope == 'user') {
+        if (cleanUid.isNotEmpty && cleanTargetUid == cleanUid) {
+          return true;
+        }
+        // Hide personal notifications targeted to other users (e.g. customer order updates)
+        return false;
+      }
+      // Outgoing broadcast sent by this shop owner to their customers
+      if (senderRole == 'shop') {
+        if (cleanUid.isNotEmpty && cleanCreatedBy == cleanUid) return true;
+        if (userShopId != null &&
+            userShopId.isNotEmpty &&
+            shopId == userShopId) {
+          return true;
+        }
+        return false;
+      }
+      if (cleanRoute.startsWith('/customer')) {
+        return false;
+      }
+      return audience == 'shop' || audience == 'all';
+    }
+
+    if (cleanRole == 'admin') {
+      if (cleanRoute.startsWith('/shop') ||
+          cleanRoute.startsWith('/customer')) {
+        // Only show if the admin explicitly broadcast it
+        return senderRole == 'admin' && cleanTargetUid.isEmpty;
+      }
+      // Personal notification targeted specifically to this admin
+      if (cleanTargetUid.isNotEmpty || targetScope == 'user') {
+        return cleanUid.isNotEmpty && cleanTargetUid == cleanUid;
+      }
+      // Broadcasts sent by admins or system broadcasts to all/admin
+      return senderRole == 'admin' ||
+          audience == 'admin' ||
+          (audience == 'all' && senderRole != 'shop');
+    }
+
+    return false;
+  }
 
   String? get route {
     final raw = metadata['route']?.toString().trim();
@@ -475,7 +555,9 @@ class AdminNotification {
       createdAt:
           DateTime.tryParse(map['created_at'] as String? ?? '')?.toLocal() ??
           DateTime.now(),
-      shopId: map['shop_id'] as String?,
+      shopId: map['shop_id']?.toString(),
+      createdBy: map['created_by']?.toString(),
+      targetUserId: map['target_user_id']?.toString(),
       senderRole: map['sender_role'] as String? ?? 'system',
       targetScope: map['target_scope'] as String? ?? 'audience',
       targetRegion: map['target_region'] as String?,

@@ -637,6 +637,8 @@ class ShopCatalogRepository {
   }
 
   Future<List<AdminNotification>> fetchNotifications() async {
+    final userId = await _resolveUserId();
+    final shopId = await _resolveCurrentShopId();
     if (NetworkMonitorService.instance.isOnline) {
       try {
         final rows = await _client
@@ -647,6 +649,13 @@ class ShopCatalogRepository {
             .map(
               (row) => AdminNotification.fromMap(
                 Map<String, dynamic>.from(row as Map),
+              ),
+            )
+            .where(
+              (n) => n.isVisibleTo(
+                role: 'shop',
+                userId: userId,
+                userShopId: shopId,
               ),
             )
             .toList();
@@ -660,7 +669,11 @@ class ShopCatalogRepository {
         }
       }
     }
-    return _localDb.getNotifications();
+    return _localDb.getNotifications(
+      role: 'shop',
+      userId: userId,
+      userShopId: shopId,
+    );
   }
 
   Future<AdminNotification> sendNotification({

@@ -177,9 +177,9 @@ class _AppRefreshIndicatorState extends State<AppRefreshIndicator>
     try {
       await AppHaptics.refresh(widget.onRefresh)();
     } finally {
-      _pulseController.stop();
-      _pulseController.reset();
       if (mounted) {
+        _pulseController.stop();
+        _pulseController.reset();
         setState(() {
           _isRefreshing = false;
           _pullExtent = 0;

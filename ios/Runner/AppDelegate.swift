@@ -665,6 +665,9 @@ private final class ViduLiveRtcHandler: NSObject, FlutterStreamHandler, AliRtcEn
   }
 
   func onOccurError(_ error: Int32, message: String) {
+    if error == 0 || error == 16974852 || message.lowercased().contains("subscribe failed") || hasRemoteFrame {
+      return
+    }
     emit("error", extras: [
       "code": Int(error),
       "message": message.isEmpty ? "RTC error \(error)" : message,

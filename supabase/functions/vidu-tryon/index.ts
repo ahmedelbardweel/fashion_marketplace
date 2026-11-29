@@ -676,6 +676,7 @@ async function handleEndLiveSession(
 ): Promise<Response> {
   const liveId = typeof body.liveId === 'string' ? body.liveId.trim() : '';
   const failedBeforeLive = body.failedBeforeLive === true;
+  const creditDepleted = body.creditDepleted === true;
   if (!liveId || liveId.length > 128) {
     return respond({ ok: true, refunded: false });
   }
@@ -695,22 +696,32 @@ async function handleEndLiveSession(
   );
 
   // Refresh the key's remaining credits so Admin badge reflects live spend quickly.
+  // If Vidu WS closed with `credit_insufficient`, immediately mark this key depleted
+  // so subsequent sessions rotate to the next active key in the pool.
   if (stored.key_id) {
     try {
-      const pool = await resolveViduApiKeyPool(
-        url,
-        serviceKey,
-        Deno.env.get('VIDU_API_KEY'),
-      );
-      const matched = pool.find((k) => k.id === stored.key_id);
-      if (matched) {
-        const refreshed = await probeViduKeyCredits(matched.apiKey, 5000);
-        if (refreshed.credits !== null) {
-          await updateViduKeyTelemetry(url, serviceKey, {
-            id: matched.id,
-            credits: refreshed.credits,
-            status: refreshed.status,
-          });
+      if (creditDepleted) {
+        await updateViduKeyTelemetry(url, serviceKey, {
+          id: stored.key_id,
+          credits: 0,
+          status: 'depleted',
+        });
+      } else {
+        const pool = await resolveViduApiKeyPool(
+          url,
+          serviceKey,
+          Deno.env.get('VIDU_API_KEY'),
+        );
+        const matched = pool.find((k) => k.id === stored.key_id);
+        if (matched) {
+          const refreshed = await probeViduKeyCredits(matched.apiKey, 5000);
+          if (refreshed.credits !== null) {
+            await updateViduKeyTelemetry(url, serviceKey, {
+              id: matched.id,
+              credits: refreshed.credits,
+              status: refreshed.status,
+            });
+          }
         }
       }
     } catch {}

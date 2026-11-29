@@ -7,6 +7,8 @@ import '../../features/auth/domain/models/user_role.dart';
 import '../../router/routes.dart';
 import '../theme/app_design.dart';
 import '../utils/app_haptics.dart';
+import '../widgets/app_bottom_sheet.dart';
+import '../widgets/app_button.dart';
 import '../widgets/app_card.dart';
 import 'notification_models.dart';
 import 'read_notifications_provider.dart';
@@ -98,12 +100,14 @@ class NotificationItemCard extends StatelessWidget {
     required this.notification,
     required this.isUnread,
     this.onTap,
+    this.onDismiss,
     this.extraBadges = const [],
   });
 
   final AdminNotification notification;
   final bool isUnread;
   final VoidCallback? onTap;
+  final VoidCallback? onDismiss;
   final List<Widget> extraBadges;
 
   @override
@@ -113,7 +117,7 @@ class NotificationItemCard extends StatelessWidget {
     final relativeTime = formatNotificationRelativeTime(notification.createdAt);
     final hasLink = notification.hasDeepLink && onTap != null;
 
-    return AppCard(
+    final card = AppCard(
       onTap: onTap == null ? null : AppHaptics.action(onTap!),
       backgroundColor: isUnread
           ? AppColors.primary.withValues(alpha: AppColors.isDark ? 0.08 : 0.04)
@@ -166,6 +170,21 @@ class NotificationItemCard extends StatelessWidget {
                         AppIcons.forward,
                         size: 15,
                         color: AppColors.textMuted,
+                      ),
+                    ],
+                    if (onDismiss != null) ...[
+                      const SizedBox(width: 4),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(AppRadii.pill),
+                        onTap: AppHaptics.action(onDismiss!),
+                        child: Padding(
+                          padding: const EdgeInsets.all(2),
+                          child: Icon(
+                            AppIcons.close,
+                            size: 15,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
                       ),
                     ],
                   ],
@@ -232,6 +251,38 @@ class NotificationItemCard extends StatelessWidget {
         ],
       ),
     );
+
+    if (onDismiss == null) return card;
+
+    return Dismissible(
+      key: ValueKey('notif_dismiss_${notification.id}'),
+      direction: DismissDirection.endToStart,
+      onDismissed: (_) => onDismiss!(),
+      background: Container(
+        alignment: AlignmentDirectional.centerEnd,
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+        decoration: BoxDecoration(
+          color: AppColors.error.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(CardDesign.radius),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(AppIcons.delete, color: AppColors.error, size: 18),
+            const SizedBox(width: 6),
+            Text(
+              'حذف'.tr,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: AppFont.bold,
+                color: AppColors.error,
+              ),
+            ),
+          ],
+        ),
+      ),
+      child: card,
+    );
   }
 }
 
@@ -293,6 +344,57 @@ class _NotificationLeading extends StatelessWidget {
       child: Icon(category.icon, color: accent, size: 20),
     );
   }
+}
+
+/// Confirmation bottom sheet before clearing all notifications.
+Future<bool> confirmClearAllNotificationsSheet(BuildContext context) async {
+  final confirmed = await AppBottomSheet.show<bool>(
+    context: context,
+    useSafeArea: true,
+    child: AppBottomSheetScaffold(
+      title: 'تفريغ الإشعارات'.tr,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'هل أنت متأكد من تفريغ وحذف جميع الإشعارات الحالية من القائمة؟'.tr,
+            style: TextStyle(
+              fontSize: 13.5,
+              color: AppColors.textSecondary,
+              height: 1.5,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Row(
+            children: [
+              Expanded(
+                child: AppButton(
+                  label: 'إلغاء'.tr,
+                  variant: AppButtonVariant.secondary,
+                  onPressed: () => Navigator.of(context).pop(false),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: AppButton(
+                  label: 'تفريغ الكل'.tr,
+                  variant: AppButtonVariant.filled,
+                  leading: Icon(
+                    AppIcons.delete,
+                    size: 18,
+                    color: AppColors.onPrimary,
+                  ),
+                  onPressed: () => Navigator.of(context).pop(true),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+  return confirmed == true;
 }
 
 /// Compact "Mark all as read" bar shown whenever there are unread notifications.

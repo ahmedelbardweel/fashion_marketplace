@@ -7,6 +7,7 @@ import '../../../../core/notifications/notification_models.dart';
 import '../../../../core/notifications/push_notification_settings_card.dart';
 import '../../../../core/theme/app_design.dart';
 import '../../../../core/utils/app_haptics.dart';
+import '../../../../core/utils/snackbar_utils.dart';
 import '../../../../core/widgets/app_empty.dart';
 import '../../../../core/widgets/app_filter_bar.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
@@ -33,10 +34,28 @@ class _CustomerNotificationsScreenState
   Widget build(BuildContext context) {
     final notificationsAsync = ref.watch(customerNotificationsProvider);
     final readIds = ref.watch(readNotificationIdsProvider);
+    final dismissedIds = ref.watch(dismissedNotificationIdsProvider);
+    final visibleItems = (notificationsAsync.valueOrNull ?? const [])
+        .where((n) => !dismissedIds.contains(n.id))
+        .toList();
 
     return CustomerScaffold(
       title: 'الإشعارات'.tr,
       actions: [
+        if (visibleItems.isNotEmpty)
+          IconButton(
+            tooltip: 'تفريغ الإشعارات'.tr,
+            icon: Icon(AppIcons.delete, color: AppColors.error, size: 20),
+            onPressed: AppHaptics.action(() async {
+              final ok = await confirmClearAllNotificationsSheet(context);
+              if (!ok || !context.mounted) return;
+              final ids = visibleItems.map((n) => n.id).toList();
+              ref.read(dismissedNotificationIdsProvider.notifier).dismissAll(ids);
+              ref.read(readNotificationIdsProvider.notifier).markAllRead(ids);
+              setState(_sessionUnreadIds.clear);
+              showAppSnackBar(context, 'تم تفريغ جميع الإشعارات'.tr);
+            }),
+          ),
         IconButton(
           tooltip: 'تخصيص أنواع الإشعارات'.tr,
           icon: Icon(Icons.tune_rounded, color: AppColors.text, size: 21),
@@ -49,7 +68,10 @@ class _CustomerNotificationsScreenState
         onRefresh: () => ref.refresh(customerNotificationsProvider.future),
         child: notificationsAsync.skeletonWhen(
           placeholder: LoadingFixtures.notifications,
-          data: (notifications) {
+          data: (rawNotifications) {
+            final notifications = rawNotifications
+                .where((n) => !dismissedIds.contains(n.id))
+                .toList();
             if (notifications.isEmpty) {
               return ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
@@ -188,6 +210,19 @@ class _CustomerNotificationsScreenState
                             return NotificationItemCard(
                               notification: notif,
                               isUnread: isUnreadHighlight,
+                              onDismiss: () {
+                                ref
+                                    .read(
+                                      dismissedNotificationIdsProvider.notifier,
+                                    )
+                                    .dismissOne(notif.id);
+                                ref
+                                    .read(readNotificationIdsProvider.notifier)
+                                    .markRead(notif.id);
+                                setState(
+                                  () => _sessionUnreadIds.remove(notif.id),
+                                );
+                              },
                               onTap: notif.hasDeepLink
                                   ? () => navigateToNotificationTarget(
                                       context: context,

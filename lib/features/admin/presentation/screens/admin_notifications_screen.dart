@@ -219,6 +219,10 @@ class _AdminNotificationsScreenState
   Widget build(BuildContext context) {
     final notifsAsync = ref.watch(adminNotificationsProvider);
     final readIds = ref.watch(readNotificationIdsProvider);
+    final dismissedIds = ref.watch(dismissedNotificationIdsProvider);
+    final visibleItems = (notifsAsync.valueOrNull ?? const [])
+        .where((n) => !dismissedIds.contains(n.id))
+        .toList();
     final busy = ref.watch(adminActionProvider).isLoading;
 
     return AdminScaffold(
@@ -226,6 +230,20 @@ class _AdminNotificationsScreenState
       showBack: true,
       showBottomNav: false,
       actions: [
+        if (visibleItems.isNotEmpty)
+          IconButton(
+            tooltip: 'تفريغ الإشعارات'.tr,
+            icon: Icon(AppIcons.delete, color: AppColors.error, size: 20),
+            onPressed: AppHaptics.action(() async {
+              final ok = await confirmClearAllNotificationsSheet(context);
+              if (!ok || !context.mounted) return;
+              final ids = visibleItems.map((n) => n.id).toList();
+              ref.read(dismissedNotificationIdsProvider.notifier).dismissAll(ids);
+              ref.read(readNotificationIdsProvider.notifier).markAllRead(ids);
+              setState(_sessionUnreadIds.clear);
+              showAppSnackBar(context, 'تم تفريغ جميع الإشعارات'.tr);
+            }),
+          ),
         IconButton(
           tooltip: 'تخصيص أنواع الإشعارات'.tr,
           icon: Icon(Icons.tune_rounded, color: AppColors.text, size: 21),
@@ -253,7 +271,10 @@ class _AdminNotificationsScreenState
             ),
           ],
         ),
-        data: (items) {
+        data: (rawItems) {
+          final items = rawItems
+              .where((n) => !dismissedIds.contains(n.id))
+              .toList();
           if (items.isEmpty) {
             return AdminCenteredEmptyView(
               onRefresh: () => ref.refresh(adminNotificationsProvider.future),
@@ -385,6 +406,17 @@ class _AdminNotificationsScreenState
                             return NotificationItemCard(
                               notification: n,
                               isUnread: isUnread,
+                              onDismiss: () {
+                                ref
+                                    .read(
+                                      dismissedNotificationIdsProvider.notifier,
+                                    )
+                                    .dismissOne(n.id);
+                                ref
+                                    .read(readNotificationIdsProvider.notifier)
+                                    .markRead(n.id);
+                                setState(() => _sessionUnreadIds.remove(n.id));
+                              },
                               onTap: n.hasDeepLink
                                   ? () => navigateToNotificationTarget(
                                       context: context,

@@ -172,16 +172,16 @@ class BackgroundPreloaderService {
     try {
       final rows = await _client
           .from('shops')
-          .select('*, products:products(count)')
+          .select()
           .eq('status', 'approved')
-          .order('name', ascending: true);
+          .order('name', ascending: true) as List;
 
-      final shops = (rows as List).map((row) {
+      final shops = rows.map((row) {
         final map = asStringMap(row);
         final productsData = row['products'];
-        int count = 0;
+        int count = (map['products_count'] as num?)?.toInt() ?? 0;
         if (productsData is List && productsData.isNotEmpty) {
-          count = (productsData.first['count'] as num?)?.toInt() ?? 0;
+          count = (productsData.first['count'] as num?)?.toInt() ?? count;
         }
         return CustomerShop.fromMap(map, productsCount: count);
       }).toList();
@@ -223,11 +223,11 @@ class BackgroundPreloaderService {
     final rawRows = await _client
         .from('products')
         .select('''
-          id, shop_id, category_id, name, description, details, price, original_price, discount_amount, discount_percent, offer_title, offer_starts_at, offer_ends_at, status,
+          id, shop_id, category_id, name, price, original_price, discount_amount, discount_percent, offer_title, offer_starts_at, offer_ends_at, status,
           shops:shop_id(name),
           categories:category_id(name),
-          variants:product_variants(*),
-          images:product_images(*)
+          variants:product_variants(id, product_id, color, size, stock, is_active),
+          images:product_images(id, product_id, file_path, kind, sort_order)
         ''')
         .eq('status', 'published')
         .order('created_at', ascending: false)
@@ -544,6 +544,7 @@ class BackgroundPreloaderService {
 
   Future<void> _preloadCustomerNotifications() async {
     try {
+      final uid = _client.auth.currentUser?.id;
       final rows = await _client
           .from('notifications')
           .select()
@@ -551,6 +552,7 @@ class BackgroundPreloaderService {
           .order('created_at', ascending: false);
       final notifications = (rows as List)
           .map((r) => AdminNotification.fromMap(asStringMap(r)))
+          .where((n) => n.isVisibleTo(role: 'customer', userId: uid))
           .toList();
       await _db.saveNotifications(notifications);
     } catch (_) {}
@@ -636,6 +638,13 @@ class BackgroundPreloaderService {
           .order('created_at', ascending: false);
       final notifs = (notifRows as List)
           .map((r) => AdminNotification.fromMap(asStringMap(r)))
+          .where(
+            (n) => n.isVisibleTo(
+              role: 'shop',
+              userId: userId,
+              userShopId: shop.id,
+            ),
+          )
           .toList();
       await _db.saveNotifications(notifs);
     } catch (_) {}
@@ -685,6 +694,7 @@ class BackgroundPreloaderService {
           .order('created_at', ascending: false);
       final notifs = (notifRows as List)
           .map((r) => AdminNotification.fromMap(asStringMap(r)))
+          .where((n) => n.isVisibleTo(role: 'admin', userId: adminUserId))
           .toList();
       await _db.saveNotifications(notifs);
     } catch (_) {}

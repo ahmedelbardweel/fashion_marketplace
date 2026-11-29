@@ -92,6 +92,11 @@ class PushNotificationController extends StateNotifier<PushNotificationState>
     if (client == null || user == null) return;
 
     unawaited(_ref.read(readNotificationIdsProvider.notifier).syncWithServer());
+    unawaited(
+      _ref
+          .read(dismissedNotificationIdsProvider.notifier)
+          .reloadForCurrentUser(),
+    );
 
     final showBanner =
         state.permissionStatus.isGranted && state.notificationsEnabled;
@@ -105,6 +110,7 @@ class PushNotificationController extends StateNotifier<PushNotificationState>
       await PushNotificationService.instance.checkAndNotifyMissed(
         client,
         userId: user.id,
+        role: user.role.name,
       );
     }
   }
@@ -169,6 +175,11 @@ class PushNotificationController extends StateNotifier<PushNotificationState>
       unawaited(
         _ref.read(readNotificationIdsProvider.notifier).syncWithServer(),
       );
+      unawaited(
+        _ref
+            .read(dismissedNotificationIdsProvider.notifier)
+            .reloadForCurrentUser(),
+      );
 
       var status = await PushNotificationService.instance
           .checkPermissionStatus();
@@ -195,6 +206,7 @@ class PushNotificationController extends StateNotifier<PushNotificationState>
         await PushNotificationService.instance.checkAndNotifyMissed(
           client,
           userId: user.id,
+          role: user.role.name,
         );
       }
 

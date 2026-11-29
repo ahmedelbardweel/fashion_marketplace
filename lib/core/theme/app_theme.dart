@@ -15,6 +15,7 @@ class AppPreferences {
   static const _themeKey = 'app_theme_mode';
   static const _localeKey = 'app_locale_code';
   static const _readNotificationsKey = 'app_read_notification_ids';
+  static const _dismissedNotificationsKey = 'app_dismissed_notification_ids';
   static const _onboardingCompletedKey = 'app_onboarding_completed';
   static const _notificationsEnabledKey = 'app_push_notifications_enabled';
   static const _notificationPromptedKey = 'app_push_notification_prompted';
@@ -77,6 +78,23 @@ class AppPreferences {
     final prefs = _prefs ?? await SharedPreferences.getInstance();
     _prefs = prefs;
     await prefs.setStringList('${_readNotificationsKey}_$scope', ids.toList());
+  }
+
+  static Set<String> getDismissedNotificationIds([String scope = 'default']) {
+    final list = _prefs?.getStringList('${_dismissedNotificationsKey}_$scope');
+    return list == null ? <String>{} : list.toSet();
+  }
+
+  static Future<void> setDismissedNotificationIds(
+    Set<String> ids, {
+    String scope = 'default',
+  }) async {
+    final prefs = _prefs ?? await SharedPreferences.getInstance();
+    _prefs = prefs;
+    await prefs.setStringList(
+      '${_dismissedNotificationsKey}_$scope',
+      ids.toList(),
+    );
   }
 
   static bool getNotificationsEnabled() {

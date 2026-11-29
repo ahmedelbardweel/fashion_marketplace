@@ -357,16 +357,12 @@ class ViduLiveService {
         remainingToday: (created['remainingToday'] as num?)?.toInt() ?? 2,
       );
 
-      // Connect DIRECTLY to Vidu control WebSocket using session-scoped client_secret.
-      status.value = ViduLiveStatus.warmingUp;
-      stageMessage.value = 'جارٍ تجهيز البث المباشر...';
-      await _connectDirectViduWebSocket(gen, liveId, clientSecret);
-
-      if (!_isCurrent(gen)) {
-        throw const ViduTryonException('تم إلغاء الجلسة.', code: 'cancelled');
-      }
-
-      // Join AliRTC channel natively on Android.
+      // Step 1: Join the AliRTC channel FIRST and start publishing our local
+      // camera stream BEFORE opening Vidu's control WebSocket (`conn_init`).
+      // Vidu's AI renderer (`renderUid`) joins the AliRTC room expecting our
+      // video stream to already be publishing; if we wait for `conn_init_ack`
+      // before calling `join`, Vidu's server closes the WebSocket after ~6s
+      // because no publisher is in the AliRTC room yet.
       status.value = ViduLiveStatus.joiningRtc;
       stageMessage.value = 'جارٍ تشغيل الكاميرا والاتصال بالبث المباشر...';
       _attachRtcEvents(gen);
@@ -390,10 +386,20 @@ class ViduLiveService {
         throw const ViduTryonException('تم إلغاء الجلسة.', code: 'cancelled');
       }
 
+      // Step 2: Connect DIRECTLY to Vidu control WebSocket using session-scoped
+      // `client_secret` and send `conn_init` now that we are in the AliRTC room.
+      status.value = ViduLiveStatus.warmingUp;
+      stageMessage.value = 'جارٍ تجهيز البث المباشر...';
+      await _connectDirectViduWebSocket(gen, liveId, clientSecret);
+
+      if (!_isCurrent(gen)) {
+        throw const ViduTryonException('تم إلغاء الجلسة.', code: 'cancelled');
+      }
+
       status.value = ViduLiveStatus.live;
       stageMessage.value = 'بث مباشر نشط';
       if (!hasRemoteFrame.value) {
-        _firstFrameDeadline = Timer(const Duration(seconds: 25), () {
+        _firstFrameDeadline = Timer(const Duration(seconds: 30), () {
           if (!_isCurrent(gen) || hasRemoteFrame.value) return;
           _fail(gen, 'تأخر وصول فيديو التجربة. تحقق من اتصالك وأعد المحاولة.');
           unawaited(stopSession());
@@ -412,7 +418,11 @@ class ViduLiveService {
     }
   }
 
-  Future<void> _endRemoteSession(String liveId, bool failedBeforeLive) async {
+  Future<void> _endRemoteSession(
+    String liveId,
+    bool failedBeforeLive, {
+    bool creditDepleted = false,
+  }) async {
     try {
       if (endSession != null) {
         await endSession!(liveId, failedBeforeLive);
@@ -423,6 +433,7 @@ class ViduLiveService {
             'action': 'end_live',
             'liveId': liveId,
             'failedBeforeLive': failedBeforeLive,
+            'creditDepleted': creditDepleted,
           },
         );
       }
@@ -576,9 +587,26 @@ class ViduLiveService {
                 ? asStringMap(payload['hangup'])
                 : const <String, dynamic>{};
             final reason = hangup['hangup_reason']?.toString() ?? 'ended';
+            debugPrint(
+              '[ViduLive] WS server hangup reason=$reason payload=$payload',
+            );
+            if (reason == 'credit_insufficient') {
+              unawaited(
+                _endRemoteSession(
+                  liveId,
+                  !_wentLive,
+                  creditDepleted: true,
+                ),
+              );
+            }
             if (!completer.isCompleted) {
               completer.completeError(
-                ViduTryonException(_friendlyHangupReason(reason), code: reason),
+                ViduTryonException(
+                  _friendlyHangupReason(reason),
+                  code: reason == 'credit_insufficient'
+                      ? 'all_keys_depleted'
+                      : reason,
+                ),
               );
             } else {
               onServerEnded?.call(_friendlyHangupReason(reason));
@@ -673,6 +701,7 @@ class ViduLiveService {
         case 'error':
           final msg =
               event['message']?.toString() ?? 'حدث خطأ في البث المباشر.';
+          debugPrint('[ViduLive] AliRTC native error event: $event');
           _fail(gen, msg);
           unawaited(stopSession());
       }

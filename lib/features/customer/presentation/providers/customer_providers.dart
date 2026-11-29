@@ -686,6 +686,7 @@ final customerNotificationsProvider =
 // Unread Customer Notifications Count
 final customerUnreadNotificationsCountProvider = Provider.autoDispose<int>((ref) {
   final readIds = ref.watch(readNotificationIdsProvider);
+  final dismissedIds = ref.watch(dismissedNotificationIdsProvider);
   final notifications = ref.watch(customerNotificationsProvider).valueOrNull;
-  return countUnreadNotifications(notifications, readIds);
+  return countUnreadNotifications(notifications, readIds, dismissedIds);
 });

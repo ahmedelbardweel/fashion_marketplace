@@ -1058,6 +1058,7 @@ class PushNotificationService {
   Future<void> checkAndNotifyMissed(
     SupabaseClient client, {
     required String userId,
+    String? role,
     SharedPreferences? prefs,
   }) async {
     try {
@@ -1071,6 +1072,18 @@ class PushNotificationService {
       if (lastSyncIso == null || lastSyncIso.isEmpty) {
         await storage.setString('${_lastSyncIsoKey}_$userId', nowIso);
         return;
+      }
+
+      String resolvedRole = (role ?? '').trim().toLowerCase();
+      if (resolvedRole.isEmpty) {
+        try {
+          final profile = await client
+              .from('profiles')
+              .select('role')
+              .eq('id', userId)
+              .maybeSingle();
+          resolvedRole = (profile?['role']?.toString() ?? '').trim().toLowerCase();
+        } catch (_) {}
       }
 
       final rows = await client
@@ -1088,6 +1101,11 @@ class PushNotificationService {
         if (createdBy == userId ||
             shownIds.contains(notif.id) ||
             _recentlyDisplayedIds.contains(notif.id)) {
+          continue;
+        }
+        if (resolvedRole.isNotEmpty &&
+            !notif.isVisibleTo(role: resolvedRole, userId: userId)) {
+          shownIds.add(notif.id);
           continue;
         }
         if (!_preferences.isCategoryEnabled(notif.category)) {
@@ -1167,12 +1185,9 @@ class PushNotificationService {
                 return;
               }
 
-              final targetUserId = row['target_user_id'] as String?;
-              final matchesUser =
-                  targetUserId == userId ||
-                  (targetUserId == null &&
-                      (notif.audience == 'all' || notif.audience == role));
-              if (!matchesUser) return;
+              if (!notif.isVisibleTo(role: role, userId: userId)) {
+                return;
+              }
 
               _incomingRefreshController.add(null);
 

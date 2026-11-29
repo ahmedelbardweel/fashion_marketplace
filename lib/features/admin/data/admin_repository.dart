@@ -850,6 +850,7 @@ class AdminRepository {
   }
 
   Future<List<AdminNotification>> fetchNotifications() async {
+    final userId = await _resolveUserId();
     if (NetworkMonitorService.instance.isOnline) {
       try {
         final rows = await _client
@@ -862,6 +863,7 @@ class AdminRepository {
                 Map<String, dynamic>.from(row as Map),
               ),
             )
+            .where((n) => n.isVisibleTo(role: 'admin', userId: userId))
             .toList();
         unawaited(_localDb.saveNotifications(list));
         return list;
@@ -873,7 +875,7 @@ class AdminRepository {
         }
       }
     }
-    return _localDb.getNotifications();
+    return _localDb.getNotifications(role: 'admin', userId: userId);
   }
 
   Future<AdminNotification> sendNotification({

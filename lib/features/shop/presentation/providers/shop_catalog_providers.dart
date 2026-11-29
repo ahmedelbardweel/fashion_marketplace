@@ -193,8 +193,9 @@ final shopNotificationsProvider =
 
 final shopUnreadNotificationsCountProvider = Provider.autoDispose<int>((ref) {
   final readIds = ref.watch(readNotificationIdsProvider);
+  final dismissedIds = ref.watch(dismissedNotificationIdsProvider);
   final notifications = ref.watch(shopNotificationsProvider).valueOrNull;
-  return countUnreadNotifications(notifications, readIds);
+  return countUnreadNotifications(notifications, readIds, dismissedIds);
 });
 
 final shopImagesProvider = FutureProvider.autoDispose<List<ShopMediaItem>>((

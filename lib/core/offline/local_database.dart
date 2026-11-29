@@ -60,7 +60,7 @@ class LocalDatabase {
   static final LocalDatabase instance = LocalDatabase._();
 
   static const String _dbFileName = 'shopy_offline_vault_v1.db';
-  static const int _dbVersion = 2;
+  static const int _dbVersion = 3;
 
   /// Hard upper bound for cached published catalog products stored offline so
   /// SQLite size, memory, and disk image cache stay lightweight.
@@ -359,9 +359,12 @@ class LocalDatabase {
         body TEXT NOT NULL,
         audience TEXT NOT NULL DEFAULT 'all',
         shop_id TEXT,
+        created_by TEXT,
         sender_role TEXT NOT NULL DEFAULT 'system',
         target_scope TEXT NOT NULL DEFAULT 'audience',
         target_user_id TEXT,
+        target_region TEXT,
+        metadata_json TEXT,
         created_at TEXT NOT NULL
       )
     ''');
@@ -404,6 +407,19 @@ class LocalDatabase {
         'ALTER TABLE banners ADD COLUMN shop_id TEXT',
         'ALTER TABLE banners ADD COLUMN is_auto_offer INTEGER NOT NULL DEFAULT 0',
         'ALTER TABLE banners ADD COLUMN cta_label TEXT',
+      ]) {
+        try {
+          await db.execute(sql);
+        } catch (_) {
+          // Column already exists
+        }
+      }
+    }
+    if (oldVersion < 3) {
+      for (final sql in const [
+        'ALTER TABLE notifications ADD COLUMN created_by TEXT',
+        'ALTER TABLE notifications ADD COLUMN target_region TEXT',
+        'ALTER TABLE notifications ADD COLUMN metadata_json TEXT',
       ]) {
         try {
           await db.execute(sql);
@@ -3018,8 +3034,14 @@ class LocalDatabase {
             'body': n.body,
             'audience': n.audience,
             'shop_id': n.shopId,
+            'created_by': n.createdBy,
             'sender_role': n.senderRole,
             'target_scope': n.targetScope,
+            'target_user_id': n.targetUserId,
+            'target_region': n.targetRegion,
+            'metadata_json': n.metadata.isNotEmpty
+                ? jsonEncode(n.metadata)
+                : null,
             'created_at': n.createdAt.toIso8601String(),
           },
           conflictAlgorithm: ConflictAlgorithm.replace,
@@ -3029,8 +3051,26 @@ class LocalDatabase {
     });
   }
 
+  Future<void> deleteNotificationsByIds(Iterable<String> ids) async {
+    final db = await database;
+    if (db == null) return;
+    final list = ids.where((id) => id.isNotEmpty).toList();
+    if (list.isEmpty) return;
+    await _writeLock.synchronized(() async {
+      final placeholders = List.filled(list.length, '?').join(',');
+      await db.delete(
+        'notifications',
+        where: 'id IN ($placeholders)',
+        whereArgs: list,
+      );
+    });
+  }
+
   Future<List<AdminNotification>> getNotifications({
     List<String>? audiences,
+    String? role,
+    String? userId,
+    String? userShopId,
   }) async {
     final db = await database;
     if (db == null) return const [];
@@ -3049,22 +3089,45 @@ class LocalDatabase {
       whereArgs: whereArgs,
       orderBy: 'created_at DESC',
     );
-    return rows
-        .map(
-          (r) => AdminNotification(
-            id: r['id']?.toString() ?? '',
-            title: r['title']?.toString() ?? '',
-            body: r['body']?.toString() ?? '',
-            audience: r['audience']?.toString() ?? 'all',
-            createdAt:
-                DateTime.tryParse(r['created_at']?.toString() ?? '') ??
-                DateTime.now(),
-            shopId: r['shop_id']?.toString(),
-            senderRole: r['sender_role']?.toString() ?? 'system',
-            targetScope: r['target_scope']?.toString() ?? 'audience',
-          ),
-        )
-        .toList();
+    final items = rows.map((r) {
+      Map<String, dynamic> meta = const <String, dynamic>{};
+      final rawMeta = r['metadata_json']?.toString();
+      if (rawMeta != null && rawMeta.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(rawMeta);
+          if (decoded is Map) meta = Map<String, dynamic>.from(decoded);
+        } catch (_) {}
+      }
+      return AdminNotification(
+        id: r['id']?.toString() ?? '',
+        title: r['title']?.toString() ?? '',
+        body: r['body']?.toString() ?? '',
+        audience: r['audience']?.toString() ?? 'all',
+        createdAt:
+            DateTime.tryParse(r['created_at']?.toString() ?? '') ??
+            DateTime.now(),
+        shopId: r['shop_id']?.toString(),
+        createdBy: r['created_by']?.toString(),
+        targetUserId: r['target_user_id']?.toString(),
+        senderRole: r['sender_role']?.toString() ?? 'system',
+        targetScope: r['target_scope']?.toString() ?? 'audience',
+        targetRegion: r['target_region']?.toString(),
+        metadata: meta,
+      );
+    }).toList();
+
+    if (role != null && role.isNotEmpty) {
+      return items
+          .where(
+            (n) => n.isVisibleTo(
+              role: role,
+              userId: userId,
+              userShopId: userShopId,
+            ),
+          )
+          .toList();
+    }
+    return items;
   }
 
   Future<void> savePlatformSettings(List<PlatformSetting> settings) async {

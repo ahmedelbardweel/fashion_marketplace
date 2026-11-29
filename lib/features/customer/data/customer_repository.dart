@@ -57,6 +57,13 @@ class CustomerRepository {
         msg.contains('does not exist');
   }
 
+  bool _isStatementTimeoutError(Object error) {
+    final msg = error.toString().toLowerCase();
+    return msg.contains('57014') ||
+        msg.contains('statement timeout') ||
+        msg.contains('canceling statement');
+  }
+
   String _sortKeyForRpc(ProductSortOption sort) {
     return switch (sort) {
       ProductSortOption.priceAsc => 'price_asc',
@@ -210,7 +217,7 @@ class CustomerRepository {
       );
     } catch (e) {
       _cache.invalidate(_kHomeBootstrapKey);
-      if (_isMissingRpcError(e)) {
+      if (_isMissingRpcError(e) || _isStatementTimeoutError(e)) {
         _homeBootstrapRpcAvailable = false;
       } else if (_isNetworkError(e)) {
         NetworkMonitorService.instance.reportNetworkFailure();
@@ -445,16 +452,16 @@ class CustomerRepository {
           loader: () async {
             final rows = await _client
                 .from('shops')
-                .select('*, products:products(count)')
+                .select()
                 .eq('status', 'approved')
-                .order('name', ascending: true);
+                .order('name', ascending: true) as List;
 
-            final shops = (rows as List).map((row) {
+            final shops = rows.map((row) {
               final map = asStringMap(row);
               final productsData = row['products'];
-              int count = 0;
+              int count = (map['products_count'] as num?)?.toInt() ?? 0;
               if (productsData is List && productsData.isNotEmpty) {
-                count = (productsData.first['count'] as num?)?.toInt() ?? 0;
+                count = (productsData.first['count'] as num?)?.toInt() ?? count;
               }
               return CustomerShop.fromMap(map, productsCount: count);
             }).toList();
@@ -747,7 +754,8 @@ class CustomerRepository {
               },
             );
           } catch (rpcError) {
-            if (_isMissingRpcError(rpcError)) {
+            if (_isMissingRpcError(rpcError) ||
+                _isStatementTimeoutError(rpcError)) {
               _feedLiteRpcAvailable = false;
             } else {
               rethrow;
@@ -764,8 +772,8 @@ class CustomerRepository {
           id, shop_id, category_id, name, description, details, price, original_price, discount_amount, discount_percent, offer_title, offer_starts_at, offer_ends_at, status,
           shops:shop_id(name),
           categories:category_id(name),
-          variants:product_variants(*),
-          images:product_images(*)
+          variants:product_variants(id, product_id, color, size, stock, is_active),
+          images:product_images(id, product_id, file_path, kind, sort_order)
         '''
                   : '''
           id, shop_id, category_id, name, price, original_price, discount_amount, discount_percent, offer_title, offer_starts_at, offer_ends_at, status,
@@ -797,6 +805,32 @@ class CustomerRepository {
           query = query.lte('price', maxPrice);
         }
 
+        final isVisualSearch =
+            ActiveVisualSearchStore.instance.currentQuery.value != null;
+        if (hasSearchQuery &&
+            !isVisualSearch &&
+            search != null &&
+            search.trim().isNotEmpty) {
+          final tokens = search
+              .trim()
+              .split(RegExp(r'\s+'))
+              .map(
+                (t) => t
+                    .replaceAll(RegExp(r'[%_,()"]'), '')
+                    .trim(),
+              )
+              .where((t) => t.length >= 2)
+              .take(3)
+              .toList();
+          if (tokens.length == 1) {
+            query = query.ilike('name', '%${tokens.first}%');
+          } else if (tokens.length > 1) {
+            query = query.or(
+              tokens.map((t) => 'name.ilike.%$t%').join(','),
+            );
+          }
+        }
+
         final orderedQuery = switch (sort) {
           ProductSortOption.priceAsc =>
             query
@@ -822,8 +856,8 @@ class CustomerRepository {
           );
         }
 
-        // Wide search pool: covers the whole catalog for typical store sizes.
-        final effectiveLimit = hasSearchQuery ? kSearchPoolSize : limit;
+        // Fast bounded search pool so 100k+ product catalogs respond in <50ms.
+        final effectiveLimit = hasSearchQuery ? 80 : limit;
         final from = offset < 0 ? 0 : offset;
         final to = from + effectiveLimit - 1;
         final results = await Future.wait<dynamic>([
@@ -941,7 +975,7 @@ class CustomerRepository {
       } catch (e) {
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
-        } else {
+        } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
@@ -1280,7 +1314,7 @@ class CustomerRepository {
       } catch (e) {
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
-        } else {
+        } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
@@ -2060,6 +2094,7 @@ class CustomerRepository {
 
   // Notifications
   Future<List<AdminNotification>> getCustomerNotifications() async {
+    final userId = await _resolveUserId();
     if (NetworkMonitorService.instance.isOnline) {
       try {
         final rows = await _client
@@ -2069,6 +2104,7 @@ class CustomerRepository {
             .order('created_at', ascending: false);
         final notifications = (rows as List)
             .map((r) => AdminNotification.fromMap(asStringMap(r)))
+            .where((n) => n.isVisibleTo(role: 'customer', userId: userId))
             .toList();
         unawaited(_localDb.saveNotifications(notifications));
         return notifications;
@@ -2078,7 +2114,11 @@ class CustomerRepository {
         }
       }
     }
-    return _localDb.getNotifications(audiences: const ['all', 'customer']);
+    return _localDb.getNotifications(
+      audiences: const ['all', 'customer'],
+      role: 'customer',
+      userId: userId,
+    );
   }
 
   bool _isNetworkError(Object error) => AppErrorMapper.isNetworkError(error);

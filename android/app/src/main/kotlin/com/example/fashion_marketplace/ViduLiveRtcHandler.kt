@@ -323,7 +323,19 @@ class ViduLiveRtcHandler(private val appContext: Context) :
 
             override fun onOccurError(error: Int, message: String?) {
                 if (engine !== rtc) return
-                emit("error", mapOf("code" to error, "message" to (message ?: "RTC error $error")))
+                val msg = message ?: "RTC error $error"
+                android.util.Log.w("ViduLiveRtc", "onOccurError code=$error message=$msg")
+                // Ignore benign zero/status callbacks and transient subscribe errors
+                // (`16974852` / "Subscribe failed due to error state") which fire when
+                // `onRemoteUserOnLineNotify` races ahead of `onRemoteTrackAvailableNotify`.
+                if (error == 0 ||
+                    error == 16974852 ||
+                    msg.contains("Subscribe failed", ignoreCase = true) ||
+                    hasRemoteFrame
+                ) {
+                    return
+                }
+                emit("error", mapOf("code" to error, "message" to msg))
             }
 
             override fun onConnectionStatusChange(
@@ -351,9 +363,13 @@ class ViduLiveRtcHandler(private val appContext: Context) :
                         val isTarget =
                             targetRenderUid.isEmpty() ||
                                 uid == targetRenderUid ||
-                                uid == boundRemoteUid
+                                uid == boundRemoteUid ||
+                                boundRemoteUid == null
                         if (isTarget) {
-                            attachRemoteStream(uid)
+                            // Bind the render canvas only; wait for onRemoteTrackAvailableNotify
+                            // before calling subscribeRemoteVideoStream so AliRTC never throws
+                            // error 16974852 ("Subscribe failed due to error state").
+                            attachRemoteCanvasOnly(uid)
                         }
                     }
                 }
@@ -380,18 +396,21 @@ class ViduLiveRtcHandler(private val appContext: Context) :
                 videoTrack: AliRtcEngine.AliRtcVideoTrack?,
             ) {
                 if (uid == null || engine !== rtc) return
-                val isTarget =
-                    targetRenderUid.isEmpty() ||
-                        uid == targetRenderUid ||
-                        uid == boundRemoteUid
-                if (!isTarget) return
                 val hasCamera =
                     videoTrack == AliRtcEngine.AliRtcVideoTrack.AliRtcVideoTrackCamera ||
-                        videoTrack == AliRtcEngine.AliRtcVideoTrack.AliRtcVideoTrackBoth
+                        videoTrack == AliRtcEngine.AliRtcVideoTrack.AliRtcVideoTrackBoth ||
+                        videoTrack == AliRtcEngine.AliRtcVideoTrack.AliRtcVideoTrackScreen
                 if (hasCamera) {
                     mainHandler.post {
                         if (engine !== rtc || !joinedChannel) return@post
-                        attachRemoteStream(uid)
+                        val isTarget =
+                            targetRenderUid.isEmpty() ||
+                                uid == targetRenderUid ||
+                                uid == boundRemoteUid ||
+                                boundRemoteUid == null
+                        if (isTarget) {
+                            attachRemoteStream(uid)
+                        }
                     }
                 }
             }
@@ -405,18 +424,16 @@ class ViduLiveRtcHandler(private val appContext: Context) :
             ) {
                 if (uid == null) return
                 mainHandler.post {
-                if (engine !== rtc || !joinedChannel) return@post
-                val isTarget =
-                    targetRenderUid.isEmpty() ||
-                        uid == targetRenderUid ||
-                        uid == boundRemoteUid
-                if (!isTarget) return@post
-                hasRemoteFrame = true
-                updateLayerVisibility()
-                emit(
-                    "remoteFirstFrame",
-                    mapOf("uid" to uid, "width" to width, "height" to height),
-                )
+                    if (engine !== rtc || !joinedChannel) return@post
+                    if (boundRemoteUid == null) {
+                        boundRemoteUid = uid
+                    }
+                    hasRemoteFrame = true
+                    updateLayerVisibility()
+                    emit(
+                        "remoteFirstFrame",
+                        mapOf("uid" to uid, "width" to width, "height" to height),
+                    )
                 }
             }
         })
@@ -426,7 +443,6 @@ class ViduLiveRtcHandler(private val appContext: Context) :
         rtc.setAudioOnlyMode(false)
         rtc.setDefaultSubscribeAllRemoteAudioStreams(false)
         rtc.setDefaultSubscribeAllRemoteVideoStreams(true)
-        rtc.subscribeAllRemoteVideoStreams(true)
         return rtc
     }
 
@@ -522,7 +538,7 @@ class ViduLiveRtcHandler(private val appContext: Context) :
         }
     }
 
-    private fun attachRemoteStream(uid: String) {
+    private fun attachRemoteCanvasOnly(uid: String) {
         val rtc = engine ?: return
         val root = containerView
         if (root != null) {
@@ -536,7 +552,10 @@ class ViduLiveRtcHandler(private val appContext: Context) :
             mirrorMode = AliRtcEngine.AliRtcRenderMirrorMode.AliRtcRenderMirrorModeAllDisable
         }
         rtc.setRemoteViewConfig(remoteCanvas, uid, AliRtcEngine.AliRtcVideoTrack.AliRtcVideoTrackCamera)
-        rtc.subscribeRemoteVideoStream(uid, AliRtcEngine.AliRtcVideoTrack.AliRtcVideoTrackCamera, true)
+    }
+
+    private fun attachRemoteStream(uid: String) {
+        attachRemoteCanvasOnly(uid)
     }
 
     private fun teardownEngine() {

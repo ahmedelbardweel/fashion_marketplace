@@ -69,6 +69,10 @@ class _ShopNotificationsScreenState
   Widget build(BuildContext context) {
     final notifications = ref.watch(shopNotificationsProvider);
     final readIds = ref.watch(readNotificationIdsProvider);
+    final dismissedIds = ref.watch(dismissedNotificationIdsProvider);
+    final visibleItems = (notifications.valueOrNull ?? const [])
+        .where((n) => !dismissedIds.contains(n.id))
+        .toList();
     final shop = ref.watch(myShopProvider).asData?.value;
     final approved = shop?.visibleStatus == ShopStatus.approved;
     final busy = ref.watch(shopCatalogActionProvider).isLoading;
@@ -78,6 +82,20 @@ class _ShopNotificationsScreenState
       showBottomNav: false,
       showNotifications: false,
       actions: [
+        if (visibleItems.isNotEmpty)
+          IconButton(
+            tooltip: 'تفريغ الإشعارات'.tr,
+            icon: Icon(AppIcons.delete, color: AppColors.error, size: 20),
+            onPressed: AppHaptics.action(() async {
+              final ok = await confirmClearAllNotificationsSheet(context);
+              if (!ok || !context.mounted) return;
+              final ids = visibleItems.map((n) => n.id).toList();
+              ref.read(dismissedNotificationIdsProvider.notifier).dismissAll(ids);
+              ref.read(readNotificationIdsProvider.notifier).markAllRead(ids);
+              setState(_sessionUnreadIds.clear);
+              showAppSnackBar(context, 'تم تفريغ جميع الإشعارات'.tr);
+            }),
+          ),
         IconButton(
           tooltip: 'تخصيص أنواع الإشعارات'.tr,
           icon: Icon(Icons.tune_rounded, color: AppColors.text, size: 21),
@@ -100,7 +118,10 @@ class _ShopNotificationsScreenState
             ),
           ],
         ),
-        data: (items) {
+        data: (rawItems) {
+          final items = rawItems
+              .where((n) => !dismissedIds.contains(n.id))
+              .toList();
           if (items.isEmpty) {
             return ShopCenteredEmptyView(
               onRefresh: () => ref.refresh(shopNotificationsProvider.future),
@@ -301,6 +322,19 @@ class _ShopNotificationsScreenState
                             return NotificationItemCard(
                               notification: item,
                               isUnread: isUnread,
+                              onDismiss: () {
+                                ref
+                                    .read(
+                                      dismissedNotificationIdsProvider.notifier,
+                                    )
+                                    .dismissOne(item.id);
+                                ref
+                                    .read(readNotificationIdsProvider.notifier)
+                                    .markRead(item.id);
+                                setState(
+                                  () => _sessionUnreadIds.remove(item.id),
+                                );
+                              },
                               onTap: item.hasDeepLink
                                   ? () => navigateToNotificationTarget(
                                       context: context,
