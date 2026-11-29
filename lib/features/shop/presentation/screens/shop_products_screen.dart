@@ -76,18 +76,21 @@ class _ShopProductsScreenState extends ConsumerState<ShopProductsScreen> {
   Future<void> _openFilterSheet(List<ShopProduct> items) async {
     var draft = ref.read(shopProductFilterProvider);
     final shopCategories = ref.read(shopCategoriesProvider).value ?? const [];
-    final categories = <String, String>{
-      for (final entry in hierarchicalCategoryOptions(shopCategories))
-        entry.category.id: entry.parent == null
-            ? entry.category.name.tr
-            : '${entry.parent!.name.tr} · ${entry.category.name.tr}',
-    };
+    final allCategories = <CatalogCategory>[...shopCategories];
+    final knownIds = {for (final c in allCategories) c.id};
     for (final item in items) {
       if (item.categoryId != null &&
           item.categoryId!.isNotEmpty &&
           item.categoryName != null &&
-          item.categoryName!.isNotEmpty) {
-        categories[item.categoryId!] = item.categoryName!;
+          item.categoryName!.isNotEmpty &&
+          knownIds.add(item.categoryId!)) {
+        allCategories.add(
+          CatalogCategory(
+            id: item.categoryId!,
+            name: item.categoryName!,
+            isActive: true,
+          ),
+        );
       }
     }
     final minCtrl = TextEditingController(
@@ -173,14 +176,12 @@ class _ShopProductsScreenState extends ConsumerState<ShopProductsScreen> {
                   },
                 ),
               ),
-              if (categories.isNotEmpty)
+              if (allCategories.isNotEmpty)
                 AppFilterSection(
                   title: 'التصنيف',
-                  child: AppFilterChoiceWrap<String>(
-                    options: categories.keys.toList(),
-                    selectedValue: draft.categoryId,
-                    allLabel: 'الكل',
-                    labelBuilder: (id) => categories[id] ?? id,
+                  child: AppHierarchicalCategorySelector(
+                    categories: allCategories,
+                    selectedCategoryId: draft.categoryId,
                     onSelected: (id) => setModalState(
                       () => draft = id == null
                           ? draft.copyWith(clearCategory: true)

@@ -284,6 +284,24 @@ class _ShopProductFormScreenState extends ConsumerState<ShopProductFormScreen> {
     final newCatCtrl = TextEditingController(text: _newCategory ?? '');
     var addingNew = false;
 
+    final byId = {for (final c in items) c.id: c};
+    final roots = <CatalogCategory>[];
+    final childrenByParent = <String, List<CatalogCategory>>{};
+    for (final c in items) {
+      if (c.parentId == null || !byId.containsKey(c.parentId)) {
+        roots.add(c);
+      } else {
+        (childrenByParent[c.parentId!] ??= []).add(c);
+      }
+    }
+
+    final initialCat = _categoryId != null ? byId[_categoryId] : null;
+    String? selectedDeptId = initialCat == null
+        ? (roots.isNotEmpty ? roots.first.id : null)
+        : (initialCat.parentId != null && byId.containsKey(initialCat.parentId))
+              ? initialCat.parentId
+              : initialCat.id;
+
     final result = await AppBottomSheet.show<({String? categoryId, String? newCategory})>(
       context: context,
       isScrollControlled: true,
@@ -300,6 +318,12 @@ class _ShopProductFormScreenState extends ConsumerState<ShopProductFormScreen> {
             return full.toLowerCase().contains(query) ||
                 full.tr.toLowerCase().contains(query);
           }).toList();
+
+          final activeDept =
+              selectedDeptId != null ? byId[selectedDeptId] : null;
+          final deptChildren = selectedDeptId != null
+              ? (childrenByParent[selectedDeptId] ?? const <CatalogCategory>[])
+              : const <CatalogCategory>[];
 
           return SafeArea(
             child: SizedBox(
@@ -393,55 +417,174 @@ class _ShopProductFormScreenState extends ConsumerState<ShopProductFormScreen> {
                               ),
                               const SizedBox(height: AppSpacing.md),
                             ],
-                            if (options.isEmpty)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: AppSpacing.lg,
+                            if (query.isNotEmpty) ...[
+                              if (options.isEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: AppSpacing.lg,
+                                  ),
+                                  child: Text(
+                                    'لا يوجد تصنيف مطابق، يمكنك إضافة تصنيف جديد.'
+                                        .tr,
+                                    textAlign: TextAlign.center,
+                                    style: Theme.of(context).textTheme.bodySmall
+                                        ?.copyWith(color: AppColors.textMuted),
+                                  ),
+                                )
+                              else
+                                Wrap(
+                                  spacing: AppSpacing.xs,
+                                  runSpacing: AppSpacing.xs,
+                                  children: [
+                                    for (final entry in options)
+                                      ChoiceChip(
+                                        label: Text(
+                                          entry.parent == null
+                                              ? entry.category.name.tr
+                                              : '${entry.parent!.name.tr} · ${entry.category.name.tr}',
+                                        ),
+                                        selected:
+                                            _newCategory == null &&
+                                            _categoryId == entry.category.id,
+                                        onSelected: AppHaptics.change(
+                                          (_) => Navigator.of(sheetCtx).pop((
+                                            categoryId: entry.category.id,
+                                            newCategory: null,
+                                          )),
+                                        ),
+                                      ),
+                                  ],
                                 ),
-                                child: Text(
-                                  'لا يوجد تصنيف مطابق، يمكنك إضافة تصنيف جديد.'
-                                      .tr,
-                                  textAlign: TextAlign.center,
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(color: AppColors.textMuted),
+                            ] else ...[
+                              if (_newCategory != null) ...[
+                                Align(
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: ChoiceChip(
+                                    label: Text(
+                                      '$_newCategory (${'جديد'.tr})',
+                                    ),
+                                    selected: true,
+                                    onSelected: (_) =>
+                                        Navigator.of(sheetCtx).pop((
+                                          categoryId: null,
+                                          newCategory: _newCategory,
+                                        )),
+                                  ),
                                 ),
-                              )
-                            else
+                                const SizedBox(height: AppSpacing.md),
+                              ],
+                              Text(
+                                'الأقسام الرئيسية'.tr,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: AppFont.bold,
+                                  color: AppColors.text,
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.xs),
                               Wrap(
                                 spacing: AppSpacing.xs,
                                 runSpacing: AppSpacing.xs,
                                 children: [
-                                  if (_newCategory != null)
+                                  for (final root in roots)
                                     ChoiceChip(
-                                      label: Text(
-                                        '$_newCategory (${'جديد'.tr})',
-                                      ),
-                                      selected: true,
-                                      onSelected: (_) =>
+                                      label: Text(root.name.tr),
+                                      selected: selectedDeptId == root.id,
+                                      onSelected: AppHaptics.change((_) {
+                                        final hasSub =
+                                            (childrenByParent[root.id] ??
+                                                    const [])
+                                                .isNotEmpty;
+                                        if (!hasSub) {
                                           Navigator.of(sheetCtx).pop((
-                                            categoryId: null,
-                                            newCategory: _newCategory,
-                                          )),
-                                    ),
-                                  for (final entry in options)
-                                    ChoiceChip(
-                                      label: Text(
-                                        entry.parent == null
-                                            ? entry.category.name.tr
-                                            : '${entry.parent!.name.tr} · ${entry.category.name.tr}',
-                                      ),
-                                      selected:
-                                          _newCategory == null &&
-                                          _categoryId == entry.category.id,
-                                      onSelected: AppHaptics.change(
-                                        (_) => Navigator.of(sheetCtx).pop((
-                                          categoryId: entry.category.id,
-                                          newCategory: null,
-                                        )),
-                                      ),
+                                            categoryId: root.id,
+                                            newCategory: null,
+                                          ));
+                                        } else {
+                                          setSheetState(
+                                            () => selectedDeptId = root.id,
+                                          );
+                                        }
+                                      }),
                                     ),
                                 ],
                               ),
+                              if (activeDept != null &&
+                                  deptChildren.isNotEmpty) ...[
+                                const SizedBox(height: AppSpacing.md),
+                                Container(
+                                  padding: const EdgeInsets.all(AppSpacing.md),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.surfaceSubtle,
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadii.md,
+                                    ),
+                                    border: Border.all(color: AppColors.border),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Icon(
+                                            AppIcons.catalog,
+                                            size: 15,
+                                            color: AppColors.primaryDark,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: Text(
+                                              '${'تصنيفات'.tr} ${activeDept.name.tr}',
+                                              style: TextStyle(
+                                                fontSize: 13,
+                                                fontWeight: AppFont.bold,
+                                                color: AppColors.textSecondary,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: AppSpacing.sm),
+                                      Wrap(
+                                        spacing: AppSpacing.xs,
+                                        runSpacing: AppSpacing.xs,
+                                        children: [
+                                          ChoiceChip(
+                                            label: Text(
+                                              '${'عام'.tr} (${activeDept.name.tr})',
+                                            ),
+                                            selected:
+                                                _newCategory == null &&
+                                                _categoryId == activeDept.id,
+                                            onSelected: AppHaptics.change(
+                                              (_) => Navigator.of(sheetCtx).pop((
+                                                categoryId: activeDept.id,
+                                                newCategory: null,
+                                              )),
+                                            ),
+                                          ),
+                                          for (final sub in deptChildren)
+                                            ChoiceChip(
+                                              label: Text(sub.name.tr),
+                                              selected:
+                                                  _newCategory == null &&
+                                                  _categoryId == sub.id,
+                                              onSelected: AppHaptics.change(
+                                                (_) =>
+                                                    Navigator.of(sheetCtx).pop((
+                                                      categoryId: sub.id,
+                                                      newCategory: null,
+                                                    )),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ],
                           ],
                         ],
                       ),

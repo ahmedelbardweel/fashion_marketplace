@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../features/admin/domain/models/catalog_models.dart';
 import '../filtering/filter_models.dart';
 import '../search/smart_search_sheets.dart';
 import '../search/visual_search_service.dart';
@@ -266,6 +267,7 @@ class AppFilterToolbar extends StatelessWidget {
     required this.onSearchChanged,
     this.searchHint = 'بحث...',
     this.quickOptions = const [],
+    this.subQuickOptions = const [],
     this.activeTags = const [],
     this.onOpenAdvancedFilter,
     this.activeFacetCount = 0,
@@ -285,6 +287,7 @@ class AppFilterToolbar extends StatelessWidget {
   final ValueChanged<String> onSearchChanged;
   final String searchHint;
   final List<AppQuickFilterOption> quickOptions;
+  final List<AppQuickFilterOption> subQuickOptions;
   final List<AppActiveFilterTag> activeTags;
   final VoidCallback? onOpenAdvancedFilter;
   final int activeFacetCount;
@@ -479,6 +482,32 @@ class AppFilterToolbar extends StatelessWidget {
                     _QuickPillChip(option: quickOptions[i]),
                   ],
                 ],
+              ),
+            ),
+          ],
+          if (subQuickOptions.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.xs,
+                vertical: 6,
+              ),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceSubtle,
+                borderRadius: BorderRadius.circular(AppRadii.md),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: SizedBox(
+                height: ChipDesign.height - 4,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: subQuickOptions.length,
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(width: AppSpacing.xs),
+                  itemBuilder: (_, index) => _SubQuickPillChip(
+                    option: subQuickOptions[index],
+                  ),
+                ),
               ),
             ),
           ],
@@ -920,6 +949,57 @@ class _QuickPillChip extends StatelessWidget {
   }
 }
 
+class _SubQuickPillChip extends StatelessWidget {
+  const _SubQuickPillChip({required this.option});
+
+  final AppQuickFilterOption option;
+
+  @override
+  Widget build(BuildContext context) {
+    final isSkeleton = AppSkeleton.isActive(context);
+    final selected = option.selected && !isSkeleton;
+    return Material(
+      color: selected ? AppColors.primarySoft : AppColors.surface,
+      borderRadius: BorderRadius.circular(ChipDesign.radius),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(ChipDesign.radius),
+        onTap: AppHaptics.action(option.onTap),
+        child: Container(
+          height: ChipDesign.height - 4,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(ChipDesign.radius),
+            border: Border.all(
+              color: selected ? AppColors.primaryBorder : AppColors.border,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (option.icon != null) ...[
+                Icon(
+                  option.icon,
+                  size: 13.5,
+                  color: selected ? AppColors.primaryDark : AppColors.icon,
+                ),
+                const SizedBox(width: 4),
+              ],
+              Text(
+                option.label.tr,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: selected ? AppFont.bold : AppFont.medium,
+                  color: selected ? AppColors.primaryDark : AppColors.text,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ActiveFilterChipWidget extends StatelessWidget {
   const _ActiveFilterChipWidget({required this.tag});
 
@@ -1178,6 +1258,236 @@ class AppFilterSection extends StatelessWidget {
           child,
         ],
       ),
+    );
+  }
+}
+
+/// Builds hierarchical quick filter pills (top-level departments + contextual subcategories row)
+/// for [AppFilterToolbar].
+({
+  List<AppQuickFilterOption> mainOptions,
+  List<AppQuickFilterOption> subOptions,
+}) buildHierarchicalCategoryQuickOptions({
+  required List<CatalogCategory> categories,
+  required String? selectedCategoryId,
+  required ValueChanged<String?> onSelectCategory,
+  List<AppQuickFilterOption> leadingOptions = const [],
+  String idPrefix = 'cat',
+}) {
+  if (categories.isEmpty) {
+    return (mainOptions: leadingOptions, subOptions: const []);
+  }
+
+  final byId = {for (final c in categories) c.id: c};
+  final roots = <CatalogCategory>[];
+  final childrenByParent = <String, List<CatalogCategory>>{};
+
+  for (final c in categories) {
+    if (c.parentId == null || !byId.containsKey(c.parentId)) {
+      roots.add(c);
+    } else {
+      (childrenByParent[c.parentId!] ??= []).add(c);
+    }
+  }
+
+  final selectedCategory =
+      selectedCategoryId != null ? byId[selectedCategoryId] : null;
+  final activeDepartmentId = selectedCategory == null
+      ? null
+      : (selectedCategory.parentId != null &&
+                byId.containsKey(selectedCategory.parentId))
+            ? selectedCategory.parentId
+            : selectedCategory.id;
+
+  final mainOptions = <AppQuickFilterOption>[
+    ...leadingOptions,
+    AppQuickFilterOption(
+      id: '${idPrefix}_all',
+      label: 'الكل',
+      selected: selectedCategoryId == null,
+      onTap: () => onSelectCategory(null),
+    ),
+    for (final root in roots)
+      AppQuickFilterOption(
+        id: '${idPrefix}_${root.id}',
+        label: root.name,
+        selected: activeDepartmentId == root.id,
+        onTap: () {
+          final isSameDept = activeDepartmentId == root.id;
+          onSelectCategory(isSameDept ? null : root.id);
+        },
+      ),
+  ];
+
+  final activeSubcategories = activeDepartmentId != null
+      ? (childrenByParent[activeDepartmentId] ?? const <CatalogCategory>[])
+      : const <CatalogCategory>[];
+  final activeRoot =
+      activeDepartmentId != null ? byId[activeDepartmentId] : null;
+
+  final subOptions = <AppQuickFilterOption>[
+    if (activeRoot != null && activeSubcategories.isNotEmpty) ...[
+      AppQuickFilterOption(
+        id: '${idPrefix}_sub_all_${activeRoot.id}',
+        label: '${'كل'.tr} ${activeRoot.name.tr}',
+        selected: selectedCategoryId == activeRoot.id,
+        onTap: () => onSelectCategory(activeRoot.id),
+      ),
+      for (final sub in activeSubcategories)
+        AppQuickFilterOption(
+          id: '${idPrefix}_sub_${sub.id}',
+          label: sub.name,
+          selected: selectedCategoryId == sub.id,
+          onTap: () {
+            final isSameSub = selectedCategoryId == sub.id;
+            onSelectCategory(isSameSub ? activeRoot.id : sub.id);
+          },
+        ),
+    ],
+  ];
+
+  return (mainOptions: mainOptions, subOptions: subOptions);
+}
+
+/// Two-level hierarchical category selector for bottom sheets:
+/// Level 1 (top): Root departments.
+/// Level 2 (below, when a department is selected): Subcategories for that department.
+class AppHierarchicalCategorySelector extends StatelessWidget {
+  const AppHierarchicalCategorySelector({
+    super.key,
+    required this.categories,
+    required this.selectedCategoryId,
+    required this.onSelected,
+    this.allowAll = true,
+    this.allLabel = 'الكل',
+    this.showAllDepartmentOption = true,
+  });
+
+  final List<CatalogCategory> categories;
+  final String? selectedCategoryId;
+  final ValueChanged<String?> onSelected;
+  final bool allowAll;
+  final String allLabel;
+  final bool showAllDepartmentOption;
+
+  @override
+  Widget build(BuildContext context) {
+    final byId = {for (final c in categories) c.id: c};
+    final roots = <CatalogCategory>[];
+    final childrenByParent = <String, List<CatalogCategory>>{};
+
+    for (final c in categories) {
+      if (c.parentId == null || !byId.containsKey(c.parentId)) {
+        roots.add(c);
+      } else {
+        (childrenByParent[c.parentId!] ??= []).add(c);
+      }
+    }
+
+    final selectedCat =
+        selectedCategoryId != null ? byId[selectedCategoryId] : null;
+    final activeDepartmentId = selectedCat == null
+        ? null
+        : (selectedCat.parentId != null &&
+                  byId.containsKey(selectedCat.parentId))
+              ? selectedCat.parentId
+              : selectedCat.id;
+    final activeDepartment =
+        activeDepartmentId != null ? byId[activeDepartmentId] : null;
+    final subcategories = activeDepartmentId != null
+        ? (childrenByParent[activeDepartmentId] ?? const <CatalogCategory>[])
+        : const <CatalogCategory>[];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: AppSpacing.xs,
+          runSpacing: AppSpacing.xs,
+          children: [
+            if (allowAll)
+              _FilterSheetChip(
+                label: allLabel.tr,
+                selected: selectedCategoryId == null,
+                onTap: () => onSelected(null),
+              ),
+            for (final root in roots)
+              _FilterSheetChip(
+                label: root.name.tr,
+                selected: activeDepartmentId == root.id,
+                onTap: () {
+                  if (activeDepartmentId == root.id && allowAll) {
+                    onSelected(null);
+                  } else {
+                    onSelected(root.id);
+                  }
+                },
+              ),
+          ],
+        ),
+        if (activeDepartment != null && subcategories.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.sm),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceSubtle,
+              borderRadius: BorderRadius.circular(AppRadii.md),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      AppIcons.catalog,
+                      size: 14,
+                      color: AppColors.primaryDark,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        '${'أقسام'.tr} ${activeDepartment.name.tr}',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: AppFont.bold,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Wrap(
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xs,
+                  children: [
+                    if (showAllDepartmentOption)
+                      _FilterSheetChip(
+                        label: '${'كل'.tr} ${activeDepartment.name.tr}',
+                        selected: selectedCategoryId == activeDepartment.id,
+                        onTap: () => onSelected(activeDepartment.id),
+                      ),
+                    for (final sub in subcategories)
+                      _FilterSheetChip(
+                        label: sub.name.tr,
+                        selected: selectedCategoryId == sub.id,
+                        onTap: () {
+                          if (selectedCategoryId == sub.id &&
+                              showAllDepartmentOption) {
+                            onSelected(activeDepartment.id);
+                          } else {
+                            onSelected(sub.id);
+                          }
+                        },
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

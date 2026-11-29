@@ -231,136 +231,129 @@ class _ShopPublicProfileScreenState
                       if (!productsState.isInitialLoading &&
                           (productsState.items.isNotEmpty ||
                               filter.hasActiveFilters))
-                        AppFilterToolbar(
-                          padding: const EdgeInsets.only(
-                            bottom: AppSpacing.sm,
-                          ),
-                          searchValue: filter.search ?? '',
-                          searchHint:
-                              'ابحث في تشكيلة المتجر، اللون، المقاس...',
-                          onSearchChanged: (val) {
-                            ref
-                                .read(shopPublicProductFilterProvider(shopId)
-                                    .notifier)
-                                .state = val.isEmpty
-                                ? filter.copyWith(clearSearch: true)
-                                : filter.copyWith(search: val);
-                          },
-                          quickOptions: [
-                            AppQuickFilterOption(
-                              id: 'shop_in_stock',
-                              label: 'متوفر فقط',
-                              icon: AppIcons.checkCircle,
-                              selected: filter.inStockOnly,
-                              onTap: () {
-                                ref
-                                    .read(shopPublicProductFilterProvider(
-                                      shopId,
-                                    ).notifier)
-                                    .state = filter.copyWith(
-                                  inStockOnly: !filter.inStockOnly,
+                        Builder(
+                          builder: (context) {
+                            final shopQuick =
+                                buildHierarchicalCategoryQuickOptions(
+                                  categories: categories,
+                                  selectedCategoryId: filter.categoryId,
+                                  idPrefix: 'shop_cat',
+                                  leadingOptions: [
+                                    AppQuickFilterOption(
+                                      id: 'shop_in_stock',
+                                      label: 'متوفر فقط',
+                                      icon: AppIcons.checkCircle,
+                                      selected: filter.inStockOnly,
+                                      onTap: () {
+                                        ref
+                                            .read(
+                                              shopPublicProductFilterProvider(
+                                                shopId,
+                                              ).notifier,
+                                            )
+                                            .state = filter.copyWith(
+                                          inStockOnly: !filter.inStockOnly,
+                                        );
+                                      },
+                                    ),
+                                  ],
+                                  onSelectCategory: (catId) {
+                                    ref
+                                        .read(
+                                          shopPublicProductFilterProvider(
+                                            shopId,
+                                          ).notifier,
+                                        )
+                                        .state = catId == null
+                                        ? filter.copyWith(clearCategory: true)
+                                        : filter.copyWith(categoryId: catId);
+                                  },
                                 );
+                            return AppFilterToolbar(
+                              padding: const EdgeInsets.only(
+                                bottom: AppSpacing.sm,
+                              ),
+                              searchValue: filter.search ?? '',
+                              searchHint:
+                                  'ابحث في تشكيلة المتجر، اللون، المقاس...',
+                              onSearchChanged: (val) {
+                                ref
+                                    .read(shopPublicProductFilterProvider(shopId)
+                                        .notifier)
+                                    .state = val.isEmpty
+                                    ? filter.copyWith(clearSearch: true)
+                                    : filter.copyWith(search: val);
                               },
-                            ),
-                            if (categories.isNotEmpty) ...[
-                              AppQuickFilterOption(
-                                id: 'shop_cat_all',
-                                label: 'الكل',
-                                selected: filter.categoryId == null,
-                                onTap: () {
+                              quickOptions: shopQuick.mainOptions,
+                              subQuickOptions: shopQuick.subOptions,
+                              activeTags: buildCustomerProductActiveTags(
+                                filter: filter,
+                                categories: categories,
+                                includeShopTag: false,
+                                onChanged: (next) =>
+                                    ref
+                                        .read(shopPublicProductFilterProvider(
+                                          shopId,
+                                        ).notifier)
+                                        .state = next,
+                              ),
+                              activeFacetCount: filter.activeFacetCount,
+                              sortLabel: filter.sort.labelAr,
+                              isDefaultSort:
+                                  filter.sort == ProductSortOption.newest,
+                              onOpenSort: () async {
+                                final selected =
+                                    await showAppSortSheet<ProductSortOption>(
+                                      context: context,
+                                      current: filter.sort,
+                                      options: kCustomerProductSortChoices,
+                                    );
+                                if (selected != null && mounted) {
                                   ref
                                       .read(shopPublicProductFilterProvider(
                                         shopId,
                                       ).notifier)
                                       .state = filter.copyWith(
-                                    clearCategory: true,
+                                    sort: selected,
                                   );
-                                },
-                              ),
-                              for (final cat in categories)
-                                AppQuickFilterOption(
-                                  id: 'shop_cat_${cat.id}',
-                                  label: cat.name,
-                                  selected: filter.categoryId == cat.id,
-                                  onTap: () {
-                                    final same = filter.categoryId == cat.id;
-                                    ref
-                                        .read(shopPublicProductFilterProvider(
-                                          shopId,
-                                        ).notifier)
-                                        .state = same
-                                        ? filter.copyWith(clearCategory: true)
-                                        : filter.copyWith(categoryId: cat.id);
-                                  },
-                                ),
-                            ],
-                          ],
-                          activeTags: buildCustomerProductActiveTags(
-                            filter: filter,
-                            categories: categories,
-                            includeShopTag: false,
-                            onChanged: (next) =>
-                                ref
-                                    .read(shopPublicProductFilterProvider(
-                                      shopId,
-                                    ).notifier)
-                                    .state = next,
-                          ),
-                          activeFacetCount: filter.activeFacetCount,
-                          sortLabel: filter.sort.labelAr,
-                          isDefaultSort:
-                              filter.sort == ProductSortOption.newest,
-                          onOpenSort: () async {
-                            final selected =
-                                await showAppSortSheet<ProductSortOption>(
-                                  context: context,
-                                  current: filter.sort,
-                                  options: kCustomerProductSortChoices,
-                                );
-                            if (selected != null && mounted) {
-                              ref
-                                  .read(shopPublicProductFilterProvider(
-                                    shopId,
-                                  ).notifier)
-                                  .state = filter.copyWith(
-                                sort: selected,
-                              );
-                            }
-                          },
-                          onOpenAdvancedFilter: () async {
-                            final updated =
-                                await showCustomerProductFilterSheet(
-                                  context: context,
-                                  initial: filter,
-                                  sourceProducts: productsState.items,
-                                  categories: categories,
-                                  showShopSection: false,
-                                );
-                            if (updated != null && mounted) {
-                              ref
-                                  .read(shopPublicProductFilterProvider(
-                                    shopId,
-                                  ).notifier)
-                                  .state = updated;
-                            }
-                          },
-                          totalCount:
-                              productsState.totalCount ??
-                              (productsState.hasMore
+                                }
+                              },
+                              onOpenAdvancedFilter: () async {
+                                final updated =
+                                    await showCustomerProductFilterSheet(
+                                      context: context,
+                                      initial: filter,
+                                      sourceProducts: productsState.items,
+                                      categories: categories,
+                                      showShopSection: false,
+                                    );
+                                if (updated != null && mounted) {
+                                  ref
+                                      .read(shopPublicProductFilterProvider(
+                                        shopId,
+                                      ).notifier)
+                                      .state = updated;
+                                }
+                              },
+                              totalCount:
+                                  productsState.totalCount ??
+                                  (productsState.hasMore
+                                      ? null
+                                      : productsState.items.length),
+                              filteredCount: productsState.isInitialLoading
                                   ? null
-                                  : productsState.items.length),
-                          filteredCount: productsState.isInitialLoading
-                              ? null
-                              : productsState.items.length,
-                          hasActiveCustomization: filter.hasActiveFilters,
-                          showingSimilarFallback:
-                              productsState.isSimilarFallback,
-                          onClearAll: () =>
-                              ref
-                                  .read(shopPublicProductFilterProvider(
-                                    shopId,
-                                  ).notifier)
-                                  .state = ProductFilter.empty,
+                                  : productsState.items.length,
+                              hasActiveCustomization: filter.hasActiveFilters,
+                              showingSimilarFallback:
+                                  productsState.isSimilarFallback,
+                              onClearAll: () =>
+                                  ref
+                                      .read(shopPublicProductFilterProvider(
+                                        shopId,
+                                      ).notifier)
+                                      .state = ProductFilter.empty,
+                            );
+                          },
                         ),
                     ],
                   ),

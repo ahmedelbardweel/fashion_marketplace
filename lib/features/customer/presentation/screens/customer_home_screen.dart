@@ -164,119 +164,97 @@ class CustomerHomeScreen extends ConsumerWidget {
                     () => context.push(AppRoutes.customerCatalog),
                   ),
                 ),
-                AppFilterToolbar(
-                  searchValue: homeFilter.search ?? '',
-                  searchHint: 'ابحث باسم المنتج، المتجر، اللون...',
-                  onSearchChanged: (val) {
-                    ref
-                        .read(homeProductFilterProvider.notifier)
-                        .state = val.isEmpty
-                        ? homeFilter.copyWith(clearSearch: true)
-                        : homeFilter.copyWith(search: val);
-                  },
-                  quickOptions: [
-                    AppQuickFilterOption(
-                      id: 'home_in_stock',
-                      label: 'متوفر فقط',
-                      icon: AppIcons.checkCircle,
-                      selected: homeFilter.inStockOnly,
-                      onTap: () {
-                        ref
-                            .read(homeProductFilterProvider.notifier)
-                            .state = homeFilter.copyWith(
-                          inStockOnly: !homeFilter.inStockOnly,
-                        );
-                      },
-                    ),
-                    if ((categoriesAsync.value ?? const []).isNotEmpty) ...[
-                      AppQuickFilterOption(
-                        id: 'home_cat_all',
-                        label: 'الكل',
-                        selected: homeFilter.categoryId == null,
-                        onTap: () {
-                          ref.read(homeProductFilterProvider.notifier).state =
-                              homeFilter.copyWith(clearCategory: true);
-                        },
-                      ),
-                      for (final cat in (categoriesAsync.value ?? const []).where(
-                        (c) => c.parentId == null,
-                      ))
+                Builder(
+                  builder: (context) {
+                    final homeQuick = buildHierarchicalCategoryQuickOptions(
+                      categories: categoriesAsync.value ?? const [],
+                      selectedCategoryId: homeFilter.categoryId,
+                      idPrefix: 'home_cat',
+                      leadingOptions: [
                         AppQuickFilterOption(
-                          id: 'home_cat_${cat.id}',
-                          label: cat.name,
-                          selected:
-                              homeFilter.categoryId == cat.id ||
-                              (categoriesAsync.value ?? const []).any(
-                                (child) =>
-                                    child.id == homeFilter.categoryId &&
-                                    child.parentId == cat.id,
-                              ),
+                          id: 'home_in_stock',
+                          label: 'متوفر فقط',
+                          icon: AppIcons.checkCircle,
+                          selected: homeFilter.inStockOnly,
                           onTap: () {
-                            final allCats =
-                                categoriesAsync.value ?? const [];
-                            final activeCat = allCats
-                                .where((c) => c.id == homeFilter.categoryId)
-                                .firstOrNull;
-                            final activeDepartmentId =
-                                activeCat?.parentId ?? activeCat?.id;
-                            final selected = activeDepartmentId == cat.id;
                             ref
                                 .read(homeProductFilterProvider.notifier)
-                                .state = selected
-                                ? homeFilter.copyWith(clearCategory: true)
-                                : homeFilter.copyWith(categoryId: cat.id);
+                                .state = homeFilter.copyWith(
+                              inStockOnly: !homeFilter.inStockOnly,
+                            );
                           },
                         ),
-                    ],
-                  ],
-                  activeTags: buildCustomerProductActiveTags(
-                    filter: homeFilter,
-                    categories: categoriesAsync.value ?? const [],
-                    shops: shopsAsync.value ?? const [],
-                    onChanged: (next) =>
-                        ref.read(homeProductFilterProvider.notifier).state =
-                            next,
-                  ),
-                  activeFacetCount: homeFilter.activeFacetCount,
-                  sortLabel: homeFilter.sort.labelAr,
-                  isDefaultSort: homeFilter.sort == ProductSortOption.newest,
-                  onOpenSort: () async {
-                    final selected = await showAppSortSheet<ProductSortOption>(
-                      context: context,
-                      current: homeFilter.sort,
-                      options: kCustomerProductSortChoices,
+                      ],
+                      onSelectCategory: (catId) {
+                        ref
+                            .read(homeProductFilterProvider.notifier)
+                            .state = catId == null
+                            ? homeFilter.copyWith(clearCategory: true)
+                            : homeFilter.copyWith(categoryId: catId);
+                      },
                     );
-                    if (selected != null) {
-                      ref.read(homeProductFilterProvider.notifier).state =
-                          homeFilter.copyWith(sort: selected);
-                    }
-                  },
-                  onOpenAdvancedFilter: () async {
-                    final updated = await showCustomerProductFilterSheet(
-                      context: context,
-                      initial: homeFilter,
-                      sourceProducts: productsState.items,
-                      categories: categoriesAsync.value ?? const [],
-                      shops: shopsAsync.value ?? const [],
-                    );
-                    if (updated != null) {
-                      ref.read(homeProductFilterProvider.notifier).state =
-                          updated;
-                    }
-                  },
-                  totalCount:
-                      productsState.totalCount ??
-                      (productsState.hasMore
+                    return AppFilterToolbar(
+                      searchValue: homeFilter.search ?? '',
+                      searchHint: 'ابحث باسم المنتج، المتجر، اللون...',
+                      onSearchChanged: (val) {
+                        ref
+                            .read(homeProductFilterProvider.notifier)
+                            .state = val.isEmpty
+                            ? homeFilter.copyWith(clearSearch: true)
+                            : homeFilter.copyWith(search: val);
+                      },
+                      quickOptions: homeQuick.mainOptions,
+                      subQuickOptions: homeQuick.subOptions,
+                      activeTags: buildCustomerProductActiveTags(
+                        filter: homeFilter,
+                        categories: categoriesAsync.value ?? const [],
+                        shops: shopsAsync.value ?? const [],
+                        onChanged: (next) =>
+                            ref.read(homeProductFilterProvider.notifier).state =
+                                next,
+                      ),
+                      activeFacetCount: homeFilter.activeFacetCount,
+                      sortLabel: homeFilter.sort.labelAr,
+                      isDefaultSort: homeFilter.sort == ProductSortOption.newest,
+                      onOpenSort: () async {
+                        final selected = await showAppSortSheet<ProductSortOption>(
+                          context: context,
+                          current: homeFilter.sort,
+                          options: kCustomerProductSortChoices,
+                        );
+                        if (selected != null) {
+                          ref.read(homeProductFilterProvider.notifier).state =
+                              homeFilter.copyWith(sort: selected);
+                        }
+                      },
+                      onOpenAdvancedFilter: () async {
+                        final updated = await showCustomerProductFilterSheet(
+                          context: context,
+                          initial: homeFilter,
+                          sourceProducts: productsState.items,
+                          categories: categoriesAsync.value ?? const [],
+                          shops: shopsAsync.value ?? const [],
+                        );
+                        if (updated != null) {
+                          ref.read(homeProductFilterProvider.notifier).state =
+                              updated;
+                        }
+                      },
+                      totalCount:
+                          productsState.totalCount ??
+                          (productsState.hasMore
+                              ? null
+                              : productsState.items.length),
+                      filteredCount: productsState.isInitialLoading
                           ? null
-                          : productsState.items.length),
-                  filteredCount: productsState.isInitialLoading
-                      ? null
-                      : productsState.items.length,
-                  hasActiveCustomization: homeFilter.hasActiveFilters,
-                  showingSimilarFallback: productsState.isSimilarFallback,
-                  onClearAll: () =>
-                      ref.read(homeProductFilterProvider.notifier).state =
-                          ProductFilter.empty,
+                          : productsState.items.length,
+                      hasActiveCustomization: homeFilter.hasActiveFilters,
+                      showingSimilarFallback: productsState.isSimilarFallback,
+                      onClearAll: () =>
+                          ref.read(homeProductFilterProvider.notifier).state =
+                              ProductFilter.empty,
+                    );
+                  },
                 ),
                     const SizedBox(height: AppSpacing.xs),
                   ],

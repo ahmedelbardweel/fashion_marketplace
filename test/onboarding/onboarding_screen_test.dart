@@ -8,7 +8,7 @@ import 'package:fashion_marketplace/features/auth/presentation/screens/onboardin
 
 void main() {
   testWidgets(
-    'onboarding starts directly with shopper slides and finishes cleanly without overflow',
+    'onboarding displays 3 editorial hero slides with brand Get Started and Login actions without overflow',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       tester.view.physicalSize = const Size(320, 640);
@@ -28,46 +28,22 @@ void main() {
         ),
       );
 
-      // Starts directly on slide 1 with no role picker or shop option
-      expect(find.text('اختر نوع الحساب'), findsNothing);
-      expect(find.text('صاحب محل'), findsNothing);
-      expect(find.text('تسجيل الدخول بجوجل'), findsOneWidget);
-
-      await tester.tap(find.text('التالي'));
-      await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('تصفّح الأقسام في الرئيسية'), findsOneWidget);
-
-      await tester.tap(find.text('التالي'));
-      await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('البحث وفلترة المنتجات'), findsOneWidget);
-
-      await tester.tap(find.text('التالي'));
-      await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('اختيار القطعة والمقاس'), findsOneWidget);
-
-      await tester.tap(find.text('التالي'));
-      await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('مراجعة سلة المشتريات'), findsOneWidget);
-
-      await tester.tap(find.text('التالي'));
-      await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('تأكيد الطلب والدفع'), findsOneWidget);
-
-      await tester.tap(find.text('التالي'));
-      await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('إتمام الطلب'), findsOneWidget);
-
-      await tester.tap(find.text('التالي'));
-      await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('متابعة الطلب والاستلام'), findsOneWidget);
-
-      await tester.tap(find.text('التالي'));
-      await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('👋'), findsOneWidget);
-      expect(find.text('مرحباً'), findsOneWidget);
-      expect(find.text('بس هيك خلصنا'), findsNothing);
+      // Slide 1
+      expect(find.text('اكتشف أحدث صيحات الموضة'), findsOneWidget);
       expect(find.text('ابدأ الآن'), findsOneWidget);
+      expect(find.text('تسجيل الدخول'), findsOneWidget);
 
+      // Swipe to Slide 2 (in RTL, dragging right advances to the next page)
+      await tester.drag(find.byType(PageView), const Offset(260, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('إطلالات عصرية بلمسة متفرّدة'), findsOneWidget);
+
+      // Swipe to Slide 3
+      await tester.drag(find.byType(PageView), const Offset(260, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('تأنّق بكل ثقة ومتعة'), findsOneWidget);
+
+      // Tap Get Started
       await tester.tap(find.text('ابدأ الآن'));
       await tester.pump(const Duration(milliseconds: 200));
       expect(finished, isTrue);

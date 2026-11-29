@@ -77,52 +77,29 @@ class _CustomerCatalogScreenState extends ConsumerState<CustomerCatalogScreen> {
     final shops = ref.watch(customerShopsProvider).value ?? const [];
     final productsState = ref.watch(catalogProductsProvider);
     final compareList = ref.watch(productComparisonProvider);
-    final selectedCategory = categories
-        .where((c) => c.id == filter.categoryId)
-        .firstOrNull;
-    final departmentId = selectedCategory?.parentId ?? selectedCategory?.id;
-    final departments = categories.where((c) => c.parentId == null).toList();
-    final children = categories
-        .where((c) => c.parentId == departmentId && departmentId != null)
-        .toList();
-
-    final quickOptions = <AppQuickFilterOption>[
-      AppQuickFilterOption(
-        id: 'in_stock',
-        label: 'متوفر فقط',
-        icon: AppIcons.checkCircle,
-        selected: filter.inStockOnly,
-        onTap: () {
-          ref.read(productFilterProvider.notifier).state = filter.copyWith(
-            inStockOnly: !filter.inStockOnly,
-          );
-        },
-      ),
-      if (categories.isNotEmpty) ...[
+    final catalogQuick = buildHierarchicalCategoryQuickOptions(
+      categories: categories,
+      selectedCategoryId: filter.categoryId,
+      idPrefix: 'cat',
+      leadingOptions: [
         AppQuickFilterOption(
-          id: 'all_categories',
-          label: 'الكل',
-          selected: filter.categoryId == null,
+          id: 'in_stock',
+          label: 'متوفر فقط',
+          icon: AppIcons.checkCircle,
+          selected: filter.inStockOnly,
           onTap: () {
             ref.read(productFilterProvider.notifier).state = filter.copyWith(
-              clearCategory: true,
+              inStockOnly: !filter.inStockOnly,
             );
           },
         ),
-        for (final cat in departments)
-          AppQuickFilterOption(
-            id: 'cat_${cat.id}',
-            label: cat.name,
-            selected: departmentId == cat.id,
-            onTap: () {
-              final selected = departmentId == cat.id;
-              ref.read(productFilterProvider.notifier).state = selected
-                  ? filter.copyWith(clearCategory: true)
-                  : filter.copyWith(categoryId: cat.id);
-            },
-          ),
       ],
-    ];
+      onSelectCategory: (catId) {
+        ref.read(productFilterProvider.notifier).state = catId == null
+            ? filter.copyWith(clearCategory: true)
+            : filter.copyWith(categoryId: catId);
+      },
+    );
 
     final activeTags = buildCustomerProductActiveTags(
       filter: filter,
@@ -140,39 +117,6 @@ class _CustomerCatalogScreenState extends ConsumerState<CustomerCatalogScreen> {
       showBack: false,
       body: Column(
         children: [
-          if (children.isNotEmpty)
-            Padding(
-              padding: AppSpacing.pageHorizontal,
-              child: SizedBox(
-                height: 52,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(end: 6),
-                      child: ChoiceChip(
-                        label: Text('عرض الكل'.tr),
-                        selected: filter.categoryId == departmentId,
-                        onSelected: (_) =>
-                            ref.read(productFilterProvider.notifier).state =
-                                filter.copyWith(categoryId: departmentId),
-                      ),
-                    ),
-                    for (final child in children)
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(end: 6),
-                        child: ChoiceChip(
-                          label: Text(child.name.tr),
-                          selected: filter.categoryId == child.id,
-                          onSelected: (_) =>
-                              ref.read(productFilterProvider.notifier).state =
-                                  filter.copyWith(categoryId: child.id),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
           DecoratedBox(
             decoration: BoxDecoration(
               color: CatalogDesign.toolbarBackground,
@@ -188,7 +132,8 @@ class _CustomerCatalogScreenState extends ConsumerState<CustomerCatalogScreen> {
                     ? filter.copyWith(clearSearch: true)
                     : filter.copyWith(search: value);
               },
-              quickOptions: quickOptions,
+              quickOptions: catalogQuick.mainOptions,
+              subQuickOptions: catalogQuick.subOptions,
               activeTags: activeTags,
               activeFacetCount: filter.activeFacetCount,
               onOpenAdvancedFilter: _openFilterBottomSheet,

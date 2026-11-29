@@ -1038,7 +1038,16 @@ class AppLang {
     'بس هيك خلصنا': 'And that’s it — you’re all set!',
     'مرحباً، ابدأ الآن': 'Welcome! Start now',
     'مرحباً': 'Hello',
-    'ابدأ الآن': 'Start Now',
+    'ابدأ الآن': 'Get started',
+    'اكتشف أحدث صيحات الموضة': 'Discover Trending Styles',
+    'واكب عالم الأزياء مع أحدث الإطلالات المختارة خصيصاً لك من أفضل المتاجر المعتمدة.':
+        'Stay ahead of the fashion game with latest looks curated just for you',
+    'إطلالات عصرية بلمسة متفرّدة': 'Timeless looks and Edge',
+    'تصفّح أحدث التشكيلات والإصدارات الحصرية وجرّبها مباشرة بالكاميرا قبل الشراء.':
+        'Stay ahead with the latest drops, exclusive releases and expert style advice',
+    'تأنّق بكل ثقة ومتعة': 'Dress with Pleasure',
+    'اختر مقاسك ولونك المفضّل واطلب بسهولة مع متابعة فورية لطلبك حتى باب بيتك.':
+        'Stay ahead of the fashion game with latest looks curated just for you',
     // Virtual Try-On (Lucy VTON, lighting guidance, body zones & errors)
     'تجربة الملابس': 'Virtual Try-On',
     'بنطلون كامل': 'Full Pants',

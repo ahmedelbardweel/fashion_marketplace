@@ -51,10 +51,17 @@ List<AppActiveFilterTag> buildCustomerProductActiveTags({
   if (includeCategoryTag &&
       filter.categoryId != null &&
       filter.categoryId!.isNotEmpty) {
-    final categoryName = categories
+    final category = categories
         .where((c) => c.id == filter.categoryId)
-        .map((c) => c.name)
         .firstOrNull;
+    final parent = category?.parentId != null
+        ? categories.where((c) => c.id == category!.parentId).firstOrNull
+        : null;
+    final categoryName = category == null
+        ? null
+        : (parent != null
+              ? '${parent.name.tr} · ${category.name.tr}'
+              : category.name.tr);
     tags.add(
       AppActiveFilterTag(
         label: categoryName != null
@@ -258,30 +265,17 @@ class _ProductFilterSheetBodyState extends State<_ProductFilterSheetBody> {
           ),
         ),
         if (widget.showCategorySection && widget.categories.isNotEmpty) ...[
-          Builder(
-            builder: (context) {
-              final ordered = hierarchicalCategoryOptions(widget.categories);
-              final labelById = {
-                for (final entry in ordered)
-                  entry.category.id: entry.parent == null
-                      ? entry.category.name.tr
-                      : '${entry.parent!.name.tr} · ${entry.category.name.tr}',
-              };
-              return AppFilterSection(
-                title: 'التصنيف',
-                child: AppFilterChoiceWrap<String>(
-                  options: ordered.map((e) => e.category.id).toList(),
-                  selectedValue: _draft.categoryId,
-                  allLabel: 'الكل',
-                  labelBuilder: (id) => labelById[id] ?? id,
-                  onSelected: (id) => setState(
-                    () => _draft = id == null
-                        ? _draft.copyWith(clearCategory: true)
-                        : _draft.copyWith(categoryId: id),
-                  ),
-                ),
-              );
-            },
+          AppFilterSection(
+            title: 'التصنيف',
+            child: AppHierarchicalCategorySelector(
+              categories: widget.categories,
+              selectedCategoryId: _draft.categoryId,
+              onSelected: (id) => setState(
+                () => _draft = id == null
+                    ? _draft.copyWith(clearCategory: true)
+                    : _draft.copyWith(categoryId: id),
+              ),
+            ),
           ),
         ],
         if (widget.showShopSection && widget.shops.isNotEmpty)
