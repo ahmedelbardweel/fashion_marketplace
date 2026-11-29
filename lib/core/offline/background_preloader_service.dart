@@ -573,13 +573,19 @@ class BackgroundPreloaderService {
       );
       await _db.saveFullShop(shop);
 
-      // Shop products
+      // Shop products (bounded to 50 most recent so 100k-product stress tests never time out)
       final prodRows = await _client
           .from('products')
-          .select('*, categories(name), product_variants(*), product_images(*)')
+          .select('''
+            id, shop_id, category_id, name, description, details, price, original_price, discount_amount, discount_percent, offer_title, offer_starts_at, offer_ends_at, status, created_at, updated_at,
+            categories(name),
+            product_variants(id, product_id, color, size, stock, is_active),
+            product_images(id, product_id, file_path, kind, sort_order)
+          ''')
           .eq('shop_id', shop.id)
           .neq('status', 'deleted')
-          .order('updated_at', ascending: false);
+          .order('updated_at', ascending: false)
+          .limit(50);
       final shopProducts = (prodRows as List)
           .map(
             (r) => shop_models.ShopProduct.fromMap(

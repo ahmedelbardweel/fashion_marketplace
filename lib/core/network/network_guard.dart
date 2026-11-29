@@ -144,7 +144,9 @@ class AppHttpClient extends http.BaseClient {
     final timeout = _timeoutForRequest(request);
     try {
       final response = await _inner.send(request).timeout(timeout);
-      NetworkMonitorService.instance.reportNetworkSuccess();
+      if (response.statusCode < 500) {
+        NetworkMonitorService.instance.reportNetworkSuccess();
+      }
 
       // Also guard response body streaming so a dropped connection mid-body
       // can never hang indefinitely.

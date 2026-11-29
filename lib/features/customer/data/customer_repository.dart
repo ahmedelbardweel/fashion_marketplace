@@ -174,29 +174,31 @@ class CustomerRepository {
             );
           }
 
-          final defaultFeedKey = _feedCacheKey(
-            userId: userId,
-            categoryId: null,
-            shopId: null,
-            minPrice: null,
-            maxPrice: null,
-            color: null,
-            size: null,
-            inStockOnly: false,
-            minRating: null,
-            sort: ProductSortOption.newest,
-            limit: productsLimit,
-            offset: 0,
-            excludeProductId: null,
-          );
-          _cache.set<PaginatedPage<CustomerProduct>>(
-            defaultFeedKey,
-            PaginatedPage<CustomerProduct>(
-              items: products,
-              rawCount: products.length,
-            ),
-            ttl: _feedTtl,
-          );
+          if (products.isNotEmpty) {
+            final defaultFeedKey = _feedCacheKey(
+              userId: userId,
+              categoryId: null,
+              shopId: null,
+              minPrice: null,
+              maxPrice: null,
+              color: null,
+              size: null,
+              inStockOnly: false,
+              minRating: null,
+              sort: ProductSortOption.newest,
+              limit: productsLimit,
+              offset: 0,
+              excludeProductId: null,
+            );
+            _cache.set<PaginatedPage<CustomerProduct>>(
+              defaultFeedKey,
+              PaginatedPage<CustomerProduct>(
+                items: products,
+                rawCount: products.length,
+              ),
+              ttl: _feedTtl,
+            );
+          }
 
           NetworkMonitorService.instance.reportNetworkSuccess();
 
@@ -642,7 +644,7 @@ class CustomerRepository {
 
     if (cacheKey != null && !forceRefresh) {
       final cached = _cache.getFresh<PaginatedPage<CustomerProduct>>(cacheKey);
-      if (cached != null) return cached;
+      if (cached != null && cached.items.isNotEmpty) return cached;
     }
 
     if (NetworkMonitorService.instance.isOnline) {
@@ -650,116 +652,128 @@ class CustomerRepository {
         // Fast path: ultra-lightweight PostgreSQL RPC (1 tiny round-trip, ~80% smaller payload)
         if (!hasSearchQuery && _feedLiteRpcAvailable && cacheKey != null) {
           try {
-            return await _cache.fetchCached<PaginatedPage<CustomerProduct>>(
-              cacheKey,
-              ttl: _feedTtl,
-              forceRefresh: forceRefresh,
-              loader: () async {
-                List<String>? categoryIdsParam;
-                if (categoryId != null && categoryId.isNotEmpty) {
-                  final allCategories = await getCategories(throwOnError: true);
-                  final branchIds = categoryBranchIds(allCategories, categoryId);
-                  categoryIdsParam = branchIds.isEmpty
-                      ? [categoryId]
-                      : branchIds.toList();
-                }
+            final rpcPage = await _cache
+                .fetchCached<PaginatedPage<CustomerProduct>>(
+                  cacheKey,
+                  ttl: _feedTtl,
+                  forceRefresh: forceRefresh,
+                  loader: () async {
+                    List<String>? categoryIdsParam;
+                    if (categoryId != null && categoryId.isNotEmpty) {
+                      final allCategories = await getCategories();
+                      final branchIds = categoryBranchIds(
+                        allCategories,
+                        categoryId,
+                      );
+                      categoryIdsParam = branchIds.isEmpty
+                          ? [categoryId]
+                          : branchIds.toList();
+                    }
 
-                final raw = await _client.rpc(
-                  'get_products_feed_lite',
-                  params: {
-                    'p_category_ids': categoryIdsParam,
-                    'p_shop_id': (shopId != null && shopId.isNotEmpty)
-                        ? shopId
-                        : null,
-                    'p_min_price': minPrice,
-                    'p_max_price': maxPrice,
-                    'p_color': (color != null && color.trim().isNotEmpty)
-                        ? color.trim()
-                        : null,
-                    'p_size': (size != null && size.trim().isNotEmpty)
-                        ? size.trim()
-                        : null,
-                    'p_in_stock_only': inStockOnly,
-                    'p_min_rating': minRating,
-                    'p_sort': _sortKeyForRpc(sort),
-                    'p_exclude_product_id':
-                        (excludeProductId != null &&
-                            excludeProductId.isNotEmpty)
-                        ? excludeProductId
-                        : null,
-                    'p_limit': limit,
-                    'p_offset': offset < 0 ? 0 : offset,
+                    final raw = await _client.rpc(
+                      'get_products_feed_lite',
+                      params: {
+                        'p_category_ids': categoryIdsParam,
+                        'p_shop_id': (shopId != null && shopId.isNotEmpty)
+                            ? shopId
+                            : null,
+                        'p_min_price': minPrice,
+                        'p_max_price': maxPrice,
+                        'p_color': (color != null && color.trim().isNotEmpty)
+                            ? color.trim()
+                            : null,
+                        'p_size': (size != null && size.trim().isNotEmpty)
+                            ? size.trim()
+                            : null,
+                        'p_in_stock_only': inStockOnly,
+                        'p_min_rating': minRating,
+                        'p_sort': _sortKeyForRpc(sort),
+                        'p_exclude_product_id':
+                            (excludeProductId != null &&
+                                excludeProductId.isNotEmpty)
+                            ? excludeProductId
+                            : null,
+                        'p_limit': limit,
+                        'p_offset': offset < 0 ? 0 : offset,
+                      },
+                    );
+
+                    final rows = raw is List ? raw : const <dynamic>[];
+                    final items = rows
+                        .map(
+                          (row) =>
+                              CustomerProduct.fromLiteFeedMap(asStringMap(row)),
+                        )
+                        .toList();
+
+                    NetworkMonitorService.instance.reportNetworkSuccess();
+
+                    if (items.isNotEmpty) {
+                      unawaited(
+                        _localDb.saveCustomerProducts(
+                          items,
+                          isLiteSummary: true,
+                        ),
+                      );
+                    }
+
+                    if (items.isEmpty && offset == 0 && hasAnyFilter) {
+                      final activeFilter = ProductFilter(
+                        categoryId: categoryId,
+                        shopId: shopId,
+                        search: search,
+                        minPrice: minPrice,
+                        maxPrice: maxPrice,
+                        color: color,
+                        size: size,
+                        inStockOnly: inStockOnly,
+                        minRating: minRating,
+                        sort: sort,
+                      );
+                      final fallbackRaw = await _client.rpc(
+                        'get_products_feed_lite',
+                        params: {'p_limit': 60, 'p_offset': 0},
+                      );
+                      final fallbackPool = (fallbackRaw is List
+                              ? fallbackRaw
+                              : const <dynamic>[])
+                          .map(
+                            (row) => CustomerProduct.fromLiteFeedMap(
+                              asStringMap(row),
+                            ),
+                          )
+                          .toList();
+                      final similar = computeSimilarCustomerProducts(
+                        fallbackPool,
+                        activeFilter,
+                        maxResults: limit,
+                      );
+                      if (similar.isNotEmpty) {
+                        return PaginatedPage<CustomerProduct>(
+                          items: similar,
+                          rawCount: 0,
+                          isSimilarFallback: true,
+                        );
+                      }
+                    }
+
+                    return PaginatedPage<CustomerProduct>(
+                      items: items,
+                      rawCount: rows.length,
+                    );
                   },
                 );
-
-                final rows = raw is List ? raw : const <dynamic>[];
-                final items = rows
-                    .map(
-                      (row) =>
-                          CustomerProduct.fromLiteFeedMap(asStringMap(row)),
-                    )
-                    .toList();
-
-                NetworkMonitorService.instance.reportNetworkSuccess();
-
-                if (items.isNotEmpty) {
-                  unawaited(
-                    _localDb.saveCustomerProducts(items, isLiteSummary: true),
-                  );
-                }
-
-                if (items.isEmpty && offset == 0 && hasAnyFilter) {
-                  final activeFilter = ProductFilter(
-                    categoryId: categoryId,
-                    shopId: shopId,
-                    search: search,
-                    minPrice: minPrice,
-                    maxPrice: maxPrice,
-                    color: color,
-                    size: size,
-                    inStockOnly: inStockOnly,
-                    minRating: minRating,
-                    sort: sort,
-                  );
-                  final fallbackRaw = await _client.rpc(
-                    'get_products_feed_lite',
-                    params: {'p_limit': 60, 'p_offset': 0},
-                  );
-                  final fallbackPool = (fallbackRaw is List
-                          ? fallbackRaw
-                          : const <dynamic>[])
-                      .map(
-                        (row) =>
-                            CustomerProduct.fromLiteFeedMap(asStringMap(row)),
-                      )
-                      .toList();
-                  final similar = computeSimilarCustomerProducts(
-                    fallbackPool,
-                    activeFilter,
-                    maxResults: limit,
-                  );
-                  if (similar.isNotEmpty) {
-                    return PaginatedPage<CustomerProduct>(
-                      items: similar,
-                      rawCount: 0,
-                      isSimilarFallback: true,
-                    );
-                  }
-                }
-
-                return PaginatedPage<CustomerProduct>(
-                  items: items,
-                  rawCount: rows.length,
-                );
-              },
-            );
+            if (rpcPage.items.isNotEmpty || offset > 0) {
+              return rpcPage;
+            }
+            _cache.invalidate(cacheKey);
           } catch (rpcError) {
+            _cache.invalidate(cacheKey);
             if (_isMissingRpcError(rpcError) ||
                 _isStatementTimeoutError(rpcError)) {
               _feedLiteRpcAvailable = false;
-            } else {
-              rethrow;
             }
+            // Any other RPC error also falls through to direct table query
           }
         }
 
@@ -789,10 +803,11 @@ class CustomerRepository {
           query = query.neq('id', excludeProductId);
         }
         if (categoryId != null && categoryId.isNotEmpty) {
-          final categories = await getCategories(throwOnError: true);
+          final categories = await getCategories();
+          final branch = categoryBranchIds(categories, categoryId).toList();
           query = query.inFilter(
             'category_id',
-            categoryBranchIds(categories, categoryId).toList(),
+            branch.isEmpty ? [categoryId] : branch,
           );
         }
         if (shopId != null && shopId.isNotEmpty) {
@@ -964,14 +979,16 @@ class CustomerRepository {
           items: refined,
           rawCount: hasSearchQuery ? 0 : rawRows.length,
         );
-        if (cacheKey != null) {
+        if (cacheKey != null && pageResult.items.isNotEmpty) {
           _cache.set<PaginatedPage<CustomerProduct>>(
             cacheKey,
             pageResult,
             ttl: _feedTtl,
           );
         }
-        return pageResult;
+        if (pageResult.items.isNotEmpty || !NetworkMonitorService.instance.isOnline) {
+          return pageResult;
+        }
       } catch (e) {
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();

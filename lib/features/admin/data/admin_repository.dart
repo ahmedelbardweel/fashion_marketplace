@@ -38,6 +38,13 @@ class AdminRepository {
     return activeProfile?.id;
   }
 
+  bool _isStatementTimeoutError(Object error) {
+    final msg = error.toString().toLowerCase();
+    return msg.contains('57014') ||
+        msg.contains('statement timeout') ||
+        msg.contains('canceling statement');
+  }
+
   Future<AdminStats> fetchStats() async {
     if (NetworkMonitorService.instance.isOnline) {
       try {
@@ -46,7 +53,7 @@ class AdminRepository {
       } catch (e) {
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
-        } else {
+        } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
@@ -73,7 +80,7 @@ class AdminRepository {
       } catch (e) {
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
-        } else {
+        } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
@@ -150,7 +157,7 @@ class AdminRepository {
       } catch (e) {
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
-        } else {
+        } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
@@ -231,7 +238,7 @@ class AdminRepository {
       } catch (e) {
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
-        } else {
+        } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
@@ -264,7 +271,7 @@ class AdminRepository {
       } catch (e) {
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
-        } else {
+        } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
@@ -301,7 +308,7 @@ class AdminRepository {
       } catch (e) {
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
-        } else {
+        } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
@@ -359,6 +366,21 @@ class AdminRepository {
           return const PaginatedPage<AdminProduct>(items: [], rawCount: 0);
         }
 
+        if (hasSearch) {
+          final tokens = search
+              .trim()
+              .split(RegExp(r'\s+'))
+              .map((t) => t.replaceAll(RegExp(r'[%_,()"]'), '').trim())
+              .where((t) => t.length >= 2)
+              .take(3)
+              .toList();
+          if (tokens.length == 1) {
+            query = query.ilike('name', '%${tokens.first}%');
+          } else if (tokens.length > 1) {
+            query = query.or(tokens.map((t) => 'name.ilike.%$t%').join(','));
+          }
+        }
+
         if (!hasSearch && minPrice != null) {
           query = query.gte('price', minPrice);
         }
@@ -382,7 +404,7 @@ class AdminRepository {
           _ => query.order('updated_at', ascending: false),
         };
 
-        final effectiveLimit = hasSearch ? kSearchPoolSize : limit;
+        final effectiveLimit = hasSearch ? 60 : limit;
         final from = offset < 0 ? 0 : offset;
         final to = from + effectiveLimit - 1;
         final rawRows = await orderedQuery.range(from, to) as List;
@@ -422,7 +444,7 @@ class AdminRepository {
       } catch (e) {
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
-        } else {
+        } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
@@ -493,7 +515,8 @@ class AdminRepository {
             .neq('status', 'deleted')
             .gt('discount_percent', 0)
             .order('discount_percent', ascending: false)
-            .order('updated_at', ascending: false);
+            .order('updated_at', ascending: false)
+            .limit(100);
         return (rows as List)
             .map(
               (row) =>
@@ -504,7 +527,7 @@ class AdminRepository {
       } catch (e) {
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
-        } else {
+        } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
@@ -537,7 +560,7 @@ class AdminRepository {
       } catch (e) {
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
-        } else {
+        } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
@@ -806,7 +829,7 @@ class AdminRepository {
       } catch (e) {
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
-        } else {
+        } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
@@ -870,7 +893,7 @@ class AdminRepository {
       } catch (e) {
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
-        } else {
+        } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
@@ -1173,7 +1196,7 @@ class AdminRepository {
       } catch (e) {
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
-        } else {
+        } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }

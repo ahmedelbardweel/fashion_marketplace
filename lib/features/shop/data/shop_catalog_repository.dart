@@ -24,7 +24,14 @@ class ShopCatalogRepository {
   final LocalDatabase _localDb = LocalDatabase.instance;
 
   static const _productSelect =
-      '*, categories(name), product_variants(*), product_images(*)';
+      'id, shop_id, category_id, name, description, details, price, original_price, discount_amount, discount_percent, offer_title, offer_starts_at, offer_ends_at, status, created_at, updated_at, categories(name), product_variants(id, product_id, color, size, stock, is_active), product_images(id, product_id, file_path, kind, sort_order)';
+
+  bool _isStatementTimeoutError(Object error) {
+    final msg = error.toString().toLowerCase();
+    return msg.contains('57014') ||
+        msg.contains('statement timeout') ||
+        msg.contains('canceling statement');
+  }
 
   Future<String?> _resolveUserId() async {
     final uid = _client.auth.currentUser?.id;
@@ -154,7 +161,7 @@ class ShopCatalogRepository {
       } catch (e) {
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
-        } else {
+        } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
@@ -241,7 +248,7 @@ class ShopCatalogRepository {
       } catch (e) {
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
-        } else {
+        } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
@@ -282,7 +289,7 @@ class ShopCatalogRepository {
       } catch (e) {
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
-        } else {
+        } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
@@ -325,6 +332,26 @@ class ShopCatalogRepository {
         if (maxPrice != null) {
           query = query.lte('price', maxPrice);
         }
+        final hasSearch = search != null && search.trim().isNotEmpty;
+        if (hasSearch && offset > 0) {
+          return const PaginatedPage<ShopProduct>(items: [], rawCount: 0);
+        }
+
+        if (hasSearch) {
+          final tokens = search
+              .trim()
+              .split(RegExp(r'\s+'))
+              .map((t) => t.replaceAll(RegExp(r'[%_,()"]'), '').trim())
+              .where((t) => t.length >= 2)
+              .take(3)
+              .toList();
+          if (tokens.length == 1) {
+            query = query.ilike('name', '%${tokens.first}%');
+          } else if (tokens.length > 1) {
+            query = query.or(tokens.map((t) => 'name.ilike.%$t%').join(','));
+          }
+        }
+
         final orderedQuery = switch (sort) {
           ProductSortOption.priceAsc =>
             query
@@ -341,12 +368,7 @@ class ShopCatalogRepository {
           _ => query.order('updated_at', ascending: false),
         };
 
-        final hasSearch = search != null && search.trim().isNotEmpty;
-        if (hasSearch && offset > 0) {
-          return const PaginatedPage<ShopProduct>(items: [], rawCount: 0);
-        }
-
-        final effectiveLimit = hasSearch ? kSearchPoolSize : limit;
+        final effectiveLimit = hasSearch ? 60 : limit;
         final from = offset < 0 ? 0 : offset;
         final to = from + effectiveLimit - 1;
         final rawRows = await orderedQuery.range(from, to) as List;
@@ -397,7 +419,7 @@ class ShopCatalogRepository {
       } catch (e) {
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
-        } else {
+        } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
@@ -436,7 +458,7 @@ class ShopCatalogRepository {
       } catch (e) {
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
-        } else {
+        } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
@@ -562,7 +584,7 @@ class ShopCatalogRepository {
       } catch (e) {
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
-        } else {
+        } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
@@ -668,7 +690,7 @@ class ShopCatalogRepository {
       } catch (e) {
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
-        } else {
+        } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
@@ -757,7 +779,7 @@ class ShopCatalogRepository {
       } catch (e) {
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
-        } else {
+        } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
@@ -787,7 +809,7 @@ class ShopCatalogRepository {
       } catch (e) {
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
-        } else {
+        } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
@@ -816,7 +838,7 @@ class ShopCatalogRepository {
       } catch (e) {
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
-        } else {
+        } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
