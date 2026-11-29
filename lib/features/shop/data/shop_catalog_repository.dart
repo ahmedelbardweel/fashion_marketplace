@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../config/supabase_config.dart';
@@ -59,7 +60,8 @@ class ShopCatalogRepository {
         final product = ShopProduct.fromMap(asStringMap(result));
         await _localDb.saveShopProducts([product]);
         return product;
-      } catch (e) {
+      } catch (e, st) {
+        debugPrint('[ShopCatalogRepository.saveProductForm] Error: $e\n$st');
         if (!_isNetworkError(e)) rethrow;
         NetworkMonitorService.instance.reportNetworkFailure();
       }
@@ -479,7 +481,8 @@ class ShopCatalogRepository {
         );
         final product = ShopProduct.fromMap(asStringMap(data));
         return (await fetchProduct(product.id)) ?? product;
-      } catch (e) {
+      } catch (e, st) {
+        debugPrint('[ShopCatalogRepository.saveProductForm] Error: $e\n$st');
         if (!_isNetworkError(e)) rethrow;
         NetworkMonitorService.instance.reportNetworkFailure();
       }
@@ -604,7 +607,8 @@ class ShopCatalogRepository {
           } catch (_) {}
         }
         return updated;
-      } catch (e) {
+      } catch (e, st) {
+        debugPrint('[ShopCatalogRepository.saveProductForm] Error: $e\n$st');
         if (!_isNetworkError(e)) rethrow;
         NetworkMonitorService.instance.reportNetworkFailure();
       }
@@ -906,7 +910,8 @@ class ShopCatalogRepository {
         final shop = Shop.fromMap(asStringMap(data), forOwner: true);
         await _localDb.saveFullShop(shop);
         return shop;
-      } catch (e) {
+      } catch (e, st) {
+        debugPrint('[ShopCatalogRepository.saveProductForm] Error: $e\n$st');
         if (!_isNetworkError(e)) rethrow;
         NetworkMonitorService.instance.reportNetworkFailure();
       }

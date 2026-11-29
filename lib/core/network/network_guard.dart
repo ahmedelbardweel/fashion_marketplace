@@ -383,7 +383,15 @@ class AppErrorMapper {
       if (_isCleanUserMessage(raw)) {
         return raw.tr;
       }
+      if (lower.contains('image_url') && lower.contains('product_images')) {
+        return 'يرجى تشغيل كود تحديث قاعدة البيانات (إصلاح حفظ المنتج) في Supabase SQL Editor.'.tr;
+      }
+      if (lower.contains('subscription') || lower.contains('اشتراك')) {
+        return 'يرجى التأكد من تفعيل اشتراك المتجر لنشر المنتجات.'.tr;
+      }
       switch (error.code) {
+        case '42703':
+          return 'توجد دالة في قاعدة البيانات تحتاج لتحديث. يرجى تشغيل كود SQL المرفق في Supabase.'.tr;
         case '42501':
           return 'ليس لديك صلاحية لتنفيذ هذا الإجراء.'.tr;
         case '23505':

@@ -188,9 +188,9 @@ final decartTryonProvider = StateNotifierProvider.autoDispose
       final repository = ref.read(customerRepositoryProvider);
       return DecartTryonNotifier(
         service,
-        () => repository.getProductDetails(id),
         () => repository.getProducts(limit: kProductPageSize),
         id,
+        loadInitialProduct: () => repository.getProductDetails(id),
       );
     });
 
@@ -198,10 +198,11 @@ final decartTryonProvider = StateNotifierProvider.autoDispose
 class DecartTryonNotifier extends StateNotifier<DecartTryonState> {
   DecartTryonNotifier(
     this._session,
-    this._loadInitialProduct,
     this._loadCatalog,
-    this._initialId,
-  ) : super(const DecartTryonState()) {
+    this._initialId, {
+    Future<CustomerProduct?> Function()? loadInitialProduct,
+  }) : _loadInitialProduct = loadInitialProduct,
+       super(const DecartTryonState()) {
     _subscription = _session.events.listen((event) {
       if (!mounted || _suspended) return;
       final nextIsFront = _session.isUsingFrontCamera;
@@ -224,7 +225,7 @@ class DecartTryonNotifier extends StateNotifier<DecartTryonState> {
     });
   }
   final TryonSession _session;
-  final Future<CustomerProduct?> Function() _loadInitialProduct;
+  final Future<CustomerProduct?> Function()? _loadInitialProduct;
   final LoadTryonCatalog _loadCatalog;
   final String _initialId;
   late final StreamSubscription<TryonSessionEvent> _subscription;
@@ -306,7 +307,7 @@ class DecartTryonNotifier extends StateNotifier<DecartTryonState> {
   Future<void> preloadCatalog() async {
     if (!mounted || state.selectedProduct != null || _starting) return;
     try {
-      final initial = await _loadInitialProduct();
+      final initial = await _loadInitialProduct?.call();
       if (!mounted) return;
       if (initial != null && supports(initial)) {
         state = state.copyWith(
@@ -381,7 +382,7 @@ class DecartTryonNotifier extends StateNotifier<DecartTryonState> {
       await _stopFuture;
       if (!mounted || _suspended || revision != _revision) return;
       if (state.selectedProduct == null) {
-        final initial = await _loadInitialProduct();
+        final initial = await _loadInitialProduct?.call();
         if (!mounted || revision != _revision) return;
         if (initial != null && supports(initial)) {
           state = state.copyWith(
