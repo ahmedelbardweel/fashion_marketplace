@@ -1,4 +1,6 @@
 import 'dart:async';
+
+import 'catalog_feed_service.dart';
 import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
@@ -608,6 +610,81 @@ class CustomerRepository {
     return localPage.items.isNotEmpty ? localPage : null;
   }
 
+  DateTime? _catalogRpcUnavailableUntil;
+
+  Future<PaginatedPage<CustomerProduct>> getCatalogPage({
+    required ProductFilter filter,
+    String? shopId,
+    required int limit,
+    required int offset,
+    Map<String, dynamic>? cursor,
+    bool forceRefresh = false,
+  }) async {
+    final visualSearch =
+        ActiveVisualSearchStore.instance.currentQuery.value != null;
+    if (!visualSearch &&
+        (offset == 0 || cursor != null) &&
+        (_catalogRpcUnavailableUntil == null ||
+            DateTime.now().isAfter(_catalogRpcUnavailableUntil!))) {
+      try {
+        List<String>? categoryIds;
+        if (filter.categoryId != null) {
+          categoryIds = categoryBranchIds(
+            await getCategories(),
+            filter.categoryId!,
+          ).toList();
+          if (categoryIds.isEmpty) categoryIds = [filter.categoryId!];
+        }
+        final page = await CatalogFeedService(_client).fetch(
+          filters: {
+            'p_category_ids': categoryIds,
+            'p_shop_id': shopId ?? filter.shopId,
+            'p_search': filter.search,
+            'p_min_price': filter.minPrice,
+            'p_max_price': filter.maxPrice,
+            'p_color': filter.color,
+            'p_size': filter.size,
+            'p_in_stock_only': filter.inStockOnly,
+            'p_min_rating': filter.minRating,
+            'p_sort': _sortKeyForRpc(filter.sort),
+          },
+          limit: limit,
+          cursor: cursor,
+          forceRefresh: forceRefresh,
+        );
+        if (offset == 0 && page.items.isNotEmpty) {
+          unawaited(
+            _localDb
+                .saveCustomerProducts(page.items, isLiteSummary: true)
+                .catchError((Object _) {}),
+          );
+        }
+        return page;
+      } catch (error) {
+        if (!_isMissingRpcError(error) || cursor != null) rethrow;
+        // Rolling deployment: only a missing versioned function uses the old API.
+        _catalogRpcUnavailableUntil = DateTime.now().add(
+          const Duration(minutes: 10),
+        );
+      }
+    }
+    return getProductsPage(
+      categoryId: filter.categoryId,
+      shopId: shopId ?? filter.shopId,
+      search: filter.search,
+      minPrice: filter.minPrice,
+      maxPrice: filter.maxPrice,
+      color: filter.color,
+      size: filter.size,
+      inStockOnly: filter.inStockOnly,
+      minRating: filter.minRating,
+      sort: filter.sort,
+      limit: limit,
+      offset: offset,
+      forceRefresh: forceRefresh,
+    );
+  }
+
   // Fetch Paginated Products (ultra-light RPC when available, automatic fallback)
   Future<PaginatedPage<CustomerProduct>> getProductsPage({
     String? categoryId,
@@ -662,7 +739,8 @@ class CustomerRepository {
       if (cached != null && cached.items.isNotEmpty) return cached;
     }
 
-    if (NetworkMonitorService.instance.isOnline) {
+    Object? fetchError;
+    {
       try {
         // Fast path: ultra-lightweight PostgreSQL RPC (1 tiny round-trip, ~80% smaller payload)
         if (!hasSearchQuery && _isFeedLiteRpcAvailable && cacheKey != null) {
@@ -749,15 +827,16 @@ class CustomerRepository {
                         'get_products_feed_lite',
                         params: {'p_limit': 60, 'p_offset': 0},
                       );
-                      final fallbackPool = (fallbackRaw is List
-                              ? fallbackRaw
-                              : const <dynamic>[])
-                          .map(
-                            (row) => CustomerProduct.fromLiteFeedMap(
-                              asStringMap(row),
-                            ),
-                          )
-                          .toList();
+                      final fallbackPool =
+                          (fallbackRaw is List
+                                  ? fallbackRaw
+                                  : const <dynamic>[])
+                              .map(
+                                (row) => CustomerProduct.fromLiteFeedMap(
+                                  asStringMap(row),
+                                ),
+                              )
+                              .toList();
                       final similar = computeSimilarCustomerProducts(
                         fallbackPool,
                         activeFilter,
@@ -849,20 +928,14 @@ class CustomerRepository {
           final tokens = search
               .trim()
               .split(RegExp(r'\s+'))
-              .map(
-                (t) => t
-                    .replaceAll(RegExp(r'[%_,()"]'), '')
-                    .trim(),
-              )
+              .map((t) => t.replaceAll(RegExp(r'[%_,()"]'), '').trim())
               .where((t) => t.length >= 2)
               .take(3)
               .toList();
           if (tokens.length == 1) {
             query = query.ilike('name', '%${tokens.first}%');
           } else if (tokens.length > 1) {
-            query = query.or(
-              tokens.map((t) => 'name.ilike.%$t%').join(','),
-            );
+            query = query.or(tokens.map((t) => 'name.ilike.%$t%').join(','));
           }
         }
 
@@ -885,10 +958,7 @@ class CustomerRepository {
         // When searching by text, voice, or image, fetch a broader pool on page 0
         // so variant colors, sizes, descriptions, and visual histograms are matched.
         if (hasSearchQuery && offset > 0) {
-          return const PaginatedPage<CustomerProduct>(
-            items: [],
-            rawCount: 0,
-          );
+          return const PaginatedPage<CustomerProduct>(items: [], rawCount: 0);
         }
 
         // Fast bounded search pool so 100k+ product catalogs respond in <50ms.
@@ -969,18 +1039,20 @@ class CustomerRepository {
         if (refined.isEmpty && offset == 0 && hasAnyFilter) {
           var fallbackPool = mapped;
           if (fallbackPool.isEmpty) {
-            final fallbackRows = await _client
-                .from('products')
-                .select('''
+            final fallbackRows =
+                await _client
+                        .from('products')
+                        .select('''
               id, shop_id, category_id, name, price, original_price, discount_amount, discount_percent, offer_title, offer_starts_at, offer_ends_at, status,
               shops:shop_id(name),
               categories:category_id(name),
               variants:product_variants(id, product_id, color, size, stock, is_active),
               images:product_images(id, product_id, file_path, kind, sort_order)
             ''')
-                .eq('status', 'published')
-                .order('created_at', ascending: false)
-                .limit(60) as List;
+                        .eq('status', 'published')
+                        .order('created_at', ascending: false)
+                        .limit(60)
+                    as List;
             fallbackPool = _mapProductRows(fallbackRows, favoriteIds);
             unawaited(
               _localDb.saveCustomerProducts(fallbackPool, isLiteSummary: true),
@@ -1011,10 +1083,9 @@ class CustomerRepository {
             ttl: _feedTtl,
           );
         }
-        if (pageResult.items.isNotEmpty || !NetworkMonitorService.instance.isOnline) {
-          return pageResult;
-        }
+        return pageResult;
       } catch (e) {
+        fetchError = e;
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         } else if (!_isStatementTimeoutError(e)) {
@@ -1023,7 +1094,7 @@ class CustomerRepository {
       }
     }
 
-    return _localDb.getCustomerProductsPage(
+    final localPage = await _localDb.getCustomerProductsPage(
       customerId: userId,
       categoryId: categoryId,
       shopId: shopId,
@@ -1039,6 +1110,10 @@ class CustomerRepository {
       offset: offset,
       excludeProductId: excludeProductId,
     );
+    if (localPage.items.isEmpty) {
+      throw fetchError;
+    }
+    return localPage;
   }
 
   // Fetch Products with Filters & Pagination (non-throwing wrapper)

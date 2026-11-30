@@ -58,7 +58,6 @@ class CustomerHomeScreen extends ConsumerWidget {
         onRefresh: () async {
           final repo = ref.read(customerRepositoryProvider);
           repo.invalidateCatalogCache(includeStatic: true);
-          await repo.warmHomeBootstrap(forceRefresh: true);
           await Future.wait([
             ref.refresh(customerBannersProvider.future),
             ref.refresh(customerCategoriesProvider.future),

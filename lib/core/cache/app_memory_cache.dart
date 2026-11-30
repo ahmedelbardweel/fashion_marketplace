@@ -15,6 +15,7 @@ class AppMemoryCache {
   final Map<String, _CacheEntry<dynamic>> _store =
       <String, _CacheEntry<dynamic>>{};
   final Map<String, Future<dynamic>> _inFlight = <String, Future<dynamic>>{};
+  int _epoch = 0;
 
   /// Returns a cached value if present and not expired, otherwise `null`.
   T? getFresh<T>(String key) {
@@ -74,11 +75,17 @@ class AppMemoryCache {
     }
 
     final completer = Completer<T>();
+    final epoch = _epoch;
+    // The creator awaits loader directly; the shared future may have no joiners.
+    // Attach an error listener immediately to avoid an unhandled async error.
+    unawaited(
+      completer.future.then<void>((_) {}, onError: (Object _, StackTrace _) {}),
+    );
     _inFlight[key] = completer.future;
 
     try {
       final result = await loader();
-      set<T>(key, result, ttl: ttl);
+      if (epoch == _epoch) set<T>(key, result, ttl: ttl);
       if (!completer.isCompleted) {
         completer.complete(result);
       }
@@ -89,19 +96,25 @@ class AppMemoryCache {
       }
       rethrow;
     } finally {
-      _inFlight.remove(key);
+      if (identical(_inFlight[key], completer.future)) _inFlight.remove(key);
     }
   }
 
   void invalidate(String key) {
+    _epoch++;
+    _inFlight.remove(key);
     _store.remove(key);
   }
 
   void invalidatePrefix(String prefix) {
+    _epoch++;
+    _inFlight.removeWhere((key, _) => key.startsWith(prefix));
     _store.removeWhere((k, _) => k.startsWith(prefix));
   }
 
   void clear() {
+    _epoch++;
+    _inFlight.clear();
     _store.clear();
   }
 

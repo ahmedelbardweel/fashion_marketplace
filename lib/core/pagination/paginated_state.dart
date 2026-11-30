@@ -12,9 +12,11 @@ class PaginatedPage<T> {
     this.rawCount,
     this.totalCount,
     this.isSimilarFallback = false,
+    this.nextCursor,
   });
 
   final List<T> items;
+  final Map<String, dynamic>? nextCursor;
 
   /// Number of raw rows returned by the backend before client-side refinement.
   /// Defaults to [items.length].
@@ -29,10 +31,8 @@ class PaginatedPage<T> {
   int get effectiveRawCount => rawCount ?? items.length;
 }
 
-typedef PageFetcher<T> = Future<PaginatedPage<T>> Function(
-  int offset,
-  int limit,
-);
+typedef PageFetcher<T> =
+    Future<PaginatedPage<T>> Function(int offset, int limit);
 
 /// Immutable state for paginated grids and lists.
 class PaginatedListState<T> {
@@ -60,7 +60,8 @@ class PaginatedListState<T> {
   /// True when no exact match was found and [items] contains similar suggestions.
   final bool isSimilarFallback;
 
-  bool get isEmpty => !isInitialLoading && items.isEmpty && initialError == null;
+  bool get isEmpty =>
+      !isInitialLoading && items.isEmpty && initialError == null;
   bool get hasError => initialError != null;
 
   PaginatedListState<T> copyWith({
@@ -84,10 +85,12 @@ class PaginatedListState<T> {
       hasMore: hasMore ?? this.hasMore,
       fetchedCount: fetchedCount ?? this.fetchedCount,
       totalCount: clearTotalCount ? null : (totalCount ?? this.totalCount),
-      initialError:
-          clearInitialError ? null : (initialError ?? this.initialError),
-      loadMoreError:
-          clearLoadMoreError ? null : (loadMoreError ?? this.loadMoreError),
+      initialError: clearInitialError
+          ? null
+          : (initialError ?? this.initialError),
+      loadMoreError: clearLoadMoreError
+          ? null
+          : (loadMoreError ?? this.loadMoreError),
       isSimilarFallback: isSimilarFallback ?? this.isSimilarFallback,
     );
   }
@@ -152,15 +155,35 @@ class PaginatedListNotifier<T> extends StateNotifier<PaginatedListState<T>> {
     bool preserveItemsWhileLoading = false,
     bool skipCacheHydration = false,
   }) async {
+    if (!mounted) return;
     final requestGen = ++_generation;
     _prefetchedNextPage = null;
     _prefetchedOffset = null;
     _prefetchedGeneration = null;
     var keepExisting = preserveItemsWhileLoading && state.items.isNotEmpty;
+    state = keepExisting
+        ? state.copyWith(
+            isLoadingMore: true,
+            clearInitialError: true,
+            clearLoadMoreError: true,
+          )
+        : PaginatedListState<T>();
+    // Start the server request immediately; SQLite initialization must not delay
+    // a first install. Observe failures while the bounded cache read runs.
+    final networkPage = Future<PaginatedPage<T>>.sync(
+      () => _fetcher(0, pageSize),
+    );
+    unawaited(
+      networkPage.then<void>((_) {}, onError: (Object _, StackTrace _) {}),
+    );
 
     if (!keepExisting && !skipCacheHydration && _initialCacheLoader != null) {
       try {
-        final cached = await _initialCacheLoader!(pageSize);
+        final cached = await _initialCacheLoader!(
+          pageSize,
+        ).then<PaginatedPage<T>?>((page) => page).timeout(
+          const Duration(milliseconds: 250), onTimeout: () => null,
+        );
         if (!mounted || requestGen != _generation) return;
         if (cached != null && cached.items.isNotEmpty) {
           final dedupedCached = _dedupeList(cached.items);
@@ -168,7 +191,7 @@ class PaginatedListNotifier<T> extends StateNotifier<PaginatedListState<T>> {
           state = PaginatedListState<T>(
             items: dedupedCached,
             isInitialLoading: false,
-            isLoadingMore: false,
+            isLoadingMore: true,
             hasMore: !cached.isSimilarFallback && cachedRawCount >= pageSize,
             fetchedCount: cachedRawCount,
             totalCount: cached.totalCount,
@@ -180,6 +203,8 @@ class PaginatedListNotifier<T> extends StateNotifier<PaginatedListState<T>> {
         // Ignore cache hydration failures and continue to live fetcher.
       }
     }
+
+    if (!mounted || requestGen != _generation) return;
 
     if (!keepExisting) {
       state = state.copyWith(
@@ -203,7 +228,7 @@ class PaginatedListNotifier<T> extends StateNotifier<PaginatedListState<T>> {
     }
 
     try {
-      final page = await _fetcher(0, pageSize);
+      final page = await networkPage;
       if (!mounted || requestGen != _generation) return;
 
       final deduped = _dedupeList(page.items);
@@ -229,7 +254,8 @@ class PaginatedListNotifier<T> extends StateNotifier<PaginatedListState<T>> {
         state = state.copyWith(
           isInitialLoading: false,
           isLoadingMore: false,
-          loadMoreError: preserveItemsWhileLoading ? error : null,
+          loadMoreError: error,
+          initialError: error,
         );
       } else {
         state = state.copyWith(
@@ -248,6 +274,13 @@ class PaginatedListNotifier<T> extends StateNotifier<PaginatedListState<T>> {
 
   /// Fetches the next batch (`offset = state.fetchedCount`, `limit = pageSize`).
   Future<void> loadMore() async {
+    if (state.initialError != null &&
+        state.items.isNotEmpty &&
+        !state.isInitialLoading &&
+        !state.isLoadingMore) {
+      await refresh();
+      return;
+    }
     if (state.isInitialLoading ||
         state.isLoadingMore ||
         !state.hasMore ||
@@ -294,10 +327,7 @@ class PaginatedListNotifier<T> extends StateNotifier<PaginatedListState<T>> {
       if (!mounted || requestGen != _generation) return;
       _prefetchedNextPage = null;
       _prefetchedOffset = null;
-      state = state.copyWith(
-        isLoadingMore: false,
-        loadMoreError: error,
-      );
+      state = state.copyWith(isLoadingMore: false, loadMoreError: error);
     }
   }
 

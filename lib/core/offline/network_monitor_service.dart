@@ -26,6 +26,7 @@ class NetworkMonitorService {
   bool _isOnline = true;
   bool _initialized = false;
   DateTime? _lastVerifiedAt;
+  Future<void>? _failureVerification;
 
   bool get isOnline => _isOnline;
 
@@ -49,19 +50,16 @@ class NetworkMonitorService {
     // Low-frequency fallback verification (every 75s) so captive portal /
     // restored ISP routing is detected without spamming Supabase with HEAD
     // probes while normal traffic is already confirming reachability.
-    _periodicCheckTimer = Timer.periodic(
-      const Duration(seconds: 75),
-      (_) {
-        if (TryonNetworkFocus.instance.isActive) return;
-        if (_isOnline &&
-            _lastVerifiedAt != null &&
-            DateTime.now().difference(_lastVerifiedAt!) <
-                const Duration(seconds: 60)) {
-          return;
-        }
-        unawaited(checkNow());
-      },
-    );
+    _periodicCheckTimer = Timer.periodic(const Duration(seconds: 75), (_) {
+      if (TryonNetworkFocus.instance.isActive) return;
+      if (_isOnline &&
+          _lastVerifiedAt != null &&
+          DateTime.now().difference(_lastVerifiedAt!) <
+              const Duration(seconds: 60)) {
+        return;
+      }
+      unawaited(checkNow());
+    });
   }
 
   /// Fast OS-level check for whether any network interface (Wi-Fi / Cellular / Ethernet) is active.
@@ -132,10 +130,15 @@ class NetworkMonitorService {
     }
   }
 
-  /// Marks network as offline immediately when a request fails with a transport/timeout error.
+  /// A slow endpoint is not proof that the whole device is offline. Verify once
+  /// in the background; independent reads may still succeed in the meantime.
   void reportNetworkFailure() {
-    _lastVerifiedAt = DateTime.now();
-    _updateOnlineStatus(false);
+    if (_failureVerification != null) return;
+    _failureVerification = checkNow(force: true)
+        .then<void>((_) {})
+        .whenComplete(() {
+          _failureVerification = null;
+        });
   }
 
   /// Marks network as online immediately when any HTTP response succeeds.
@@ -152,12 +155,7 @@ class NetworkMonitorService {
 
       final uri = Uri.parse('$baseUrl/rest/v1/');
       final response = await http
-          .head(
-            uri,
-            headers: {
-              if (anonKey.isNotEmpty) 'apikey': anonKey,
-            },
-          )
+          .head(uri, headers: {if (anonKey.isNotEmpty) 'apikey': anonKey})
           .timeout(AppTimeouts.connectivityProbe);
 
       // Any HTTP response from Supabase gateway (200, 401, 404) confirms internet + server reachability

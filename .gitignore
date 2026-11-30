@@ -31,6 +31,8 @@ migrate_working_dir/
 .pub-cache/
 .pub/
 /build/
+/.pnpm-store/
+/tool/catalog/node_modules/
 android/build/
 .gradle/
 /coverage/

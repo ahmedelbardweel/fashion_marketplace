@@ -5,6 +5,13 @@ import 'package:path/path.dart' as p;
 /// Preset compression profiles balancing crisp fashion detail with minimal
 /// upload/download size for weak or metered internet connections.
 enum ImageCompressPreset {
+  /// Catalog cards: a separate upload, so small cards never download the original.
+  thumbnail(
+    maxDimension: 420,
+    jpegQuality: 75,
+    preserveAlphaIfTransparent: true,
+  ),
+
   /// Product photos, covers, gallery & catalog images (max 1200px, JPEG 82).
   product(
     maxDimension: 1200,

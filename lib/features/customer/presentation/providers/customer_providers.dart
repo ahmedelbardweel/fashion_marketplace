@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import '../../../../core/offline/offline_providers.dart';
+import '../../data/catalog_feed_service.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/filtering/filter_models.dart';
@@ -27,12 +30,13 @@ final customerRepositoryProvider = Provider<CustomerRepository>((ref) {
 // Profile Completion Controller
 final completeCustomerProfileProvider =
     StateNotifierProvider<CompleteCustomerProfileController, AsyncValue<void>>(
-  (ref) => CompleteCustomerProfileController(ref),
-);
+      (ref) => CompleteCustomerProfileController(ref),
+    );
 
-class CompleteCustomerProfileController extends StateNotifier<AsyncValue<void>> {
+class CompleteCustomerProfileController
+    extends StateNotifier<AsyncValue<void>> {
   CompleteCustomerProfileController(this._ref)
-      : super(const AsyncValue.data(null));
+    : super(const AsyncValue.data(null));
 
   final Ref _ref;
 
@@ -44,7 +48,9 @@ class CompleteCustomerProfileController extends StateNotifier<AsyncValue<void>> 
   }) async {
     state = const AsyncValue.loading();
     try {
-      final user = await _ref.read(customerRepositoryProvider).completeProfile(
+      final user = await _ref
+          .read(customerRepositoryProvider)
+          .completeProfile(
             fullName: fullName,
             phone: phone,
             city: city,
@@ -90,35 +96,37 @@ final homeBootstrapProvider = FutureProvider.autoDispose<bool>((ref) async {
 });
 
 // Banners Provider (kept warm across tab switches)
-final customerBannersProvider = FutureProvider.autoDispose<List<AdminBanner>>((ref) async {
+final customerBannersProvider = FutureProvider.autoDispose<List<AdminBanner>>((
+  ref,
+) async {
   ref.cacheFor(const Duration(minutes: 5));
   final repo = ref.watch(customerRepositoryProvider);
-  await repo.warmHomeBootstrap();
   return repo.getBanners();
 });
 
 // Categories Provider (kept warm across tab switches)
-final customerCategoriesProvider = FutureProvider.autoDispose<List<CatalogCategory>>((ref) async {
-  ref.cacheFor(const Duration(minutes: 10));
-  final repo = ref.watch(customerRepositoryProvider);
-  await repo.warmHomeBootstrap();
-  return repo.getCategories();
-});
+final customerCategoriesProvider =
+    FutureProvider.autoDispose<List<CatalogCategory>>((ref) async {
+      ref.cacheFor(const Duration(minutes: 10));
+      final repo = ref.watch(customerRepositoryProvider);
+      return repo.getCategories();
+    });
 
 // Shops Provider (kept warm across tab switches)
-final customerShopsProvider = FutureProvider.autoDispose<List<CustomerShop>>((ref) async {
+final customerShopsProvider = FutureProvider.autoDispose<List<CustomerShop>>((
+  ref,
+) async {
   ref.cacheFor(const Duration(minutes: 5));
   final repo = ref.watch(customerRepositoryProvider);
-  await repo.warmHomeBootstrap();
   return repo.getShops();
 });
 
 // Single Shop Details Provider (kept warm across navigation)
-final customerShopDetailsProvider =
-    FutureProvider.autoDispose.family<CustomerShop?, String>((ref, shopId) async {
-  ref.cacheFor(const Duration(minutes: 5));
-  return ref.watch(customerRepositoryProvider).getShopDetails(shopId);
-});
+final customerShopDetailsProvider = FutureProvider.autoDispose
+    .family<CustomerShop?, String>((ref, shopId) async {
+      ref.cacheFor(const Duration(minutes: 5));
+      return ref.watch(customerRepositoryProvider).getShopDetails(shopId);
+    });
 
 // Current Filter State Provider (Catalog)
 final productFilterProvider = StateProvider<ProductFilter>((ref) {
@@ -131,8 +139,8 @@ final homeProductFilterProvider = StateProvider<ProductFilter>((ref) {
 });
 
 // Shop Public Profile Filter State Provider
-final shopPublicProductFilterProvider =
-    StateProvider.autoDispose.family<ProductFilter, String>((ref, shopId) {
+final shopPublicProductFilterProvider = StateProvider.autoDispose
+    .family<ProductFilter, String>((ref, shopId) {
       return const ProductFilter();
     });
 
@@ -149,12 +157,10 @@ class PaginatedCustomerProductsNotifier
   }) : _repository = repository,
        _filter = initialFilter,
        super(
-         fetcher: (offset, limit) => _fetchFilterPage(
+         fetcher: _createFetcher(
            repository: repository,
            shopId: shopId,
            filter: initialFilter,
-           offset: offset,
-           limit: limit,
            useHomeBootstrap: useHomeBootstrap,
          ),
          initialCacheLoader: (limit) => _loadCachedFirstPage(
@@ -213,43 +219,29 @@ class PaginatedCustomerProductsNotifier
     );
   }
 
-  static Future<PaginatedPage<CustomerProduct>> _fetchFilterPage({
+  static PageFetcher<CustomerProduct> _createFetcher({
     required CustomerRepository repository,
     required String? shopId,
     required ProductFilter filter,
-    required int offset,
-    required int limit,
     bool useHomeBootstrap = false,
     bool forceRefresh = false,
-  }) async {
-    if (useHomeBootstrap &&
-        offset == 0 &&
-        shopId == null &&
-        !filter.hasActiveFilters &&
-        filter.sort == ProductSortOption.newest) {
-      await repository.warmHomeBootstrap(
-        productsLimit: limit,
-        forceRefresh: forceRefresh,
-      );
-    }
-    return repository.getProductsPage(
-      categoryId: filter.categoryId,
-      shopId: shopId ?? filter.shopId,
-      search: filter.search,
-      minPrice: filter.minPrice,
-      maxPrice: filter.maxPrice,
-      color: filter.color,
-      size: filter.size,
-      inStockOnly: filter.inStockOnly,
-      minRating: filter.minRating,
-      sort: filter.sort,
-      limit: limit,
+  }) => cursorPageFetcher(
+    (offset, limit, cursor) => repository.getCatalogPage(
+      filter: filter,
+      shopId: shopId,
       offset: offset,
-      forceRefresh: forceRefresh,
-    );
-  }
+      limit: limit,
+      cursor: cursor,
+      forceRefresh: forceRefresh && offset == 0,
+    ),
+  );
 
   ProductFilter get filter => _filter;
+
+  void recoverConnection() {
+    if (!mounted || state.isInitialLoading || state.isLoadingMore) return;
+    unawaited(refresh());
+  }
 
   void updateFilter(ProductFilter next, {bool force = false}) {
     final activeVisual = ActiveVisualSearchStore.instance.currentQuery.value;
@@ -275,12 +267,10 @@ class PaginatedCustomerProductsNotifier
   void _resetForCurrentFilter() {
     final activeFilter = _filter;
     resetWithFetcher(
-      (offset, limit) => _fetchFilterPage(
+      _createFetcher(
         repository: _repository,
         shopId: shopId,
         filter: activeFilter,
-        offset: offset,
-        limit: limit,
         useHomeBootstrap: useHomeBootstrap,
       ),
       nextCacheLoader: (limit) => _loadCachedFirstPage(
@@ -297,14 +287,12 @@ class PaginatedCustomerProductsNotifier
     final activeFilter = _filter;
     _repository.invalidateCatalogCache();
     return resetWithFetcher(
-      (offset, limit) => _fetchFilterPage(
+      _createFetcher(
         repository: _repository,
         shopId: shopId,
         filter: activeFilter,
-        offset: offset,
-        limit: limit,
         useHomeBootstrap: useHomeBootstrap,
-        forceRefresh: offset == 0,
+        forceRefresh: true,
       ),
       nextCacheLoader: null,
       preserveItemsWhileLoading: true,
@@ -354,89 +342,108 @@ class PaginatedCustomerFavoritesNotifier
 }
 
 // Paginated Products Provider (Catalog — kept warm across tab switches)
-final catalogProductsProvider = StateNotifierProvider.autoDispose<
-  PaginatedCustomerProductsNotifier,
-  PaginatedListState<CustomerProduct>
->((ref) {
-  ref.cacheFor(const Duration(minutes: 5));
-  final repository = ref.watch(customerRepositoryProvider);
-  final initialFilter = ref.read(productFilterProvider);
-  final notifier = PaginatedCustomerProductsNotifier(
-    repository: repository,
-    initialFilter: initialFilter,
-  );
-  ref.listen<ProductFilter>(
-    productFilterProvider,
-    (previous, next) => notifier.updateFilter(next),
-  );
-  return notifier;
-});
+final catalogProductsProvider =
+    StateNotifierProvider.autoDispose<
+      PaginatedCustomerProductsNotifier,
+      PaginatedListState<CustomerProduct>
+    >((ref) {
+      ref.cacheFor(const Duration(minutes: 5));
+      final repository = ref.watch(customerRepositoryProvider);
+      final initialFilter = ref.read(productFilterProvider);
+      final notifier = PaginatedCustomerProductsNotifier(
+        repository: repository,
+        initialFilter: initialFilter,
+      );
+      ref.listen<ProductFilter>(
+        productFilterProvider,
+        (previous, next) => notifier.updateFilter(next),
+      );
+      ref.listen<bool>(isOnlineProvider, (previous, online) {
+        if (previous == false && online) {
+          notifier.recoverConnection();
+        }
+      });
+      return notifier;
+    });
 
-// Paginated Products Provider (Home Quick Feed — kept warm & bootstrapped in 1 RPC)
-final homeProductsProvider = StateNotifierProvider.autoDispose<
-  PaginatedCustomerProductsNotifier,
-  PaginatedListState<CustomerProduct>
->((ref) {
-  ref.cacheFor(const Duration(minutes: 5));
-  final repository = ref.watch(customerRepositoryProvider);
-  final initialFilter = ref.read(homeProductFilterProvider);
-  final notifier = PaginatedCustomerProductsNotifier(
-    repository: repository,
-    initialFilter: initialFilter,
-    useHomeBootstrap: true,
-  );
-  ref.listen<ProductFilter>(
-    homeProductFilterProvider,
-    (previous, next) => notifier.updateFilter(next),
-  );
-  return notifier;
-});
+// Paginated Products Provider (Home feed — independent of static home data)
+final homeProductsProvider =
+    StateNotifierProvider.autoDispose<
+      PaginatedCustomerProductsNotifier,
+      PaginatedListState<CustomerProduct>
+    >((ref) {
+      ref.cacheFor(const Duration(minutes: 5));
+      final repository = ref.watch(customerRepositoryProvider);
+      final initialFilter = ref.read(homeProductFilterProvider);
+      final notifier = PaginatedCustomerProductsNotifier(
+        repository: repository,
+        initialFilter: initialFilter,
+        useHomeBootstrap: true,
+      );
+      ref.listen<ProductFilter>(
+        homeProductFilterProvider,
+        (previous, next) => notifier.updateFilter(next),
+      );
+      ref.listen<bool>(isOnlineProvider, (previous, online) {
+        if (previous == false && online) {
+          notifier.recoverConnection();
+        }
+      });
+      return notifier;
+    });
 
 // Paginated Products Provider (Shop Public Profile — kept warm briefly)
-final shopPublicProductsProvider = StateNotifierProvider.autoDispose.family<
-  PaginatedCustomerProductsNotifier,
-  PaginatedListState<CustomerProduct>,
-  String
->((ref, shopId) {
-  ref.cacheFor(const Duration(minutes: 3));
-  final repository = ref.watch(customerRepositoryProvider);
-  final initialFilter = ref.read(shopPublicProductFilterProvider(shopId));
-  final notifier = PaginatedCustomerProductsNotifier(
-    repository: repository,
-    initialFilter: initialFilter,
-    shopId: shopId,
-  );
-  ref.listen<ProductFilter>(
-    shopPublicProductFilterProvider(shopId),
-    (previous, next) => notifier.updateFilter(next),
-  );
-  return notifier;
-});
+final shopPublicProductsProvider = StateNotifierProvider.autoDispose
+    .family<
+      PaginatedCustomerProductsNotifier,
+      PaginatedListState<CustomerProduct>,
+      String
+    >((ref, shopId) {
+      ref.cacheFor(const Duration(minutes: 3));
+      final repository = ref.watch(customerRepositoryProvider);
+      final initialFilter = ref.read(shopPublicProductFilterProvider(shopId));
+      final notifier = PaginatedCustomerProductsNotifier(
+        repository: repository,
+        initialFilter: initialFilter,
+        shopId: shopId,
+      );
+      ref.listen<ProductFilter>(
+        shopPublicProductFilterProvider(shopId),
+        (previous, next) => notifier.updateFilter(next),
+      );
+      ref.listen<bool>(isOnlineProvider, (previous, online) {
+        if (previous == false && online) {
+          notifier.recoverConnection();
+        }
+      });
+      return notifier;
+    });
 
 // Single Product Details Provider (kept warm for instant revisits)
-final customerProductDetailsProvider =
-    FutureProvider.autoDispose.family<CustomerProduct?, String>((ref, productId) async {
-  ref.cacheFor(const Duration(minutes: 2));
-  return ref.watch(customerRepositoryProvider).getProductDetails(productId);
-});
+final customerProductDetailsProvider = FutureProvider.autoDispose
+    .family<CustomerProduct?, String>((ref, productId) async {
+      ref.cacheFor(const Duration(minutes: 2));
+      return ref.watch(customerRepositoryProvider).getProductDetails(productId);
+    });
 
 // Product Reviews Provider (coalesced with getProductDetails & kept warm)
-final productReviewsProvider =
-    FutureProvider.autoDispose.family<List<ProductReview>, String>((ref, productId) async {
-  ref.cacheFor(const Duration(minutes: 2));
-  return ref.watch(customerRepositoryProvider).getProductReviews(productId);
-});
+final productReviewsProvider = FutureProvider.autoDispose
+    .family<List<ProductReview>, String>((ref, productId) async {
+      ref.cacheFor(const Duration(minutes: 2));
+      return ref.watch(customerRepositoryProvider).getProductReviews(productId);
+    });
 
 // Paginated Favorites Provider
-final customerFavoritesPaginatedProvider = StateNotifierProvider.autoDispose<
-  PaginatedCustomerFavoritesNotifier,
-  PaginatedListState<CustomerProduct>
->((ref) {
-  ref.cacheFor(const Duration(minutes: 3));
-  ref.watch(authControllerProvider.select((s) => s.user?.id));
-  final repository = ref.watch(customerRepositoryProvider);
-  return PaginatedCustomerFavoritesNotifier(repository: repository);
-});
+final customerFavoritesPaginatedProvider =
+    StateNotifierProvider.autoDispose<
+      PaginatedCustomerFavoritesNotifier,
+      PaginatedListState<CustomerProduct>
+    >((ref) {
+      ref.cacheFor(const Duration(minutes: 3));
+      ref.watch(authControllerProvider.select((s) => s.user?.id));
+      final repository = ref.watch(customerRepositoryProvider);
+      return PaginatedCustomerFavoritesNotifier(repository: repository);
+    });
 
 /// Updates loaded paginated product lists in place without losing scroll
 /// position or fetched pages when the user toggles a favorite heart.
@@ -455,10 +462,9 @@ void syncFavoriteAcrossProductLists(
         .read(homeProductsProvider.notifier)
         .setProductFavorite(product.id, isFavorite);
   }
-  if (product.shopId != null &&
-      ref.exists(shopPublicProductsProvider(product.shopId!))) {
+  if (ref.exists(shopPublicProductsProvider(product.shopId))) {
     ref
-        .read(shopPublicProductsProvider(product.shopId!).notifier)
+        .read(shopPublicProductsProvider(product.shopId).notifier)
         .setProductFavorite(product.id, isFavorite);
   }
   if (ref.exists(customerFavoritesPaginatedProvider)) {
