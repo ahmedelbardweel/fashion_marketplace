@@ -1229,15 +1229,23 @@ class LocalDatabase {
       await batch.commit(noResult: true);
     });
 
-    await pruneStaleCachedImages();
     OfflineImageCacheService.instance.prefetchUrlsSilently(
-      capped.expand((p) => p.images.map((img) => img.filePath)),
+      capped
+          .take(18)
+          .map((p) => p.coverImage)
+          .whereType<String>()
+          .where((url) => url.isNotEmpty),
     );
   }
 
   /// Trims cached published products down to [maxOfflineProducts] (100),
   /// evicting the oldest entries along with their variants, images, and reviews.
-  /// Returns `true` if any stale products were evicted.
+  Future<bool> enforcePublishedProductCap() async {
+    final db = await database;
+    if (db == null) return false;
+    return _writeLock.synchronized(() => _enforcePublishedProductCapLocked(db));
+  }
+
   Future<bool> _enforcePublishedProductCapLocked(Database db) async {
     final excessRows = await db.rawQuery(
       '''
@@ -1293,7 +1301,6 @@ class LocalDatabase {
         ? products.take(maxOfflineProducts).toList()
         : products;
 
-    var evicted = false;
     await _writeLock.synchronized(() async {
       final existingMetaById = <String, Map<String, Object?>>{};
       final existingVariantProductIds = <String>{};
@@ -1460,11 +1467,7 @@ class LocalDatabase {
       }
 
       await batch.commit(noResult: true);
-      evicted = await _enforcePublishedProductCapLocked(db);
     });
-    if (evicted) {
-      unawaited(pruneStaleCachedImages());
-    }
     OfflineImageCacheService.instance.prefetchUrlsSilently(
       capped
           .take(8)

@@ -2,10 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/filtering/filter_models.dart';
-import '../../../../core/notifications/read_notifications_provider.dart';
 export '../../../../core/notifications/read_notifications_provider.dart';
-import '../../../../core/pagination/paginated_state.dart';
 export '../../../../core/pagination/paginated_state.dart';
 
 import '../../../admin/domain/models/catalog_models.dart';
@@ -73,6 +70,12 @@ class PaginatedShopProductsNotifier extends PaginatedListNotifier<ShopProduct> {
            limit: limit,
            filter: initialFilter,
          ),
+         initialCacheLoader: (limit) => _loadCachedFirstPage(
+           repository: repository,
+           isShop: isShop,
+           limit: limit,
+           filter: initialFilter,
+         ),
          itemId: (item) => item.id,
        );
 
@@ -80,6 +83,33 @@ class PaginatedShopProductsNotifier extends PaginatedListNotifier<ShopProduct> {
   final bool _isShop;
   ShopProductFilterState _filter;
   Timer? _searchDebounce;
+
+  static Future<PaginatedPage<ShopProduct>?> _loadCachedFirstPage({
+    required ShopCatalogRepository repository,
+    required bool isShop,
+    required int limit,
+    required ShopProductFilterState filter,
+  }) async {
+    if (!isShop) return null;
+    final cached = await repository.getCachedMyProductsPage(
+      limit: limit,
+      offset: 0,
+      status: filter.status,
+      categoryId: filter.categoryId,
+      minPrice: filter.minPrice,
+      maxPrice: filter.maxPrice,
+      search: filter.search,
+      sort: filter.sort,
+    );
+    if (cached == null || cached.items.isEmpty) return null;
+    final refined = filterShopProducts(cached.items, filter);
+    return refined.isEmpty
+        ? null
+        : PaginatedPage<ShopProduct>(
+            items: refined,
+            rawCount: cached.rawCount ?? cached.items.length,
+          );
+  }
 
   static Future<PaginatedPage<ShopProduct>> _fetchFilteredPage({
     required ShopCatalogRepository repository,
@@ -132,6 +162,12 @@ class PaginatedShopProductsNotifier extends PaginatedListNotifier<ShopProduct> {
         repository: _repository,
         isShop: _isShop,
         offset: offset,
+        limit: limit,
+        filter: activeFilter,
+      ),
+      nextCacheLoader: (limit) => _loadCachedFirstPage(
+        repository: _repository,
+        isShop: _isShop,
         limit: limit,
         filter: activeFilter,
       ),

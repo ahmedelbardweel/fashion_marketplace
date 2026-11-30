@@ -32,8 +32,16 @@ class CustomerRepository {
   final LocalDatabase _localDb = LocalDatabase.instance;
   final AppMemoryCache _cache = AppMemoryCache.instance;
 
-  static bool _feedLiteRpcAvailable = true;
-  static bool _homeBootstrapRpcAvailable = true;
+  static DateTime? _feedLiteRpcCooldownUntil;
+  static DateTime? _homeBootstrapRpcCooldownUntil;
+
+  static bool get _isFeedLiteRpcAvailable =>
+      _feedLiteRpcCooldownUntil == null ||
+      DateTime.now().isAfter(_feedLiteRpcCooldownUntil!);
+
+  static bool get _isHomeBootstrapRpcAvailable =>
+      _homeBootstrapRpcCooldownUntil == null ||
+      DateTime.now().isAfter(_homeBootstrapRpcCooldownUntil!);
 
   static const Duration _bannersTtl = Duration(minutes: 5);
   static const Duration _categoriesTtl = Duration(minutes: 10);
@@ -111,7 +119,8 @@ class CustomerRepository {
     int productsLimit = kProductPageSize,
     bool forceRefresh = false,
   }) async {
-    if (!_homeBootstrapRpcAvailable || !NetworkMonitorService.instance.isOnline) {
+    if (!_isHomeBootstrapRpcAvailable ||
+        !NetworkMonitorService.instance.isOnline) {
       return false;
     }
 
@@ -219,8 +228,14 @@ class CustomerRepository {
       );
     } catch (e) {
       _cache.invalidate(_kHomeBootstrapKey);
-      if (_isMissingRpcError(e) || _isStatementTimeoutError(e)) {
-        _homeBootstrapRpcAvailable = false;
+      if (_isMissingRpcError(e)) {
+        _homeBootstrapRpcCooldownUntil = DateTime.now().add(
+          const Duration(minutes: 10),
+        );
+      } else if (_isStatementTimeoutError(e)) {
+        _homeBootstrapRpcCooldownUntil = DateTime.now().add(
+          const Duration(seconds: 30),
+        );
       } else if (_isNetworkError(e)) {
         NetworkMonitorService.instance.reportNetworkFailure();
       }
@@ -650,7 +665,7 @@ class CustomerRepository {
     if (NetworkMonitorService.instance.isOnline) {
       try {
         // Fast path: ultra-lightweight PostgreSQL RPC (1 tiny round-trip, ~80% smaller payload)
-        if (!hasSearchQuery && _feedLiteRpcAvailable && cacheKey != null) {
+        if (!hasSearchQuery && _isFeedLiteRpcAvailable && cacheKey != null) {
           try {
             final rpcPage = await _cache
                 .fetchCached<PaginatedPage<CustomerProduct>>(
@@ -708,7 +723,7 @@ class CustomerRepository {
 
                     NetworkMonitorService.instance.reportNetworkSuccess();
 
-                    if (items.isNotEmpty) {
+                    if (items.isNotEmpty && offset == 0) {
                       unawaited(
                         _localDb.saveCustomerProducts(
                           items,
@@ -769,9 +784,14 @@ class CustomerRepository {
             _cache.invalidate(cacheKey);
           } catch (rpcError) {
             _cache.invalidate(cacheKey);
-            if (_isMissingRpcError(rpcError) ||
-                _isStatementTimeoutError(rpcError)) {
-              _feedLiteRpcAvailable = false;
+            if (_isMissingRpcError(rpcError)) {
+              _feedLiteRpcCooldownUntil = DateTime.now().add(
+                const Duration(minutes: 10),
+              );
+            } else if (_isStatementTimeoutError(rpcError)) {
+              _feedLiteRpcCooldownUntil = DateTime.now().add(
+                const Duration(seconds: 30),
+              );
             }
             // Any other RPC error also falls through to direct table query
           }
@@ -884,9 +904,14 @@ class CustomerRepository {
         NetworkMonitorService.instance.reportNetworkSuccess();
 
         final mapped = _mapProductRows(rawRows, favoriteIds);
-        unawaited(
-          _localDb.saveCustomerProducts(mapped, isLiteSummary: !hasSearchQuery),
-        );
+        if (offset == 0 && mapped.isNotEmpty) {
+          unawaited(
+            _localDb.saveCustomerProducts(
+              mapped,
+              isLiteSummary: !hasSearchQuery,
+            ),
+          );
+        }
 
         if (hasSearchQuery) {
           final isVisual =

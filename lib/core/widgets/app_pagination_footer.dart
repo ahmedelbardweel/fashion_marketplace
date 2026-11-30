@@ -2,25 +2,25 @@ import 'package:flutter/material.dart';
 
 import '../pagination/paginated_state.dart';
 import '../theme/app_design.dart';
-import 'app_button.dart';
 import 'app_skeleton.dart';
 import 'product_grid_skeleton.dart';
 
 /// Returns true when the scroll position is within [threshold] pixels of the end.
-bool shouldLoadNextPage(ScrollMetrics metrics, {double threshold = 650}) {
+bool shouldLoadNextPage(ScrollMetrics metrics, {double threshold = 1400}) {
   if (metrics.maxScrollExtent <= 0) return false;
   return metrics.pixels >= metrics.maxScrollExtent - threshold;
 }
 
-/// Wraps a scrollable list or grid to automatically request the next page near bottom.
-class AppPaginationScrollListener extends StatelessWidget {
+/// Wraps a scrollable list or grid to automatically request the next page near bottom,
+/// and also triggers immediately when the first page doesn't fill the viewport.
+class AppPaginationScrollListener extends StatefulWidget {
   const AppPaginationScrollListener({
     super.key,
     required this.onLoadMore,
     required this.child,
     this.hasMore = true,
     this.isLoadingMore = false,
-    this.threshold = 650,
+    this.threshold = 1400,
   });
 
   final VoidCallback onLoadMore;
@@ -30,21 +30,58 @@ class AppPaginationScrollListener extends StatelessWidget {
   final double threshold;
 
   @override
+  State<AppPaginationScrollListener> createState() =>
+      _AppPaginationScrollListenerState();
+}
+
+class _AppPaginationScrollListenerState
+    extends State<AppPaginationScrollListener> {
+  bool _pendingPostFrameCheck = false;
+
+  void _scheduleViewportFillCheck(ScrollMetrics metrics) {
+    if (_pendingPostFrameCheck ||
+        !widget.hasMore ||
+        widget.isLoadingMore) {
+      return;
+    }
+    if (metrics.axis == Axis.vertical &&
+        (metrics.maxScrollExtent <= 0 ||
+            shouldLoadNextPage(metrics, threshold: widget.threshold))) {
+      _pendingPostFrameCheck = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _pendingPostFrameCheck = false;
+        if (!mounted || !widget.hasMore || widget.isLoadingMore) return;
+        widget.onLoadMore();
+      });
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return NotificationListener<ScrollNotification>(
+    return NotificationListener<ScrollMetricsNotification>(
       onNotification: (notification) {
-        if (!hasMore || isLoadingMore) return false;
-        if (notification is ScrollUpdateNotification ||
-            notification is OverscrollNotification ||
-            notification is ScrollEndNotification) {
-          if (notification.metrics.axis == Axis.vertical &&
-              shouldLoadNextPage(notification.metrics, threshold: threshold)) {
-            onLoadMore();
-          }
-        }
+        _scheduleViewportFillCheck(notification.metrics);
         return false;
       },
-      child: child,
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (notification) {
+          if (!widget.hasMore || widget.isLoadingMore) return false;
+          if (notification is ScrollUpdateNotification ||
+              notification is OverscrollNotification ||
+              notification is ScrollEndNotification ||
+              notification is UserScrollNotification) {
+            if (notification.metrics.axis == Axis.vertical &&
+                shouldLoadNextPage(
+                  notification.metrics,
+                  threshold: widget.threshold,
+                )) {
+              widget.onLoadMore();
+            }
+          }
+          return false;
+        },
+        child: widget.child,
+      ),
     );
   }
 }
@@ -89,20 +126,7 @@ class AppLoadMoreFooter extends StatelessWidget {
       if (useProductGridSkeleton) {
         return Padding(
           padding: resolvedPadding,
-          child: Column(
-            children: [
-              const ProductGridSkeleton(),
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                'جاري تحميل المزيد...'.tr,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: AppFont.medium,
-                  color: AppColors.textMuted,
-                ),
-              ),
-            ],
-          ),
+          child: const ProductGridSkeleton(),
         );
       }
       return Padding(
@@ -165,18 +189,13 @@ class AppLoadMoreFooter extends StatelessWidget {
     }
 
     if (hasMore) {
-      return Padding(
-        padding: resolvedPadding,
-        child: Center(
-          child: AppButton(
-            label: 'عرض المزيد ($pageSize منتجات)'.tr,
-            variant: AppButtonVariant.outlined,
-            expand: false,
-            leading: Icon(AppIcons.arrowDown, size: 17),
-            onPressed: onLoadMore,
-          ),
-        ),
-      );
+      if (useProductGridSkeleton) {
+        return Padding(
+          padding: resolvedPadding,
+          child: const ProductGridSkeleton(),
+        );
+      }
+      return const SizedBox(height: AppSpacing.lg);
     }
 
     return Padding(

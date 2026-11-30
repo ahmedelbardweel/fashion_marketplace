@@ -327,6 +327,7 @@ class _AdminProductsScreenState extends ConsumerState<AdminProductsScreen> {
                                               product.coverImage!,
                                               width: 54,
                                               height: 54,
+                                              cacheWidth: 160,
                                               fit: BoxFit.cover,
                                               errorBuilder: (_, _, _) =>
                                                   const SizedBox.shrink(),

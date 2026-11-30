@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../../core/filtering/filter_models.dart';
 import '../../../../core/theme/app_design.dart';
 import '../../../../core/utils/snackbar_utils.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
@@ -958,15 +957,39 @@ class _ShopOffersScreenState extends ConsumerState<ShopOffersScreen> {
                     ),
                     Expanded(
                       child: filtered.isEmpty && !productsState.isInitialLoading
-                          ? ShopCenteredEmptyView(
+                          ? AppRefreshIndicator(
                               onRefresh: ref
                                   .read(shopProductsPaginatedProvider.notifier)
                                   .refresh,
-                              title: _offerFilter == _OfferFilter.withOffer
-                                  ? 'لا توجد عروض مفعّلة حالياً'
-                                  : 'لا توجد نتائج مطابقة',
-                              message:
-                                  'اضغط على أي منتج من قائمة الكل لتحديد قيمة الخصم وتفعيل العرض.',
+                              child: ListView(
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                padding: AppSpacing.page,
+                                children: [
+                                  ShopEmptyState(
+                                    title: _offerFilter == _OfferFilter.withOffer
+                                        ? 'لا توجد عروض مفعّلة حالياً'
+                                        : 'لا توجد نتائج مطابقة',
+                                    message:
+                                        'اضغط على أي منتج من قائمة الكل لتحديد قيمة الخصم وتفعيل العرض.',
+                                  ),
+                                  if (productsState.hasMore)
+                                    AppLoadMoreFooter(
+                                      isLoadingMore:
+                                          productsState.isLoadingMore,
+                                      hasMore: productsState.hasMore,
+                                      itemsCount: filtered.length,
+                                      loadMoreError:
+                                          productsState.loadMoreError,
+                                      onLoadMore: ref
+                                          .read(
+                                            shopProductsPaginatedProvider
+                                                .notifier,
+                                          )
+                                          .loadMore,
+                                      useProductGridSkeleton: true,
+                                    ),
+                                ],
+                              ),
                             )
                           : AppRefreshIndicator(
                               onRefresh: ref

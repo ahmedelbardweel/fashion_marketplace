@@ -2,8 +2,6 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/filtering/filter_models.dart';
-import '../../../../core/pagination/paginated_state.dart';
 export '../../../../core/pagination/paginated_state.dart';
 
 import '../../../auth/domain/models/app_user.dart';
@@ -95,6 +93,12 @@ class PaginatedAdminProductsNotifier
            limit: limit,
            filter: initialFilter,
          ),
+         initialCacheLoader: (limit) => _loadCachedFirstPage(
+           repository: repository,
+           isAdmin: isAdmin,
+           limit: limit,
+           filter: initialFilter,
+         ),
          itemId: (item) => item.id,
        );
 
@@ -102,6 +106,32 @@ class PaginatedAdminProductsNotifier
   final bool _isAdmin;
   AdminProductFilterState _filter;
   Timer? _searchDebounce;
+
+  static Future<PaginatedPage<AdminProduct>?> _loadCachedFirstPage({
+    required AdminRepository repository,
+    required bool isAdmin,
+    required int limit,
+    required AdminProductFilterState filter,
+  }) async {
+    if (!isAdmin) return null;
+    final cached = await repository.getCachedProductsPage(
+      limit: limit,
+      offset: 0,
+      status: filter.status,
+      minPrice: filter.minPrice,
+      maxPrice: filter.maxPrice,
+      search: filter.search,
+      sort: filter.sort,
+    );
+    if (cached == null || cached.items.isEmpty) return null;
+    final refined = filterAdminProducts(cached.items, filter);
+    return refined.isEmpty
+        ? null
+        : PaginatedPage<AdminProduct>(
+            items: refined,
+            rawCount: cached.rawCount ?? cached.items.length,
+          );
+  }
 
   static Future<PaginatedPage<AdminProduct>> _fetchFilteredPage({
     required AdminRepository repository,
@@ -153,6 +183,12 @@ class PaginatedAdminProductsNotifier
         repository: _repository,
         isAdmin: _isAdmin,
         offset: offset,
+        limit: limit,
+        filter: activeFilter,
+      ),
+      nextCacheLoader: (limit) => _loadCachedFirstPage(
+        repository: _repository,
+        isAdmin: _isAdmin,
         limit: limit,
         filter: activeFilter,
       ),

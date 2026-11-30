@@ -340,6 +340,28 @@ class AdminRepository {
     return cat;
   }
 
+  Future<PaginatedPage<AdminProduct>?> getCachedProductsPage({
+    int limit = kProductPageSize,
+    int offset = 0,
+    String? status,
+    double? minPrice,
+    double? maxPrice,
+    String? search,
+    ProductSortOption sort = ProductSortOption.newest,
+  }) async {
+    if (search != null && search.trim().isNotEmpty) return null;
+    final local = await _localDb.getAdminProductsPage(
+      limit: limit,
+      offset: offset,
+      status: status,
+      minPrice: minPrice,
+      maxPrice: maxPrice,
+      search: search,
+      sort: sort,
+    );
+    return local.items.isNotEmpty ? local : null;
+  }
+
   Future<PaginatedPage<AdminProduct>> fetchProductsPage({
     int limit = kProductPageSize,
     int offset = 0,
@@ -351,17 +373,19 @@ class AdminRepository {
   }) async {
     if (NetworkMonitorService.instance.isOnline) {
       try {
+        final hasSearch = search != null && search.trim().isNotEmpty;
         var query = _client
             .from('products')
             .select(
-              '*, shops(name, city), categories(name), product_images(file_path, sort_order)',
+              hasSearch
+                  ? 'id, shop_id, category_id, name, description, price, original_price, discount_amount, discount_percent, offer_title, offer_ends_at, status, updated_at, shops(name, city), categories(name), product_images(file_path, sort_order)'
+                  : 'id, shop_id, category_id, name, price, original_price, discount_amount, discount_percent, offer_title, offer_ends_at, status, updated_at, shops(name, city), categories(name), product_images(file_path, sort_order)',
             )
             .neq('status', 'deleted');
 
         if (status != null && status.isNotEmpty) {
           query = query.eq('status', status);
         }
-        final hasSearch = search != null && search.trim().isNotEmpty;
         if (hasSearch && offset > 0) {
           return const PaginatedPage<AdminProduct>(items: [], rawCount: 0);
         }
@@ -510,7 +534,7 @@ class AdminRepository {
         final rows = await _client
             .from('products')
             .select(
-              '*, shops(name, city), categories(name), product_images(file_path, sort_order)',
+              'id, shop_id, category_id, name, price, original_price, discount_amount, discount_percent, offer_title, offer_ends_at, status, updated_at, shops(name, city), categories(name), product_images(file_path, sort_order)',
             )
             .neq('status', 'deleted')
             .gt('discount_percent', 0)

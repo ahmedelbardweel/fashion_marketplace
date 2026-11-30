@@ -10,7 +10,6 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../network/tryon_bandwidth_guard.dart';
-import '../utils/app_image_compressor.dart';
 import 'network_monitor_service.dart';
 
 /// Persistent disk cache and background pre-downloader for all network images
@@ -24,7 +23,8 @@ class OfflineImageCacheService {
       OfflineImageCacheService._();
 
   static const String _cacheSubDir = 'shopy_offline_images_v1';
-  static const int _maxConcurrentPrefetches = 3;
+  static const int _maxConcurrentPrefetches = 6;
+  static final http.Client _httpClient = http.Client();
 
   Directory? _cacheDir;
   bool _initialized = false;
@@ -145,28 +145,14 @@ class OfflineImageCacheService {
       final uri = Uri.tryParse(url);
       if (uri == null) return null;
 
-      final response = await http
+      final response = await _httpClient
           .get(uri)
-          .timeout(const Duration(seconds: 15));
+          .timeout(const Duration(seconds: 12));
 
       if (response.statusCode == 200 && response.bodyBytes.isNotEmpty) {
-        final contentType = response.headers['content-type'];
-        var bytesToStore = response.bodyBytes;
-        if (AppImageCompressor.isCompressibleImage(
-          fileName: uri.path,
-          contentType: contentType,
-        )) {
-          final preferPng =
-              (contentType?.toLowerCase().contains('png') ?? false) ||
-              uri.path.toLowerCase().endsWith('.png');
-          bytesToStore = await AppImageCompressor.compressBytes(
-            bytesToStore,
-            preset: ImageCompressPreset.diskCache,
-            preferPng: preferPng,
-          );
-        }
+        final bytesToStore = response.bodyBytes;
         final tmpFile = File(p.join(_cacheDir!.path, '$key.tmp'));
-        await tmpFile.writeAsBytes(bytesToStore, flush: true);
+        await tmpFile.writeAsBytes(bytesToStore, flush: false);
         final saved = await tmpFile.rename(targetFile.path);
         _cachedKeys.add(key);
         return saved;

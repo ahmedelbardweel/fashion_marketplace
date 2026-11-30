@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../config/supabase_config.dart';
+import '../../../core/cache/app_memory_cache.dart';
 import '../../../core/filtering/filter_models.dart';
 import '../../../core/network/network_guard.dart';
 import '../../../core/offline/local_database.dart';
@@ -22,8 +23,12 @@ class ShopCatalogRepository {
 
   final SupabaseClient _client;
   final LocalDatabase _localDb = LocalDatabase.instance;
+  final AppMemoryCache _cache = AppMemoryCache.instance;
 
-  static const _productSelect =
+  static const _productListSelect =
+      'id, shop_id, category_id, name, price, original_price, discount_amount, discount_percent, offer_title, offer_starts_at, offer_ends_at, status, created_at, updated_at, categories(name), product_variants(id, product_id, color, size, stock, is_active), product_images(id, product_id, file_path, kind, sort_order)';
+
+  static const _productDetailSelect =
       'id, shop_id, category_id, name, description, details, price, original_price, discount_amount, discount_percent, offer_title, offer_starts_at, offer_ends_at, status, created_at, updated_at, categories(name), product_variants(id, product_id, color, size, stock, is_active), product_images(id, product_id, file_path, kind, sort_order)';
 
   bool _isStatementTimeoutError(Object error) {
@@ -41,20 +46,44 @@ class ShopCatalogRepository {
   }
 
   Future<String?> _resolveCurrentShopId() async {
+    final userId = await _resolveUserId();
+    final cacheKey = 'shop:current_id:${userId ?? 'anon'}';
+    final memShopId = _cache.getFresh<String>(cacheKey);
+    if (memShopId != null && memShopId.isNotEmpty) return memShopId;
+
+    if (userId != null) {
+      final cachedShop = await _localDb.getShopByOwnerId(userId);
+      if (cachedShop != null && cachedShop.id.isNotEmpty) {
+        _cache.set<String>(
+          cacheKey,
+          cachedShop.id,
+          ttl: const Duration(minutes: 10),
+        );
+        return cachedShop.id;
+      }
+    }
+
     if (NetworkMonitorService.instance.isOnline) {
       try {
         final shopId = await _client.rpc('current_shop_id');
-        if (shopId != null) return shopId.toString();
+        if (shopId != null) {
+          final resolved = shopId.toString();
+          if (resolved.isNotEmpty) {
+            _cache.set<String>(
+              cacheKey,
+              resolved,
+              ttl: const Duration(minutes: 10),
+            );
+            return resolved;
+          }
+        }
       } catch (e) {
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         }
       }
     }
-    final userId = await _resolveUserId();
-    if (userId == null) return null;
-    final cachedShop = await _localDb.getShopByOwnerId(userId);
-    return cachedShop?.id;
+    return null;
   }
 
   Future<ShopProduct> saveProductForm(Map<String, dynamic> data) async {
@@ -297,6 +326,33 @@ class ShopCatalogRepository {
     return _localDb.getCategories(activeOnly: true);
   }
 
+  Future<PaginatedPage<ShopProduct>?> getCachedMyProductsPage({
+    int limit = kProductPageSize,
+    int offset = 0,
+    String? status,
+    String? categoryId,
+    double? minPrice,
+    double? maxPrice,
+    String? search,
+    ProductSortOption sort = ProductSortOption.newest,
+  }) async {
+    if (search != null && search.trim().isNotEmpty) return null;
+    final shopId = await _resolveCurrentShopId();
+    if (shopId == null) return null;
+    final local = await _localDb.getShopProductsPage(
+      shopId: shopId,
+      limit: limit,
+      offset: offset,
+      status: status,
+      categoryId: categoryId,
+      minPrice: minPrice,
+      maxPrice: maxPrice,
+      search: search,
+      sort: sort,
+    );
+    return local.items.isNotEmpty ? local : null;
+  }
+
   Future<PaginatedPage<ShopProduct>> fetchMyProductsPage({
     int limit = kProductPageSize,
     int offset = 0,
@@ -314,9 +370,10 @@ class ShopCatalogRepository {
 
     if (NetworkMonitorService.instance.isOnline) {
       try {
+        final hasSearch = search != null && search.trim().isNotEmpty;
         var query = _client
             .from('products')
-            .select(_productSelect)
+            .select(hasSearch ? _productDetailSelect : _productListSelect)
             .eq('shop_id', shopId)
             .neq('status', 'deleted');
 
@@ -332,7 +389,6 @@ class ShopCatalogRepository {
         if (maxPrice != null) {
           query = query.lte('price', maxPrice);
         }
-        final hasSearch = search != null && search.trim().isNotEmpty;
         if (hasSearch && offset > 0) {
           return const PaginatedPage<ShopProduct>(items: [], rawCount: 0);
         }
@@ -379,16 +435,19 @@ class ShopCatalogRepository {
                   ShopProduct.fromMap(Map<String, dynamic>.from(row as Map)),
             )
             .toList();
-        if (allFetched.any(
-          (p) =>
-              p.isOfferExpired ||
-              (p.hasOffer &&
-                  p.originalPrice != null &&
-                  p.price >= p.originalPrice!),
-        )) {
+        if (offset == 0 &&
+            allFetched.any(
+              (p) =>
+                  p.isOfferExpired ||
+                  (p.hasOffer &&
+                      p.originalPrice != null &&
+                      p.price >= p.originalPrice!),
+            )) {
           unawaited(syncExpiredOffersSilently());
         }
-        unawaited(_localDb.saveShopProducts(allFetched));
+        if (offset == 0 && allFetched.isNotEmpty) {
+          unawaited(_localDb.saveShopProducts(allFetched));
+        }
 
         final items = hasSearch
             ? filterShopProducts(
@@ -448,7 +507,7 @@ class ShopCatalogRepository {
       try {
         final data = await _client
             .from('products')
-            .select(_productSelect)
+            .select(_productDetailSelect)
             .eq('id', productId)
             .maybeSingle();
         if (data == null) return null;

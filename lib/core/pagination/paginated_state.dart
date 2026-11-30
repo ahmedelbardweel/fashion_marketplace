@@ -1,7 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Standard batch size requested per product fetch across all roles.
-const int kProductPageSize = 16;
+const int kProductPageSize = 18;
 
 /// Result returned by a single paginated repository request.
 class PaginatedPage<T> {
@@ -115,6 +117,21 @@ class PaginatedListNotifier<T> extends StateNotifier<PaginatedListState<T>> {
   final int pageSize;
 
   int _generation = 0;
+  Future<PaginatedPage<T>>? _prefetchedNextPage;
+  int? _prefetchedOffset;
+  int? _prefetchedGeneration;
+
+  void _triggerSilentPrefetch(int nextOffset, int gen) {
+    if (!mounted || gen != _generation || _prefetchedOffset == nextOffset) {
+      return;
+    }
+    _prefetchedOffset = nextOffset;
+    _prefetchedGeneration = gen;
+    final future = _fetcher(nextOffset, pageSize);
+    // Prevent unhandled async errors if the prefetched future fails before consumption
+    future.then((_) {}, onError: (_) {});
+    _prefetchedNextPage = future;
+  }
 
   /// Replaces the fetcher (e.g. when server-side filter/sort changes) and reloads page 0.
   Future<void> resetWithFetcher(
@@ -124,6 +141,9 @@ class PaginatedListNotifier<T> extends StateNotifier<PaginatedListState<T>> {
   }) {
     _fetcher = nextFetcher;
     _initialCacheLoader = nextCacheLoader;
+    _prefetchedNextPage = null;
+    _prefetchedOffset = null;
+    _prefetchedGeneration = null;
     return loadInitial(preserveItemsWhileLoading: preserveItemsWhileLoading);
   }
 
@@ -133,6 +153,9 @@ class PaginatedListNotifier<T> extends StateNotifier<PaginatedListState<T>> {
     bool skipCacheHydration = false,
   }) async {
     final requestGen = ++_generation;
+    _prefetchedNextPage = null;
+    _prefetchedOffset = null;
+    _prefetchedGeneration = null;
     var keepExisting = preserveItemsWhileLoading && state.items.isNotEmpty;
 
     if (!keepExisting && !skipCacheHydration && _initialCacheLoader != null) {
@@ -185,16 +208,21 @@ class PaginatedListNotifier<T> extends StateNotifier<PaginatedListState<T>> {
 
       final deduped = _dedupeList(page.items);
       final rawCount = page.effectiveRawCount;
+      final hasMore = !page.isSimilarFallback && rawCount >= pageSize;
 
       state = PaginatedListState<T>(
         items: deduped,
         isInitialLoading: false,
         isLoadingMore: false,
-        hasMore: !page.isSimilarFallback && rawCount >= pageSize,
+        hasMore: hasMore,
         fetchedCount: rawCount,
         totalCount: page.totalCount,
         isSimilarFallback: page.isSimilarFallback,
       );
+
+      if (hasMore && rawCount > 0) {
+        _triggerSilentPrefetch(rawCount, requestGen);
+      }
     } catch (error) {
       if (!mounted || requestGen != _generation) return;
       if (keepExisting) {
@@ -232,7 +260,18 @@ class PaginatedListNotifier<T> extends StateNotifier<PaginatedListState<T>> {
     state = state.copyWith(isLoadingMore: true, clearLoadMoreError: true);
 
     try {
-      final page = await _fetcher(offset, pageSize);
+      final Future<PaginatedPage<T>> pageFuture;
+      if (_prefetchedNextPage != null &&
+          _prefetchedOffset == offset &&
+          _prefetchedGeneration == requestGen) {
+        pageFuture = _prefetchedNextPage!;
+        _prefetchedNextPage = null;
+        _prefetchedOffset = null;
+      } else {
+        pageFuture = _fetcher(offset, pageSize);
+      }
+
+      final page = await pageFuture;
       if (!mounted || requestGen != _generation) return;
 
       final merged = _mergeUnique(state.items, page.items);
@@ -247,8 +286,14 @@ class PaginatedListNotifier<T> extends StateNotifier<PaginatedListState<T>> {
         fetchedCount: nextOffset,
         totalCount: page.totalCount ?? state.totalCount,
       );
+
+      if (nextHasMore) {
+        _triggerSilentPrefetch(nextOffset, requestGen);
+      }
     } catch (error) {
       if (!mounted || requestGen != _generation) return;
+      _prefetchedNextPage = null;
+      _prefetchedOffset = null;
       state = state.copyWith(
         isLoadingMore: false,
         loadMoreError: error,

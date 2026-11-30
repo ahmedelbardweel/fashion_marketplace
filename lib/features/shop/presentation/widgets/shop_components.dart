@@ -1390,6 +1390,7 @@ class ShopProductManageCard extends StatelessWidget {
                                     ProductCardDesign.imageInnerPadding,
                                 width: double.infinity,
                                 height: double.infinity,
+                                cacheWidth: 420,
                                 errorBuilder: (_, _, _) => Center(
                                   child: Text(
                                     'بدون صورة'.tr,
