@@ -833,7 +833,7 @@ class _ShopOffersScreenState extends ConsumerState<ShopOffersScreen> {
   @override
   Widget build(BuildContext context) {
     final shopState = ref.watch(myShopProvider);
-    final shop = shopState.asData?.value;
+    final shop = shopState.valueOrNull;
     final awaitingShop = shopState.isLoading && !shopState.hasValue;
     final productsState = awaitingShop
         ? const PaginatedListState<ShopProduct>(isInitialLoading: true)
@@ -844,7 +844,12 @@ class _ShopOffersScreenState extends ConsumerState<ShopOffersScreen> {
     return ShopScaffold(
       title: 'العروض'.tr,
       showBack: false,
-      body: !approved && !awaitingShop
+      body: shopState.hasError && !shopState.hasValue
+          ? AppEmpty(icon: AppIcons.error,
+              message: ref.read(shopRepositoryProvider).mapError(shopState.error!),
+              actionLabel: 'إعادة المحاولة'.tr,
+              onAction: () => ref.invalidate(myShopProvider))
+          : !approved && !awaitingShop
           ? ListView(
               padding: AppSpacing.page,
               children: [

@@ -17,15 +17,13 @@ import '../../../../core/widgets/app_filter_bar.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/app_skeleton.dart';
 import '../../../../core/widgets/loading_fixtures.dart';
-import '../../../../core/widgets/product_grid_card.dart';
-import '../../../../core/widgets/product_grid_skeleton.dart';
+import '../widgets/related_products_section.dart';
 import '../../../../router/routes.dart';
 import '../../../virtual_tryon/domain/tryon_quota.dart';
 import '../../../virtual_tryon/presentation/tryon_quota_provider.dart';
 import '../../domain/models/customer_product.dart';
 import '../providers/customer_providers.dart';
 import '../widgets/customer_shell.dart';
-import '../widgets/product_cart_sheet.dart';
 
 class ProductDetailsScreen extends ConsumerStatefulWidget {
   const ProductDetailsScreen({super.key, required this.productId});
@@ -40,14 +38,7 @@ class ProductDetailsScreen extends ConsumerStatefulWidget {
 class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
   final ScrollController _scrollController = ScrollController();
   late final PageController _galleryController = PageController();
-  final List<CustomerProduct> _recommendedProducts = [];
-  final Set<String> _recommendedIds = {};
-  bool _loadingMore = false;
-  bool _hasMore = true;
-  bool _similarLoaded = false;
-  int _generalOffset = 0;
   CustomerProduct? _anchorProduct;
-  static const int _pageSize = kProductPageSize;
 
   int _currentImageIndex = 0;
   String? _selectedColor;
@@ -67,7 +58,9 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
-    _networkSub = NetworkMonitorService.instance.onStatusChange.listen((online) {
+    _networkSub = NetworkMonitorService.instance.onStatusChange.listen((
+      online,
+    ) {
       if (!mounted || _isOnline == online) return;
       setState(() => _isOnline = online);
       if (online) {
@@ -158,198 +151,38 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
   }
 
   void _ensureRecommendationsStarted(CustomerProduct product) {
-    if (_anchorProduct?.id == product.id) return;
     _anchorProduct = product;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _loadMoreProducts();
-    });
   }
 
-  Set<String> _extractTokens(String? text) {
-    if (text == null || text.trim().isEmpty) return const {};
-    return text
-        .toLowerCase()
-        .replaceAll('أ', 'ا')
-        .replaceAll('إ', 'ا')
-        .replaceAll('آ', 'ا')
-        .replaceAll('ة', 'ه')
-        .replaceAll('ى', 'ي')
-        .split(RegExp(r'[\s\-_,،./\\()]+'))
-        .where((w) => w.length >= 2)
-        .toSet();
-  }
-
-  double _similarityScore(CustomerProduct candidate, CustomerProduct anchor) {
-    double score = 0;
-    if (anchor.categoryId != null &&
-        candidate.categoryId == anchor.categoryId) {
-      score += 60;
-    }
-
-    final anchorNameTokens = _extractTokens(anchor.name);
-    final candNameTokens = _extractTokens(candidate.name);
-    final sharedName = anchorNameTokens.intersection(candNameTokens).length;
-    score += sharedName * 20;
-
-    final anchorDescTokens = _extractTokens(anchor.description);
-    final candDescTokens = _extractTokens(candidate.description);
-    final sharedDesc = anchorDescTokens.intersection(candDescTokens).length;
-    score += sharedDesc.clamp(0, 4) * 5;
-
-    final anchorBrand = anchor.details['brand']?.toString().trim().toLowerCase();
-    final candBrand = candidate.details['brand']
-        ?.toString()
-        .trim()
-        .toLowerCase();
-    if (anchorBrand != null &&
-        anchorBrand.isNotEmpty &&
-        anchorBrand == candBrand) {
-      score += 12;
-    }
-
-    final anchorColors = anchor.availableColors
-        .map((c) => c.trim().toLowerCase())
-        .toSet();
-    final candColors = candidate.availableColors
-        .map((c) => c.trim().toLowerCase())
-        .toSet();
-    if (anchorColors.intersection(candColors).isNotEmpty) {
-      score += 8;
-    }
-
-    if (anchor.price > 0 && candidate.price > 0) {
-      final ratioDiff = (candidate.price - anchor.price).abs() / anchor.price;
-      if (ratioDiff <= 0.35) {
-        score += 10 * (1 - ratioDiff / 0.35);
-      }
-    }
-
-    if (candidate.shopId == anchor.shopId) {
-      score += 6;
-    }
-    if (candidate.totalStock > 0) {
-      score += 4;
-    }
-    return score;
-  }
-
-  Future<void> _loadMoreProducts() async {
-    final anchor = _anchorProduct;
-    if (anchor == null || _loadingMore || !_hasMore) return;
-    setState(() => _loadingMore = true);
-    try {
-      final repo = ref.read(customerRepositoryProvider);
-      final incoming = <CustomerProduct>[];
-
-      // Phase 1: Same category + sibling department + keyword-similar products FIRST
-      if (!_similarLoaded) {
-        _similarLoaded = true;
-        final candidates = <String, CustomerProduct>{};
-
-        if (anchor.categoryId != null && anchor.categoryId!.isNotEmpty) {
-          final sameCat = await repo.getProducts(
-            categoryId: anchor.categoryId,
-            excludeProductId: anchor.id,
-            limit: _pageSize,
-            offset: 0,
-          );
-          for (final item in sameCat) {
-            if (item.id != anchor.id) candidates[item.id] = item;
-          }
-
-          // Only query sibling subcategories under the same parent department
-          // if the direct category had fewer than _pageSize matches.
-          if (candidates.length < _pageSize) {
-            final allCats = await repo.getCategories();
-            final currentCat = allCats
-                .where((c) => c.id == anchor.categoryId)
-                .firstOrNull;
-            final parentId = currentCat?.parentId;
-            if (parentId != null && parentId.isNotEmpty) {
-              final deptItems = await repo.getProducts(
-                categoryId: parentId,
-                excludeProductId: anchor.id,
-                limit: _pageSize,
-                offset: 0,
-              );
-              for (final item in deptItems) {
-                if (item.id != anchor.id) {
-                  candidates.putIfAbsent(item.id, () => item);
-                }
-              }
-            }
-          }
-        }
-
-        final ranked = candidates.values.toList()
-          ..sort(
-            (a, b) => _similarityScore(b, anchor).compareTo(
-              _similarityScore(a, anchor),
-            ),
-          );
-        incoming.addAll(ranked);
-
-        // If fewer than a full page of same-category items exist, top up with general products
-        if (incoming.length < _pageSize) {
-          final general = await repo.getProducts(
-            excludeProductId: anchor.id,
-            limit: _pageSize,
-            offset: _generalOffset,
-          );
-          _generalOffset += general.length;
-          if (general.length < _pageSize) {
-            _hasMore = false;
-          }
-          general.sort(
-            (a, b) => _similarityScore(b, anchor).compareTo(
-              _similarityScore(a, anchor),
-            ),
-          );
-          incoming.addAll(general);
-        }
-      } else {
-        // Phase 2: Seamless pagination through remaining catalog products
-        final general = await repo.getProducts(
-          excludeProductId: anchor.id,
-          limit: _pageSize,
-          offset: _generalOffset,
-        );
-        _generalOffset += general.length;
-        if (general.length < _pageSize) {
-          _hasMore = false;
-        }
-        general.sort(
-          (a, b) => _similarityScore(b, anchor).compareTo(
-            _similarityScore(a, anchor),
-          ),
-        );
-        incoming.addAll(general);
-      }
-
-      if (!mounted) return;
-      setState(() {
-        for (final item in incoming) {
-          if (item.id != anchor.id && _recommendedIds.add(item.id)) {
-            _recommendedProducts.add(item);
-          }
-        }
-        _loadingMore = false;
-      });
-    } catch (_) {
-      if (mounted) setState(() => _loadingMore = false);
+  void _loadMoreProducts() {
+    final product = _anchorProduct;
+    final category = product?.categoryId;
+    if (product == null || category == null || category.isEmpty) return;
+    final provider = relatedProductsProvider((
+      categoryId: category,
+      productId: product.id,
+    ));
+    if (ref.exists(provider) && ref.read(provider).loadMoreError == null) {
+      unawaited(ref.read(provider.notifier).loadMore());
     }
   }
 
   void _setRecommendedFavorite(String productId, bool isFavorite) {
-    setState(() {
-      for (var i = 0; i < _recommendedProducts.length; i++) {
-        if (_recommendedProducts[i].id == productId) {
-          _recommendedProducts[i] = _recommendedProducts[i].copyWith(
-            isFavorite: isFavorite,
+    final product = _anchorProduct;
+    final category = product?.categoryId;
+    if (product == null || category == null || category.isEmpty) return;
+    final provider = relatedProductsProvider((
+      categoryId: category,
+      productId: product.id,
+    ));
+    if (ref.exists(provider)) {
+      ref
+          .read(provider.notifier)
+          .updateWhere(
+            (item) => item.id == productId,
+            (item) => item.copyWith(isFavorite: isFavorite),
           );
-        }
-      }
-    });
+    }
   }
 
   Future<void> _toggleFavorite(CustomerProduct product) async {
@@ -375,10 +208,8 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         fullscreenDialog: true,
-        builder: (_) => _FullscreenGalleryPage(
-          images: images,
-          initialIndex: initialIndex,
-        ),
+        builder: (_) =>
+            _FullscreenGalleryPage(images: images, initialIndex: initialIndex),
       ),
     );
   }
@@ -443,7 +274,8 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                                 ),
                                 const SizedBox(width: AppSpacing.xs),
                                 Text(
-                                  'تقييمات وآراء المشترين (${currentReviews.length})'.tr,
+                                  'تقييمات وآراء المشترين (${currentReviews.length})'
+                                      .tr,
                                   style: TextStyle(
                                     fontSize: 16,
                                     fontWeight: AppFont.bold,
@@ -544,7 +376,8 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                                         ?.copyWith(color: AppColors.text),
                                     decoration: InputDecoration(
                                       hintText:
-                                          'اكتب رأيك وتجربتك مع المقاس والجودة والخامة...'.tr,
+                                          'اكتب رأيك وتجربتك مع المقاس والجودة والخامة...'
+                                              .tr,
                                       filled: true,
                                       fillColor: AppColors.white,
                                       border: OutlineInputBorder(
@@ -619,7 +452,8 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                                                   if (context.mounted) {
                                                     showAppSnackBar(
                                                       context,
-                                                      'تمت إضافة تقييمك بنجاح'.tr,
+                                                      'تمت إضافة تقييمك بنجاح'
+                                                          .tr,
                                                     );
                                                   }
                                                 } catch (e) {
@@ -721,12 +555,19 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                                       ),
                                     ),
                                     const SizedBox(width: AppSpacing.xs),
-                                    for (final star in const [5, 4, 3, 2, 1]) ...[
+                                    for (final star in const [
+                                      5,
+                                      4,
+                                      3,
+                                      2,
+                                      1,
+                                    ]) ...[
                                       FilterChip(
                                         avatar: Icon(
                                           AppIcons.starFilled,
                                           size: 14,
-                                          color: ProductDetailsDesign.ratingStar,
+                                          color:
+                                              ProductDetailsDesign.ratingStar,
                                         ),
                                         label: Text(
                                           '$star (${currentReviews.where((r) => r.rating == star).length})',
@@ -735,12 +576,12 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                                         onSelected: (_) => setSheetState(
                                           () => reviewFilter =
                                               reviewFilter.rating == star
-                                                  ? reviewFilter.copyWith(
-                                                      clearRating: true,
-                                                    )
-                                                  : reviewFilter.copyWith(
-                                                      rating: star,
-                                                    ),
+                                              ? reviewFilter.copyWith(
+                                                  clearRating: true,
+                                                )
+                                              : reviewFilter.copyWith(
+                                                  rating: star,
+                                                ),
                                         ),
                                       ),
                                       const SizedBox(width: AppSpacing.xs),
@@ -758,7 +599,16 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                               ),
                             ],
                             const SizedBox(height: AppSpacing.sm),
-                            if (currentReviews.isEmpty)
+                            if (reviewsAsync.isLoading && !reviewsAsync.hasValue)
+                              const LinearProgressIndicator()
+                            else if (reviewsAsync.hasError && !reviewsAsync.hasValue)
+                              AppEmpty(
+                                icon: AppIcons.reviews,
+                                message: mapErrorToFailure(reviewsAsync.error!).message,
+                                actionLabel: 'إعادة المحاولة'.tr,
+                                onAction: () => ref.invalidate(productReviewsProvider(widget.productId)),
+                              )
+                            else if (currentReviews.isEmpty)
                               AppEmpty(
                                 icon: AppIcons.reviews,
                                 message:
@@ -895,8 +745,8 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
     if (_checkingTryon) return;
 
     // 1) Instant OS interface check first so offline tap responds immediately.
-    final hasInterface =
-        await NetworkMonitorService.instance.hasNetworkInterface();
+    final hasInterface = await NetworkMonitorService.instance
+        .hasNetworkInterface();
     if (!hasInterface) {
       NetworkMonitorService.instance.reportNetworkFailure();
       if (mounted) {
@@ -1017,7 +867,9 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
             (AppSpacing.sm * 2);
         final stageHeight = (screenHeight * 0.48).clamp(300.0, 460.0);
         final galleryHeight =
-            minGalleryHeight + stageHeight + ProductDetailsDesign.contentOverlap;
+            minGalleryHeight +
+            stageHeight +
+            ProductDetailsDesign.contentOverlap;
         _heroCollapseExtent = (galleryHeight - minGalleryHeight).clamp(
           1.0,
           double.infinity,
@@ -1027,7 +879,9 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
         final specFields = <MapEntry<String, String>>[];
         if (product.categoryName != null &&
             product.categoryName!.trim().isNotEmpty) {
-          specFields.add(MapEntry('التصنيف'.tr, product.categoryName!.trim().tr));
+          specFields.add(
+            MapEntry('التصنيف'.tr, product.categoryName!.trim().tr),
+          );
         }
         for (final field in {
           'brand': 'الماركة'.tr,
@@ -1049,125 +903,603 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
         return AnnotatedRegion<SystemUiOverlayStyle>(
           value: SystemUiOverlayStyle(
             statusBarColor: Colors.transparent,
-            statusBarIconBrightness:
-                useDarkStatusIcons ? Brightness.dark : Brightness.light,
-            statusBarBrightness:
-                useDarkStatusIcons ? Brightness.light : Brightness.dark,
+            statusBarIconBrightness: useDarkStatusIcons
+                ? Brightness.dark
+                : Brightness.light,
+            statusBarBrightness: useDarkStatusIcons
+                ? Brightness.light
+                : Brightness.dark,
           ),
           child: Scaffold(
             backgroundColor: ProductDetailsDesign.pageBackground,
-          body: Stack(
-            children: [
-              // 1) Main Scrollable Content (Collapsing Hero Gallery + Editorial Sheet)
-              AppRefreshIndicator(
-                edgeOffset: topPadding + ProductDetailsDesign.floatingButtonSize + AppSpacing.sm,
-                onRefresh: () => Future.wait([
-                  ref.refresh(
-                    customerProductDetailsProvider(widget.productId).future,
-                  ),
-                  ref.refresh(productReviewsProvider(widget.productId).future),
-                  ref.read(tryonQuotaProvider.notifier).refresh(),
-                ]),
-                child: NotificationListener<ScrollNotification>(
-                  onNotification: _handleHeroSnapNotification,
-                  child: CustomScrollView(
-                  controller: _scrollController,
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  slivers: [
-                    SliverPersistentHeader(
-                      pinned: true,
-                      delegate: _HeroGallerySliverDelegate(
-                        maxHeight: galleryHeight,
-                        minHeight: minGalleryHeight,
-                        product: product,
-                        galleryController: _galleryController,
-                        currentImageIndex: _currentImageIndex,
-                        onPageChanged: (index) =>
-                            setState(() => _currentImageIndex = index),
-                        onOpenFullscreen: (index) => _openFullScreenGallery(
-                          context,
-                          product.images,
-                          index,
-                        ),
-                      ),
+            body: Stack(
+              children: [
+                // 1) Main Scrollable Content (Collapsing Hero Gallery + Editorial Sheet)
+                AppRefreshIndicator(
+                  edgeOffset:
+                      topPadding +
+                      ProductDetailsDesign.floatingButtonSize +
+                      AppSpacing.sm,
+                  onRefresh: () => Future.wait([
+                    ref.refresh(
+                      customerProductDetailsProvider(widget.productId).future,
                     ),
-                    SliverToBoxAdapter(
-                      child: Container(
-                        color: ProductDetailsDesign.contentBackground,
-                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // Thumbnail Strip (when multiple images exist)
-                            if (product.images.length > 1) ...[
-                              SizedBox(
-                                height: ProductDetailsDesign.thumbSize,
-                                child: ListView.separated(
-                                  scrollDirection: Axis.horizontal,
-                                  itemCount: product.images.length,
-                                  separatorBuilder: (_, _) => const SizedBox(
-                                    width: ProductDetailsDesign.thumbSpacing,
+                    ref.refresh(
+                      productReviewsProvider(widget.productId).future,
+                    ),
+                    ref.read(tryonQuotaProvider.notifier).refresh(),
+                  ]),
+                  child: NotificationListener<ScrollNotification>(
+                    onNotification: _handleHeroSnapNotification,
+                    child: CustomScrollView(
+                      controller: _scrollController,
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      slivers: [
+                        SliverPersistentHeader(
+                          pinned: true,
+                          delegate: _HeroGallerySliverDelegate(
+                            maxHeight: galleryHeight,
+                            minHeight: minGalleryHeight,
+                            product: product,
+                            galleryController: _galleryController,
+                            currentImageIndex: _currentImageIndex,
+                            onPageChanged: (index) =>
+                                setState(() => _currentImageIndex = index),
+                            onOpenFullscreen: (index) => _openFullScreenGallery(
+                              context,
+                              product.images,
+                              index,
+                            ),
+                          ),
+                        ),
+                        SliverToBoxAdapter(
+                          child: Container(
+                            color: ProductDetailsDesign.contentBackground,
+                            padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                // Thumbnail Strip (when multiple images exist)
+                                if (product.images.length > 1) ...[
+                                  SizedBox(
+                                    height: ProductDetailsDesign.thumbSize,
+                                    child: ListView.separated(
+                                      scrollDirection: Axis.horizontal,
+                                      itemCount: product.images.length,
+                                      separatorBuilder: (_, _) =>
+                                          const SizedBox(
+                                            width: ProductDetailsDesign
+                                                .thumbSpacing,
+                                          ),
+                                      itemBuilder: (context, idx) {
+                                        final active =
+                                            idx == _currentImageIndex;
+                                        return GestureDetector(
+                                          onTap: AppHaptics.action(() {
+                                            setState(
+                                              () => _currentImageIndex = idx,
+                                            );
+                                            _galleryController.animateToPage(
+                                              idx,
+                                              duration: AppMotion.normal,
+                                              curve: AppMotion.curve,
+                                            );
+                                          }),
+                                          child: AnimatedContainer(
+                                            duration: AppMotion.fast,
+                                            width:
+                                                ProductDetailsDesign.thumbSize,
+                                            height:
+                                                ProductDetailsDesign.thumbSize,
+                                            decoration: BoxDecoration(
+                                              gradient: ProductDetailsDesign
+                                                  .studioGradient,
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                    ProductDetailsDesign
+                                                        .thumbRadius,
+                                                  ),
+                                            ),
+                                            foregroundDecoration: BoxDecoration(
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                    ProductDetailsDesign
+                                                        .thumbRadius,
+                                                  ),
+                                              border: Border.all(
+                                                color: active
+                                                    ? ProductDetailsDesign
+                                                          .thumbActiveBorder
+                                                    : ProductDetailsDesign
+                                                          .thumbBorder,
+                                                width: active
+                                                    ? ProductDetailsDesign
+                                                          .thumbActiveBorderWidth
+                                                    : 1,
+                                              ),
+                                            ),
+                                            clipBehavior: Clip.antiAlias,
+                                            child: AppNetworkImage(
+                                              product.images[idx].filePath,
+                                              fit: BoxFit.contain,
+                                              width: double.infinity,
+                                              height: double.infinity,
+                                              contentPadding:
+                                                  const EdgeInsets.all(4),
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                    ),
                                   ),
-                                  itemBuilder: (context, idx) {
-                                    final active = idx == _currentImageIndex;
-                                    return GestureDetector(
-                                      onTap: AppHaptics.action(() {
-                                        setState(
-                                          () => _currentImageIndex = idx,
-                                        );
-                                        _galleryController.animateToPage(
-                                          idx,
-                                          duration: AppMotion.normal,
-                                          curve: AppMotion.curve,
-                                        );
-                                      }),
-                                      child: AnimatedContainer(
-                                        duration: AppMotion.fast,
-                                        width: ProductDetailsDesign.thumbSize,
-                                        height: ProductDetailsDesign.thumbSize,
-                                        decoration: BoxDecoration(
-                                          gradient: ProductDetailsDesign
-                                              .studioGradient,
-                                          borderRadius: BorderRadius.circular(
-                                            ProductDetailsDesign.thumbRadius,
+                                  const SizedBox(height: AppSpacing.md),
+                                ],
+
+                                // Brand / Shop Row + Rating Pill
+                                Row(
+                                  children: [
+                                    InkWell(
+                                      onTap: AppHaptics.action(
+                                        () => context.push(
+                                          AppRoutes.customerShopProfilePath(
+                                            product.shopId,
                                           ),
-                                        ),
-                                        foregroundDecoration: BoxDecoration(
-                                          borderRadius: BorderRadius.circular(
-                                            ProductDetailsDesign.thumbRadius,
-                                          ),
-                                          border: Border.all(
-                                            color: active
-                                                ? ProductDetailsDesign
-                                                      .thumbActiveBorder
-                                                : ProductDetailsDesign
-                                                      .thumbBorder,
-                                            width: active
-                                                ? ProductDetailsDesign
-                                                      .thumbActiveBorderWidth
-                                                : 1,
-                                          ),
-                                        ),
-                                        clipBehavior: Clip.antiAlias,
-                                        child: AppNetworkImage(
-                                          product.images[idx].filePath,
-                                          fit: BoxFit.contain,
-                                          width: double.infinity,
-                                          height: double.infinity,
-                                          contentPadding:
-                                              const EdgeInsets.all(4),
                                         ),
                                       ),
-                                    );
-                                  },
+                                      borderRadius: BorderRadius.circular(
+                                        AppRadii.xs,
+                                      ),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 2,
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              AppIcons.shop,
+                                              size: 16,
+                                              color: AppColors.icon,
+                                            ),
+                                            const SizedBox(width: 5),
+                                            Text(
+                                              product.shopName,
+                                              style: TextStyle(
+                                                fontSize: ProductDetailsDesign
+                                                    .shopNameSize,
+                                                fontWeight: ProductDetailsDesign
+                                                    .shopNameWeight,
+                                                color: ProductDetailsDesign
+                                                    .shopNameColor,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 2),
+                                            Icon(
+                                              AppIcons.forward,
+                                              size: 16,
+                                              color: ProductDetailsDesign
+                                                  .shopNameColor,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                    const Spacer(),
+                                    InkWell(
+                                      onTap: AppHaptics.action(
+                                        () => _openFullReviewsBottomSheet(
+                                          context,
+                                          product,
+                                          reviews,
+                                        ),
+                                      ),
+                                      borderRadius: BorderRadius.circular(
+                                        AppRadii.pill,
+                                      ),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.surfaceAlt,
+                                          borderRadius: BorderRadius.circular(
+                                            AppRadii.pill,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              AppIcons.starFilled,
+                                              size: ProductDetailsDesign
+                                                  .ratingStarSize,
+                                              color: ProductDetailsDesign
+                                                  .ratingStar,
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              product.ratingAvg.toStringAsFixed(
+                                                1,
+                                              ),
+                                              style: TextStyle(
+                                                fontSize: ProductDetailsDesign
+                                                    .ratingTextSize,
+                                                fontWeight: AppFont.bold,
+                                                color: AppColors.text,
+                                              ),
+                                            ),
+                                            Text(
+                                              ' (${product.ratingCount})',
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                color: AppColors.textMuted,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ),
-                              const SizedBox(height: AppSpacing.md),
-                            ],
 
-                            // Brand / Shop Row + Rating Pill
-                            Row(
-                              children: [
+                                const SizedBox(height: AppSpacing.xs),
+
+                                // Product Title
+                                Text(
+                                  product.name,
+                                  style: TextStyle(
+                                    fontSize: ProductDetailsDesign.titleSize,
+                                    fontWeight:
+                                        ProductDetailsDesign.titleWeight,
+                                    color: ProductDetailsDesign.titleColor,
+                                    height: 1.35,
+                                  ),
+                                ),
+
+                                const SizedBox(height: AppSpacing.sm),
+
+                                // Price + Original Price + Discount Badge + Stock Status Pill
+                                Wrap(
+                                  spacing: AppSpacing.sm,
+                                  runSpacing: AppSpacing.xs,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Text(
+                                      AppFormat.price(product.price),
+                                      style: TextStyle(
+                                        fontSize:
+                                            ProductDetailsDesign.priceSize,
+                                        fontWeight:
+                                            ProductDetailsDesign.priceWeight,
+                                        color: ProductDetailsDesign.priceColor,
+                                      ),
+                                    ),
+                                    if (product.hasOffer &&
+                                        product.originalPrice != null) ...[
+                                      Text(
+                                        AppFormat.price(product.originalPrice!),
+                                        style: TextStyle(
+                                          fontSize:
+                                              ProductDetailsDesign.priceSize -
+                                              8,
+                                          fontWeight: AppFont.medium,
+                                          color: AppColors.textMuted,
+                                          decoration:
+                                              TextDecoration.lineThrough,
+                                          decorationColor: AppColors.textMuted,
+                                        ),
+                                      ),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 3,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.error,
+                                          borderRadius: BorderRadius.circular(
+                                            AppRadii.pill,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          '-${product.discountPercent}%',
+                                          style: const TextStyle(
+                                            color: AppPalette.white,
+                                            fontSize: 11.5,
+                                            fontWeight: AppFont.bold,
+                                            height: 1.1,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                    _StockBadge(stock: currentStock),
+                                    if (product.categoryName != null &&
+                                        product.categoryName!.trim().isNotEmpty)
+                                      InkWell(
+                                        onTap: product.categoryId == null
+                                            ? null
+                                            : AppHaptics.action(() {
+                                                ref
+                                                    .read(
+                                                      productFilterProvider
+                                                          .notifier,
+                                                    )
+                                                    .state = ProductFilter(
+                                                  categoryId:
+                                                      product.categoryId,
+                                                );
+                                                context.push(
+                                                  AppRoutes.customerCatalog,
+                                                );
+                                              }),
+                                        borderRadius: BorderRadius.circular(
+                                          AppRadii.pill,
+                                        ),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.surfaceAlt,
+                                            borderRadius: BorderRadius.circular(
+                                              AppRadii.pill,
+                                            ),
+                                            border: Border.all(
+                                              color: AppColors.border,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            product.categoryName!.trim().tr,
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: AppFont.semiBold,
+                                              color: AppColors.textSecondary,
+                                              height: 1.1,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+
+                                const SizedBox(
+                                  height: ProductDetailsDesign.sectionSpacing,
+                                ),
+                                const Divider(height: 1),
+
+                                // Color & Size Selection (circles only, 50/50 split with full-height centered divider)
+                                if (product.availableColors.isNotEmpty ||
+                                    allSizes.isNotEmpty)
+                                  IntrinsicHeight(
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        if (product.availableColors.isNotEmpty)
+                                          Expanded(
+                                            child: Padding(
+                                              padding:
+                                                  EdgeInsetsDirectional.fromSTEB(
+                                                    0,
+                                                    14,
+                                                    allSizes.isNotEmpty
+                                                        ? 14
+                                                        : 0,
+                                                    14,
+                                                  ),
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    'حدد اللون'.tr,
+                                                    style: TextStyle(
+                                                      fontSize: 12.5,
+                                                      fontWeight:
+                                                          AppFont.semiBold,
+                                                      color:
+                                                          AppColors.textMuted,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 10),
+                                                  Wrap(
+                                                    spacing: 8,
+                                                    runSpacing: 8,
+                                                    children: product
+                                                        .availableColors
+                                                        .map((clr) {
+                                                          final isSelected =
+                                                              _selectedColor ==
+                                                              clr;
+                                                          return ColorSwatchCircle(
+                                                            colorName: clr,
+                                                            selected:
+                                                                isSelected,
+                                                            size: 30,
+                                                            onTap: () {
+                                                              setState(() {
+                                                                _selectedColor =
+                                                                    clr;
+                                                                _selectedSize =
+                                                                    null;
+                                                              });
+                                                            },
+                                                          );
+                                                        })
+                                                        .toList(),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        if (product
+                                                .availableColors
+                                                .isNotEmpty &&
+                                            allSizes.isNotEmpty)
+                                          VerticalDivider(
+                                            width: 1,
+                                            thickness: 1,
+                                            color: AppColors.divider,
+                                          ),
+                                        if (allSizes.isNotEmpty)
+                                          Expanded(
+                                            child: Padding(
+                                              padding:
+                                                  EdgeInsetsDirectional.fromSTEB(
+                                                    product
+                                                            .availableColors
+                                                            .isNotEmpty
+                                                        ? 14
+                                                        : 0,
+                                                    14,
+                                                    0,
+                                                    14,
+                                                  ),
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    'حدد القياس'.tr,
+                                                    style: TextStyle(
+                                                      fontSize: 12.5,
+                                                      fontWeight:
+                                                          AppFont.semiBold,
+                                                      color:
+                                                          AppColors.textMuted,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 10),
+                                                  Wrap(
+                                                    spacing: 6,
+                                                    runSpacing: 8,
+                                                    children: allSizes.map((
+                                                      sz,
+                                                    ) {
+                                                      final available =
+                                                          matchingSizes
+                                                              .contains(sz);
+                                                      final isSelected =
+                                                          _selectedSize == sz;
+                                                      return SizeSwatchCircle(
+                                                        label: sz,
+                                                        selected: isSelected,
+                                                        enabled: available,
+                                                        size: 36,
+                                                        onTap: available
+                                                            ? () => setState(
+                                                                () =>
+                                                                    _selectedSize =
+                                                                        sz,
+                                                              )
+                                                            : null,
+                                                      );
+                                                    }).toList(),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+
+                                // Accordion Sections: Description & Specifications
+                                const Divider(height: 1),
+                                if (product.description?.trim().isNotEmpty ??
+                                    false)
+                                  Builder(
+                                    builder: (_) {
+                                      final descEn = product
+                                          .details['description_en']
+                                          ?.toString()
+                                          .trim();
+                                      final rawDesc =
+                                          (AppLang.isEn &&
+                                              descEn != null &&
+                                              descEn.isNotEmpty)
+                                          ? descEn
+                                          : product.description!.trim().tr;
+                                      final isArabicDesc = RegExp(
+                                        r'[\u0600-\u06FF]',
+                                      ).hasMatch(rawDesc);
+                                      return _DetailAccordion(
+                                        title: 'وصف القطعة'.tr,
+                                        icon: AppIcons.notes,
+                                        initiallyExpanded: true,
+                                        child: SizedBox(
+                                          width: double.infinity,
+                                          child: Text(
+                                            rawDesc,
+                                            textDirection: isArabicDesc
+                                                ? TextDirection.rtl
+                                                : TextDirection.ltr,
+                                            textAlign: TextAlign.start,
+                                            style: TextStyle(
+                                              fontSize: ProductDetailsDesign
+                                                  .bodyTextSize,
+                                              color: ProductDetailsDesign
+                                                  .bodyTextColor,
+                                              height: 1.65,
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                if (specFields.isNotEmpty)
+                                  _DetailAccordion(
+                                    title: 'المواصفات والخامة والعناية'.tr,
+                                    icon: AppIcons.ruler,
+                                    initiallyExpanded:
+                                        product.description?.trim().isEmpty ??
+                                        true,
+                                    child: Column(
+                                      children: [
+                                        for (final entry in specFields)
+                                          Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              vertical: 6,
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                SizedBox(
+                                                  width: 110,
+                                                  child: Text(
+                                                    entry.key,
+                                                    style: TextStyle(
+                                                      fontSize: 13,
+                                                      color:
+                                                          ProductDetailsDesign
+                                                              .specLabelColor,
+                                                    ),
+                                                  ),
+                                                ),
+                                                Expanded(
+                                                  child: Text(
+                                                    entry.value,
+                                                    style: TextStyle(
+                                                      fontSize: 13,
+                                                      fontWeight:
+                                                          ProductDetailsDesign
+                                                              .specValueWeight,
+                                                      color:
+                                                          ProductDetailsDesign
+                                                              .specValueColor,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+
+                                const SizedBox(height: AppSpacing.lg),
+
+                                // Seller Card
                                 InkWell(
                                   onTap: AppHaptics.action(
                                     () => context.push(
@@ -1177,44 +1509,94 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                                     ),
                                   ),
                                   borderRadius: BorderRadius.circular(
-                                    AppRadii.xs,
+                                    ProductDetailsDesign.shopCardRadius,
                                   ),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 2,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(
+                                      AppSpacing.md,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.white,
+                                      borderRadius: BorderRadius.circular(
+                                        ProductDetailsDesign.shopCardRadius,
+                                      ),
+                                      border: Border.all(
+                                        color:
+                                            ProductDetailsDesign.shopCardBorder,
+                                      ),
                                     ),
                                     child: Row(
-                                      mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        Icon(
-                                          AppIcons.shop,
-                                          size: 16,
-                                          color: AppColors.icon,
-                                        ),
-                                        const SizedBox(width: 5),
-                                        Text(
-                                          product.shopName,
-                                          style: TextStyle(
-                                            fontSize: ProductDetailsDesign
-                                                .shopNameSize,
-                                            fontWeight: ProductDetailsDesign
-                                                .shopNameWeight,
-                                            color: ProductDetailsDesign
-                                                .shopNameColor,
+                                        Container(
+                                          width:
+                                              ProductDetailsDesign.shopLogoSize,
+                                          height:
+                                              ProductDetailsDesign.shopLogoSize,
+                                          decoration: BoxDecoration(
+                                            color: AppColors.surfaceAlt,
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: Icon(
+                                            AppIcons.shopActive,
+                                            color: AppColors.icon,
+                                            size: 22,
                                           ),
                                         ),
-                                        const SizedBox(width: 2),
-                                        Icon(
-                                          AppIcons.forward,
-                                          size: 16,
-                                          color: ProductDetailsDesign
-                                              .shopNameColor,
+                                        const SizedBox(width: AppSpacing.md),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                'يباع بواسطة'.tr,
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  color: AppColors.textMuted,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                product.shopName,
+                                                style: TextStyle(
+                                                  fontSize: 15,
+                                                  fontWeight: AppFont.bold,
+                                                  color: AppColors.text,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 8,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.surfaceAlt,
+                                            borderRadius: BorderRadius.circular(
+                                              AppRadii.pill,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            'زيارة المتجر'.tr,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: AppFont.bold,
+                                              color: AppColors.text,
+                                            ),
+                                          ),
                                         ),
                                       ],
                                     ),
                                   ),
                                 ),
-                                const Spacer(),
+
+                                const SizedBox(
+                                  height: ProductDetailsDesign.sectionSpacing,
+                                ),
+
+                                // Customer Reviews Preview Card (tapping opens full reviews & add-review sheet)
                                 InkWell(
                                   onTap: AppHaptics.action(
                                     () => _openFullReviewsBottomSheet(
@@ -1224,960 +1606,444 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                                     ),
                                   ),
                                   borderRadius: BorderRadius.circular(
-                                    AppRadii.pill,
+                                    ProductDetailsDesign.reviewCardRadius,
                                   ),
                                   child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 5,
+                                    padding: const EdgeInsets.all(
+                                      AppSpacing.md,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: AppColors.surfaceAlt,
+                                      color: AppColors.surfaceSubtle,
                                       borderRadius: BorderRadius.circular(
-                                        AppRadii.pill,
+                                        ProductDetailsDesign.reviewCardRadius,
+                                      ),
+                                      border: Border.all(
+                                        color: ProductDetailsDesign
+                                            .reviewCardBorder,
                                       ),
                                     ),
                                     child: Row(
-                                      mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        Icon(
-                                          AppIcons.starFilled,
-                                          size: ProductDetailsDesign
-                                              .ratingStarSize,
-                                          color: ProductDetailsDesign
-                                              .ratingStar,
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          product.ratingAvg.toStringAsFixed(1),
-                                          style: TextStyle(
-                                            fontSize: ProductDetailsDesign
-                                                .ratingTextSize,
-                                            fontWeight: AppFont.bold,
-                                            color: AppColors.text,
-                                          ),
-                                        ),
-                                        Text(
-                                          ' (${product.ratingCount})',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            color: AppColors.textMuted,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-
-                            const SizedBox(height: AppSpacing.xs),
-
-                            // Product Title
-                            Text(
-                              product.name,
-                              style: TextStyle(
-                                fontSize: ProductDetailsDesign.titleSize,
-                                fontWeight: ProductDetailsDesign.titleWeight,
-                                color: ProductDetailsDesign.titleColor,
-                                height: 1.35,
-                              ),
-                            ),
-
-                            const SizedBox(height: AppSpacing.sm),
-
-                            // Price + Original Price + Discount Badge + Stock Status Pill
-                            Wrap(
-                              spacing: AppSpacing.sm,
-                              runSpacing: AppSpacing.xs,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                Text(
-                                  AppFormat.price(product.price),
-                                  style: TextStyle(
-                                    fontSize: ProductDetailsDesign.priceSize,
-                                    fontWeight:
-                                        ProductDetailsDesign.priceWeight,
-                                    color: ProductDetailsDesign.priceColor,
-                                  ),
-                                ),
-                                if (product.hasOffer &&
-                                    product.originalPrice != null) ...[
-                                  Text(
-                                    AppFormat.price(product.originalPrice!),
-                                    style: TextStyle(
-                                      fontSize:
-                                          ProductDetailsDesign.priceSize - 8,
-                                      fontWeight: AppFont.medium,
-                                      color: AppColors.textMuted,
-                                      decoration: TextDecoration.lineThrough,
-                                      decorationColor: AppColors.textMuted,
-                                    ),
-                                  ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 3,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.error,
-                                      borderRadius: BorderRadius.circular(
-                                        AppRadii.pill,
-                                      ),
-                                    ),
-                                    child: Text(
-                                      '-${product.discountPercent}%',
-                                      style: const TextStyle(
-                                        color: AppPalette.white,
-                                        fontSize: 11.5,
-                                        fontWeight: AppFont.bold,
-                                        height: 1.1,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                                _StockBadge(stock: currentStock),
-                                if (product.categoryName != null &&
-                                    product.categoryName!.trim().isNotEmpty)
-                                  InkWell(
-                                    onTap: product.categoryId == null
-                                        ? null
-                                        : AppHaptics.action(() {
-                                            ref
-                                                .read(
-                                                  productFilterProvider
-                                                      .notifier,
-                                                )
-                                                .state = ProductFilter(
-                                              categoryId: product.categoryId,
-                                            );
-                                            context.push(
-                                              AppRoutes.customerCatalog,
-                                            );
-                                          }),
-                                    borderRadius: BorderRadius.circular(
-                                      AppRadii.pill,
-                                    ),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 5,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.surfaceAlt,
-                                        borderRadius: BorderRadius.circular(
-                                          AppRadii.pill,
-                                        ),
-                                        border: Border.all(
-                                          color: AppColors.border,
-                                        ),
-                                      ),
-                                      child: Text(
-                                        product.categoryName!.trim().tr,
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: AppFont.semiBold,
-                                          color: AppColors.textSecondary,
-                                          height: 1.1,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-
-                            const SizedBox(
-                              height: ProductDetailsDesign.sectionSpacing,
-                            ),
-                            const Divider(height: 1),
-
-                            // Color & Size Selection (circles only, 50/50 split with full-height centered divider)
-                            if (product.availableColors.isNotEmpty ||
-                                allSizes.isNotEmpty)
-                              IntrinsicHeight(
-                                child: Row(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    if (product.availableColors.isNotEmpty)
-                                      Expanded(
-                                        child: Padding(
-                                          padding: EdgeInsetsDirectional.fromSTEB(
-                                            0,
-                                            14,
-                                            allSizes.isNotEmpty ? 14 : 0,
-                                            14,
-                                          ),
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                'حدد اللون'.tr,
-                                                style: TextStyle(
-                                                  fontSize: 12.5,
-                                                  fontWeight: AppFont.semiBold,
-                                                  color: AppColors.textMuted,
-                                                ),
-                                              ),
-                                              const SizedBox(height: 10),
-                                              Wrap(
-                                                spacing: 8,
-                                                runSpacing: 8,
-                                                children: product
-                                                    .availableColors
-                                                    .map((clr) {
-                                                      final isSelected =
-                                                          _selectedColor == clr;
-                                                      return ColorSwatchCircle(
-                                                        colorName: clr,
-                                                        selected: isSelected,
-                                                        size: 30,
-                                                        onTap: () {
-                                                          setState(() {
-                                                            _selectedColor =
-                                                                clr;
-                                                            _selectedSize =
-                                                                null;
-                                                          });
-                                                        },
-                                                      );
-                                                    })
-                                                    .toList(),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    if (product.availableColors.isNotEmpty &&
-                                        allSizes.isNotEmpty)
-                                      VerticalDivider(
-                                        width: 1,
-                                        thickness: 1,
-                                        color: AppColors.divider,
-                                      ),
-                                    if (allSizes.isNotEmpty)
-                                      Expanded(
-                                        child: Padding(
-                                          padding: EdgeInsetsDirectional.fromSTEB(
-                                            product.availableColors.isNotEmpty
-                                                ? 14
-                                                : 0,
-                                            14,
-                                            0,
-                                            14,
-                                          ),
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                'حدد القياس'.tr,
-                                                style: TextStyle(
-                                                  fontSize: 12.5,
-                                                  fontWeight: AppFont.semiBold,
-                                                  color: AppColors.textMuted,
-                                                ),
-                                              ),
-                                              const SizedBox(height: 10),
-                                              Wrap(
-                                                spacing: 6,
-                                                runSpacing: 8,
-                                                children: allSizes.map((sz) {
-                                                  final available =
-                                                      matchingSizes.contains(
-                                                        sz,
-                                                      );
-                                                  final isSelected =
-                                                      _selectedSize == sz;
-                                                  return SizeSwatchCircle(
-                                                    label: sz,
-                                                    selected: isSelected,
-                                                    enabled: available,
-                                                    size: 36,
-                                                    onTap: available
-                                                        ? () => setState(
-                                                            () =>
-                                                                _selectedSize =
-                                                                    sz,
-                                                          )
-                                                        : null,
-                                                  );
-                                                }).toList(),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-
-                            // Accordion Sections: Description & Specifications
-                            const Divider(height: 1),
-                            if (product.description?.trim().isNotEmpty ?? false)
-                              Builder(
-                                builder: (_) {
-                                  final descEn = product
-                                      .details['description_en']
-                                      ?.toString()
-                                      .trim();
-                                  final rawDesc =
-                                      (AppLang.isEn &&
-                                          descEn != null &&
-                                          descEn.isNotEmpty)
-                                      ? descEn
-                                      : product.description!.trim().tr;
-                                  final isArabicDesc = RegExp(
-                                    r'[\u0600-\u06FF]',
-                                  ).hasMatch(rawDesc);
-                                  return _DetailAccordion(
-                                    title: 'وصف القطعة'.tr,
-                                    icon: AppIcons.notes,
-                                    initiallyExpanded: true,
-                                    child: SizedBox(
-                                      width: double.infinity,
-                                      child: Text(
-                                        rawDesc,
-                                        textDirection: isArabicDesc
-                                            ? TextDirection.rtl
-                                            : TextDirection.ltr,
-                                        textAlign: TextAlign.start,
-                                        style: TextStyle(
-                                          fontSize: ProductDetailsDesign
-                                              .bodyTextSize,
-                                          color: ProductDetailsDesign
-                                              .bodyTextColor,
-                                          height: 1.65,
-                                        ),
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
-                            if (specFields.isNotEmpty)
-                              _DetailAccordion(
-                                title: 'المواصفات والخامة والعناية'.tr,
-                                icon: AppIcons.ruler,
-                                initiallyExpanded:
-                                    product.description?.trim().isEmpty ?? true,
-                                child: Column(
-                                  children: [
-                                    for (final entry in specFields)
-                                      Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          vertical: 6,
-                                        ),
-                                        child: Row(
+                                        Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.center,
                                           children: [
-                                            SizedBox(
-                                              width: 110,
-                                              child: Text(
-                                                entry.key,
-                                                style: TextStyle(
-                                                  fontSize: 13,
-                                                  color: ProductDetailsDesign
-                                                      .specLabelColor,
-                                                ),
+                                            Text(
+                                              product.ratingAvg.toStringAsFixed(
+                                                1,
+                                              ),
+                                              style: TextStyle(
+                                                fontSize: 28,
+                                                fontWeight: AppFont.extraBold,
+                                                color: AppColors.text,
                                               ),
                                             ),
-                                            Expanded(
-                                              child: Text(
-                                                entry.value,
-                                                style: TextStyle(
-                                                  fontSize: 13,
-                                                  fontWeight:
-                                                      ProductDetailsDesign
-                                                          .specValueWeight,
+                                            Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: List.generate(5, (i) {
+                                                return Icon(
+                                                  i < product.ratingAvg.round()
+                                                      ? AppIcons.starFilled
+                                                      : AppIcons.star,
+                                                  size: 15,
                                                   color: ProductDetailsDesign
-                                                      .specValueColor,
-                                                ),
-                                              ),
+                                                      .ratingStar,
+                                                );
+                                              }),
                                             ),
                                           ],
                                         ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-
-                            const SizedBox(height: AppSpacing.lg),
-
-                            // Seller Card
-                            InkWell(
-                              onTap: AppHaptics.action(
-                                () => context.push(
-                                  AppRoutes.customerShopProfilePath(
-                                    product.shopId,
-                                  ),
-                                ),
-                              ),
-                              borderRadius: BorderRadius.circular(
-                                ProductDetailsDesign.shopCardRadius,
-                              ),
-                              child: Container(
-                                padding: const EdgeInsets.all(AppSpacing.md),
-                                decoration: BoxDecoration(
-                                  color: AppColors.white,
-                                  borderRadius: BorderRadius.circular(
-                                    ProductDetailsDesign.shopCardRadius,
-                                  ),
-                                  border: Border.all(
-                                    color: ProductDetailsDesign.shopCardBorder,
-                                  ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      width: ProductDetailsDesign.shopLogoSize,
-                                      height: ProductDetailsDesign.shopLogoSize,
-                                      decoration: BoxDecoration(
-                                        color: AppColors.surfaceAlt,
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: Icon(
-                                        AppIcons.shopActive,
-                                        color: AppColors.icon,
-                                        size: 22,
-                                      ),
-                                    ),
-                                    const SizedBox(width: AppSpacing.md),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            'يباع بواسطة'.tr,
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              color: AppColors.textMuted,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            product.shopName,
-                                            style: TextStyle(
-                                              fontSize: 15,
-                                              fontWeight: AppFont.bold,
-                                              color: AppColors.text,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 8,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.surfaceAlt,
-                                        borderRadius: BorderRadius.circular(
-                                          AppRadii.pill,
-                                        ),
-                                      ),
-                                      child: Text(
-                                        'زيارة المتجر'.tr,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: AppFont.bold,
-                                          color: AppColors.text,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-
-                            const SizedBox(
-                              height: ProductDetailsDesign.sectionSpacing,
-                            ),
-
-                            // Customer Reviews Preview Card (tapping opens full reviews & add-review sheet)
-                            InkWell(
-                              onTap: AppHaptics.action(
-                                () => _openFullReviewsBottomSheet(
-                                  context,
-                                  product,
-                                  reviews,
-                                ),
-                              ),
-                              borderRadius: BorderRadius.circular(
-                                ProductDetailsDesign.reviewCardRadius,
-                              ),
-                              child: Container(
-                                padding: const EdgeInsets.all(AppSpacing.md),
-                                decoration: BoxDecoration(
-                                  color: AppColors.surfaceSubtle,
-                                  borderRadius: BorderRadius.circular(
-                                    ProductDetailsDesign.reviewCardRadius,
-                                  ),
-                                  border: Border.all(
-                                    color:
-                                        ProductDetailsDesign.reviewCardBorder,
-                                  ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.center,
-                                      children: [
-                                        Text(
-                                          product.ratingAvg.toStringAsFixed(1),
-                                          style: TextStyle(
-                                            fontSize: 28,
-                                            fontWeight: AppFont.extraBold,
-                                            color: AppColors.text,
+                                        const SizedBox(width: AppSpacing.md),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                'شاركنا تجربتك مع القطعة'.tr,
+                                                style: TextStyle(
+                                                  fontSize: 14,
+                                                  fontWeight: AppFont.bold,
+                                                  color: AppColors.text,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                product.ratingCount > 0
+                                                    ? 'اضغط لقراءة ${product.ratingCount} تقييم أو كتابة تقييمك'
+                                                          .tr
+                                                    : 'لا توجد تقييمات بعد · كن أول من يقيّم هذه القطعة'
+                                                          .tr,
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  color: AppColors.textMuted,
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ),
-                                        Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: List.generate(5, (i) {
-                                            return Icon(
-                                              i < product.ratingAvg.round()
-                                                  ? AppIcons.starFilled
-                                                  : AppIcons.star,
-                                              size: 15,
-                                              color: ProductDetailsDesign
-                                                  .ratingStar,
-                                            );
-                                          }),
+                                        Icon(
+                                          AppIcons.forward,
+                                          color: AppColors.icon,
                                         ),
                                       ],
                                     ),
-                                    const SizedBox(width: AppSpacing.md),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            'شاركنا تجربتك مع القطعة'.tr,
-                                            style: TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: AppFont.bold,
-                                              color: AppColors.text,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            product.ratingCount > 0
-                                                ? 'اضغط لقراءة ${product.ratingCount} تقييم أو كتابة تقييمك'.tr
-                                                : 'لا توجد تقييمات بعد · كن أول من يقيّم هذه القطعة'.tr,
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              color: AppColors.textMuted,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    Icon(
-                                      AppIcons.forward,
-                                      color: AppColors.icon,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            if (reviews.isNotEmpty) ...[
-                              const SizedBox(height: AppSpacing.sm),
-                              for (final rev in reviews.take(2))
-                                Padding(
-                                  padding: const EdgeInsets.only(
-                                    bottom: AppSpacing.sm,
                                   ),
-                                  child: _ReviewTile(review: rev),
                                 ),
-                            ],
-
-                            const SizedBox(height: AppSpacing.lg),
-
-                            // Infinite Recommendations Section (same category & similar first)
-                            AppSectionHeader(
-                              padding: EdgeInsets.zero,
-                              title: 'منتجات قد تعجبك'.tr,
-                            ),
-                            const SizedBox(height: AppSpacing.sm),
-
-                            if (_recommendedProducts.isEmpty && _loadingMore)
-                              const ProductGridSkeleton()
-                            else if (_recommendedProducts.isNotEmpty) ...[
-                              GridView.builder(
-                                padding: EdgeInsets.zero,
-                                shrinkWrap: true,
-                                physics: const NeverScrollableScrollPhysics(),
-                                gridDelegate: ProductGridDelegate(
-                                  textScale:
-                                      MediaQuery.textScalerOf(
-                                        context,
-                                      ).scale(14) /
-                                      14,
-                                ),
-                                itemCount: _recommendedProducts.length,
-                                itemBuilder: (context, index) {
-                                  final recProduct =
-                                      _recommendedProducts[index];
-                                  return ProductGridCard(
-                                    imageUrl: recProduct.coverImage,
-                                    meta: AppFormat.price(recProduct.price),
-                                    originalMeta: recProduct.hasOffer
-                                        ? AppFormat.price(
-                                            recProduct.originalPrice!,
-                                          )
-                                        : null,
-                                    discountPercent: recProduct.hasOffer
-                                        ? recProduct.discountPercent
-                                        : null,
-                                    inStock: recProduct.totalStock > 0,
-                                    isFavorite: recProduct.isFavorite,
-                                    onToggleFavorite: () =>
-                                        _toggleFavorite(recProduct),
-                                    onAddToCart: () => showProductCartSheet(
-                                      context,
-                                      recProduct.id,
-                                    ),
-                                    onTap: () => context.push(
-                                      AppRoutes.customerProductDetailsPath(
-                                        recProduct.id,
+                                if (reviews.isNotEmpty) ...[
+                                  const SizedBox(height: AppSpacing.sm),
+                                  for (final rev in reviews.take(2))
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                        bottom: AppSpacing.sm,
                                       ),
+                                      child: _ReviewTile(review: rev),
                                     ),
-                                  );
-                                },
-                              ),
-                              if (_loadingMore) const ProductGridSkeleton(),
-                            ],
-                            const SizedBox(height: AppSpacing.lg),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                  ),
-                ),
-              ),
+                                ],
 
-              // 2) Floating Top Bar over the Gallery (Back, Logo, Compare, Favorite, Cart)
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: SafeArea(
-                  bottom: false,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.md,
-                      vertical: AppSpacing.sm,
-                    ),
-                    child: Row(
-                      children: [
-                        _FloatingCircleButton(
-                          icon: AppIcons.back,
-                          tooltip: 'رجوع'.tr,
-                          onTap: () => Navigator.of(context).maybePop(),
-                        ),
-                        const SizedBox(width: AppSpacing.xs),
-                        const AppLogoMark(),
-                        const Spacer(),
-                        _FloatingCircleButton(
-                          icon: AppIcons.compare,
-                          tooltip: isInCompare
-                              ? 'إزالة من المقارنة'.tr
-                              : 'إضافة للمقارنة'.tr,
-                          selected: isInCompare,
-                          onTap: () {
-                            final notifier = ref.read(
-                              productComparisonProvider.notifier,
-                            );
-                            if (isInCompare) {
-                              notifier.removeProduct(product.id);
-                              showAppSnackBar(
-                                context,
-                                'تمت الإزالة من المقارنة'.tr,
-                              );
-                            } else {
-                              final added = notifier.addProduct(product);
-                              if (added) {
-                                showAppSnackBar(
-                                  context,
-                                  'تمت الإضافة للمقارنة'.tr,
-                                  actionLabel: 'عرض المقارنة'.tr,
-                                  onAction: () =>
-                                      context.push(AppRoutes.customerCompare),
-                                );
-                              } else {
-                                showAppSnackBar(
-                                  context,
-                                  'الحد الأقصى للمقارنة هو 3 منتجات'.tr,
-                                  isError: true,
-                                );
-                              }
-                            }
-                          },
-                        ),
-                        const SizedBox(width: AppSpacing.xs),
-                        _FloatingCircleButton(
-                          icon: product.isFavorite
-                              ? AppIcons.heartFilled
-                              : AppIcons.heart,
-                          tooltip: 'المفضلة'.tr,
-                          onTap: _togglingFavorite
-                              ? null
-                              : () async {
-                                  setState(() => _togglingFavorite = true);
-                                  try {
-                                    await _toggleFavorite(product);
-                                  } finally {
-                                    if (mounted) {
-                                      setState(() => _togglingFavorite = false);
-                                    }
-                                  }
-                                },
-                        ),
-                        const SizedBox(width: AppSpacing.xs),
-                        _FloatingCircleButton(
-                          icon: AppIcons.bag,
-                          tooltip: 'سلة المشتريات'.tr,
-                          badgeCount: cartCount,
-                          onTap: () => context.push(AppRoutes.customerCart),
+                                const SizedBox(height: AppSpacing.lg),
+
+                                RelatedProductsSection(
+                                  productId: product.id,
+                                  categoryId: product.categoryId,
+                                  onToggleFavorite: _toggleFavorite,
+                                ),
+                                const SizedBox(height: AppSpacing.lg),
+                              ],
+                            ),
+                          ),
                         ),
                       ],
                     ),
                   ),
                 ),
-              ),
-            ],
-          ),
 
-          // 3) Sticky Bottom Action Bar: Try-On CTA + Quantity Stepper & Add to Cart CTA
-          bottomNavigationBar: Container(
-            decoration: BoxDecoration(
-              color: ProductDetailsDesign.bottomBarBackground,
-              boxShadow: ProductDetailsDesign.bottomBarShadow,
-              border: Border(
-                top: BorderSide(color: ProductDetailsDesign.bottomBarBorder),
-              ),
-            ),
-            child: SafeArea(
-              top: false,
-              child: Padding(
-                padding: ProductDetailsDesign.bottomBarPadding,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Subtle Light-Gray Try-On Button above Add to Cart
-                    SizedBox(
-                      height: 44,
-                      child: Builder(
-                        builder: (context) {
-                          final isOffline = !_isOnline;
-                          final isBlocked = isOffline || tryonQuota.isBlocked;
-                          final badgeLabel = isOffline
-                              ? 'بدون إنترنت'
-                              : tryonQuota.blockedBadgeLabel;
-                          return ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: isBlocked
-                                  ? AppColors.surfaceSubtle
-                                  : AppColors.surfaceAlt,
-                              foregroundColor: isBlocked
-                                  ? AppColors.textMuted
-                                  : AppColors.text,
-                              elevation: 0,
-                              shadowColor: Colors.transparent,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(
-                                  AppRadii.button,
-                                ),
-                                side: BorderSide(
-                                  color: isBlocked
-                                      ? AppColors.border.withValues(alpha: 0.6)
-                                      : AppColors.border,
-                                ),
-                              ),
-                              textStyle: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: AppFont.bold,
-                              ),
-                            ),
-                            onPressed: AppHaptics.action(
-                              () => unawaited(_handleTryOnTap(product)),
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (_checkingTryon)
-                                  SizedBox(
-                                    width: 17,
-                                    height: 17,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: isBlocked
-                                          ? AppColors.textMuted
-                                          : AppColors.text,
-                                    ),
-                                  )
-                                else
-                                  Icon(
-                                    isOffline
-                                        ? Icons.wifi_off_rounded
-                                        : isBlocked
-                                        ? Icons.pause_circle_outline_rounded
-                                        : AppIcons.tryOn,
-                                    size: 19,
-                                    color: isBlocked
-                                        ? AppColors.textMuted.withValues(
-                                            alpha: 0.8,
-                                          )
-                                        : AppColors.text,
-                                  ),
-                                const SizedBox(width: 8),
-                                Text('جرب الملابس'.tr),
-                                if (isBlocked && badgeLabel != null) ...[
-                                  const SizedBox(width: 8),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.border.withValues(
-                                        alpha: 0.5,
-                                      ),
-                                      borderRadius: BorderRadius.circular(
-                                        AppRadii.pill,
-                                      ),
-                                    ),
-                                    child: Text(
-                                      badgeLabel.tr,
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: AppFont.semiBold,
-                                        color: AppColors.textMuted,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Row(
-                      children: [
-                        // Quantity Stepper
-                    Container(
-                      height: ProductDetailsDesign.bottomBarButtonHeight,
-                      width: ProductDetailsDesign.stepperWidth,
-                      decoration: BoxDecoration(
-                        color: ProductDetailsDesign.stepperBackground,
-                        borderRadius: BorderRadius.circular(
-                          ProductDetailsDesign.stepperRadius,
-                        ),
+                // 2) Floating Top Bar over the Gallery (Back, Logo, Compare, Favorite, Cart)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: SafeArea(
+                    bottom: false,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                        vertical: AppSpacing.sm,
                       ),
                       child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                         children: [
-                          IconButton(
-                            visualDensity: VisualDensity.compact,
-                            onPressed: AppHaptics.action(
-                              _quantity > 1
-                                  ? () => setState(() => _quantity--)
-                                  : null,
-                            ),
-                            icon: Icon(
-                              AppIcons.remove,
-                              size: 18,
-                              color: _quantity > 1
-                                  ? ProductDetailsDesign.stepperIcon
-                                  : ProductDetailsDesign.stepperIconDisabled,
-                            ),
+                          _FloatingCircleButton(
+                            icon: AppIcons.back,
+                            tooltip: 'رجوع'.tr,
+                            onTap: () => Navigator.of(context).maybePop(),
                           ),
-                          Text(
-                            '$_quantity',
-                            style: TextStyle(
-                              fontSize: ProductDetailsDesign.stepperValueSize,
-                              fontWeight: AppFont.extraBold,
-                              color: AppColors.text,
-                            ),
+                          const SizedBox(width: AppSpacing.xs),
+                          const AppLogoMark(),
+                          const Spacer(),
+                          _FloatingCircleButton(
+                            icon: AppIcons.compare,
+                            tooltip: isInCompare
+                                ? 'إزالة من المقارنة'.tr
+                                : 'إضافة للمقارنة'.tr,
+                            selected: isInCompare,
+                            onTap: () {
+                              final notifier = ref.read(
+                                productComparisonProvider.notifier,
+                              );
+                              if (isInCompare) {
+                                notifier.removeProduct(product.id);
+                                showAppSnackBar(
+                                  context,
+                                  'تمت الإزالة من المقارنة'.tr,
+                                );
+                              } else {
+                                final added = notifier.addProduct(product);
+                                if (added) {
+                                  showAppSnackBar(
+                                    context,
+                                    'تمت الإضافة للمقارنة'.tr,
+                                    actionLabel: 'عرض المقارنة'.tr,
+                                    onAction: () =>
+                                        context.push(AppRoutes.customerCompare),
+                                  );
+                                } else {
+                                  showAppSnackBar(
+                                    context,
+                                    'الحد الأقصى للمقارنة هو 3 منتجات'.tr,
+                                    isError: true,
+                                  );
+                                }
+                              }
+                            },
                           ),
-                          IconButton(
-                            visualDensity: VisualDensity.compact,
-                            onPressed: AppHaptics.action(
-                              _quantity < currentStock
-                                  ? () => setState(() => _quantity++)
-                                  : null,
-                            ),
-                            icon: Icon(
-                              AppIcons.add,
-                              size: 18,
-                              color: _quantity < currentStock
-                                  ? ProductDetailsDesign.stepperIcon
-                                  : ProductDetailsDesign.stepperIconDisabled,
-                            ),
+                          const SizedBox(width: AppSpacing.xs),
+                          _FloatingCircleButton(
+                            icon: product.isFavorite
+                                ? AppIcons.heartFilled
+                                : AppIcons.heart,
+                            tooltip: 'المفضلة'.tr,
+                            onTap: _togglingFavorite
+                                ? null
+                                : () async {
+                                    setState(() => _togglingFavorite = true);
+                                    try {
+                                      await _toggleFavorite(product);
+                                    } finally {
+                                      if (mounted) {
+                                        setState(
+                                          () => _togglingFavorite = false,
+                                        );
+                                      }
+                                    }
+                                  },
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
+                          _FloatingCircleButton(
+                            icon: AppIcons.bag,
+                            tooltip: 'سلة المشتريات'.tr,
+                            badgeCount: cartCount,
+                            onTap: () => context.push(AppRoutes.customerCart),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(width: AppSpacing.sm),
+                  ),
+                ),
+              ],
+            ),
 
-                    // Primary Add to Cart Button
-                    Expanded(
-                      child: SizedBox(
-                        height: ProductDetailsDesign.bottomBarButtonHeight,
-                        child: ElevatedButton.icon(
-                          icon: const Icon(
-                            AppIcons.bag,
-                            size: 20,
-                          ),
-                          label: Text(
-                            currentStock > 0
-                                ? 'إضافة إلى السلة · ${AppFormat.price(product.price * _quantity)}'.tr
-                                : 'نفدت الكمية'.tr,
-                          ),
-                          onPressed: AppHaptics.action(
-                            currentStock > 0 &&
-                                    _selectedColor != null &&
-                                    _selectedSize != null
-                                ? () {
-                                    ref
-                                        .read(cartProvider.notifier)
-                                        .addItem(
-                                          product: product,
-                                          variantId: currentVariant?.id,
-                                          color: _selectedColor!,
-                                          size: _selectedSize!,
-                                          quantity: _quantity,
-                                          maxStock: currentStock,
-                                        );
-                                    showAppSnackBar(
-                                      context,
-                                      'تمت إضافة القطعة إلى سلة المشتريات'.tr,
-                                      actionLabel: 'عرض السلة'.tr,
-                                      onAction: () =>
-                                          context.push(AppRoutes.customerCart),
-                                    );
-                                  }
-                                : null,
-                          ),
+            // 3) Sticky Bottom Action Bar: Try-On CTA + Quantity Stepper & Add to Cart CTA
+            bottomNavigationBar: Container(
+              decoration: BoxDecoration(
+                color: ProductDetailsDesign.bottomBarBackground,
+                boxShadow: ProductDetailsDesign.bottomBarShadow,
+                border: Border(
+                  top: BorderSide(color: ProductDetailsDesign.bottomBarBorder),
+                ),
+              ),
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: ProductDetailsDesign.bottomBarPadding,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Subtle Light-Gray Try-On Button above Add to Cart
+                      SizedBox(
+                        height: 44,
+                        child: Builder(
+                          builder: (context) {
+                            final isOffline = !_isOnline;
+                            final isBlocked = isOffline || tryonQuota.isBlocked;
+                            final badgeLabel = isOffline
+                                ? 'بدون إنترنت'
+                                : tryonQuota.blockedBadgeLabel;
+                            return ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: isBlocked
+                                    ? AppColors.surfaceSubtle
+                                    : AppColors.surfaceAlt,
+                                foregroundColor: isBlocked
+                                    ? AppColors.textMuted
+                                    : AppColors.text,
+                                elevation: 0,
+                                shadowColor: Colors.transparent,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadii.button,
+                                  ),
+                                  side: BorderSide(
+                                    color: isBlocked
+                                        ? AppColors.border.withValues(
+                                            alpha: 0.6,
+                                          )
+                                        : AppColors.border,
+                                  ),
+                                ),
+                                textStyle: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: AppFont.bold,
+                                ),
+                              ),
+                              onPressed: AppHaptics.action(
+                                () => unawaited(_handleTryOnTap(product)),
+                              ),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (_checkingTryon)
+                                    SizedBox(
+                                      width: 17,
+                                      height: 17,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: isBlocked
+                                            ? AppColors.textMuted
+                                            : AppColors.text,
+                                      ),
+                                    )
+                                  else
+                                    Icon(
+                                      isOffline
+                                          ? Icons.wifi_off_rounded
+                                          : isBlocked
+                                          ? Icons.pause_circle_outline_rounded
+                                          : AppIcons.tryOn,
+                                      size: 19,
+                                      color: isBlocked
+                                          ? AppColors.textMuted.withValues(
+                                              alpha: 0.8,
+                                            )
+                                          : AppColors.text,
+                                    ),
+                                  const SizedBox(width: 8),
+                                  Text('جرب الملابس'.tr),
+                                  if (isBlocked && badgeLabel != null) ...[
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.border.withValues(
+                                          alpha: 0.5,
+                                        ),
+                                        borderRadius: BorderRadius.circular(
+                                          AppRadii.pill,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        badgeLabel.tr,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: AppFont.semiBold,
+                                          color: AppColors.textMuted,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            );
+                          },
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                  ],
+                      const SizedBox(height: AppSpacing.xs),
+                      Row(
+                        children: [
+                          // Quantity Stepper
+                          Container(
+                            height: ProductDetailsDesign.bottomBarButtonHeight,
+                            width: ProductDetailsDesign.stepperWidth,
+                            decoration: BoxDecoration(
+                              color: ProductDetailsDesign.stepperBackground,
+                              borderRadius: BorderRadius.circular(
+                                ProductDetailsDesign.stepperRadius,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                              children: [
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  onPressed: AppHaptics.action(
+                                    _quantity > 1
+                                        ? () => setState(() => _quantity--)
+                                        : null,
+                                  ),
+                                  icon: Icon(
+                                    AppIcons.remove,
+                                    size: 18,
+                                    color: _quantity > 1
+                                        ? ProductDetailsDesign.stepperIcon
+                                        : ProductDetailsDesign
+                                              .stepperIconDisabled,
+                                  ),
+                                ),
+                                Text(
+                                  '$_quantity',
+                                  style: TextStyle(
+                                    fontSize:
+                                        ProductDetailsDesign.stepperValueSize,
+                                    fontWeight: AppFont.extraBold,
+                                    color: AppColors.text,
+                                  ),
+                                ),
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  onPressed: AppHaptics.action(
+                                    _quantity < currentStock
+                                        ? () => setState(() => _quantity++)
+                                        : null,
+                                  ),
+                                  icon: Icon(
+                                    AppIcons.add,
+                                    size: 18,
+                                    color: _quantity < currentStock
+                                        ? ProductDetailsDesign.stepperIcon
+                                        : ProductDetailsDesign
+                                              .stepperIconDisabled,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+
+                          // Primary Add to Cart Button
+                          Expanded(
+                            child: SizedBox(
+                              height:
+                                  ProductDetailsDesign.bottomBarButtonHeight,
+                              child: ElevatedButton.icon(
+                                icon: const Icon(AppIcons.bag, size: 20),
+                                label: Text(
+                                  currentStock > 0
+                                      ? 'إضافة إلى السلة · ${AppFormat.price(product.price * _quantity)}'
+                                            .tr
+                                      : 'نفدت الكمية'.tr,
+                                ),
+                                onPressed: AppHaptics.action(
+                                  currentStock > 0 &&
+                                          _selectedColor != null &&
+                                          _selectedSize != null
+                                      ? () {
+                                          ref
+                                              .read(cartProvider.notifier)
+                                              .addItem(
+                                                product: product,
+                                                variantId: currentVariant?.id,
+                                                color: _selectedColor!,
+                                                size: _selectedSize!,
+                                                quantity: _quantity,
+                                                maxStock: currentStock,
+                                              );
+                                          showAppSnackBar(
+                                            context,
+                                            'تمت إضافة القطعة إلى سلة المشتريات'
+                                                .tr,
+                                            actionLabel: 'عرض السلة'.tr,
+                                            onAction: () => context.push(
+                                              AppRoutes.customerCart,
+                                            ),
+                                          );
+                                        }
+                                      : null,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
         );
       },
       error: (err, _) => CustomerScaffold(
@@ -2186,6 +2052,8 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
         body: AppEmpty(
           icon: AppIcons.error,
           title: 'تعذر تحميل تفاصيل المنتج'.tr,
+          actionLabel: 'إعادة المحاولة'.tr,
+          onAction: () => ref.invalidate(customerProductDetailsProvider(widget.productId)),
           message: AppErrorMapper.message(
             err,
             fallback: 'تعذر تحميل تفاصيل المنتج حالياً. حاول مرة أخرى.',
@@ -2262,10 +2130,7 @@ class _StockBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (stock <= 0) {
-      return AppStatusBadge(
-        label: 'نفدت الكمية'.tr,
-        tone: BadgeTone.error,
-      );
+      return AppStatusBadge(label: 'نفدت الكمية'.tr, tone: BadgeTone.error);
     }
     if (stock <= ProductDetailsDesign.lowStockThreshold) {
       return AppStatusBadge(
@@ -2319,24 +2184,24 @@ class _DetailAccordion extends StatelessWidget {
         child: Theme(
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
           child: ExpansionTile(
-          initiallyExpanded: initiallyExpanded,
-          tilePadding: EdgeInsets.zero,
-          childrenPadding: const EdgeInsets.only(bottom: AppSpacing.md),
-          iconColor: ProductDetailsDesign.expandableIcon,
-          collapsedIconColor: ProductDetailsDesign.expandableIcon,
-          leading: Icon(icon, size: 20, color: AppColors.icon),
-          title: Text(
-            title,
-            style: TextStyle(
-              fontSize: ProductDetailsDesign.expandableTitleSize,
-              fontWeight: ProductDetailsDesign.expandableTitleWeight,
-              color: AppColors.text,
+            initiallyExpanded: initiallyExpanded,
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: const EdgeInsets.only(bottom: AppSpacing.md),
+            iconColor: ProductDetailsDesign.expandableIcon,
+            collapsedIconColor: ProductDetailsDesign.expandableIcon,
+            leading: Icon(icon, size: 20, color: AppColors.icon),
+            title: Text(
+              title,
+              style: TextStyle(
+                fontSize: ProductDetailsDesign.expandableTitleSize,
+                fontWeight: ProductDetailsDesign.expandableTitleWeight,
+                color: AppColors.text,
+              ),
             ),
+            children: [
+              Align(alignment: AlignmentDirectional.centerStart, child: child),
+            ],
           ),
-          children: [
-            Align(alignment: AlignmentDirectional.centerStart, child: child),
-          ],
-        ),
         ),
       ),
     );
@@ -2399,9 +2264,7 @@ class _ReviewTile extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: List.generate(5, (i) {
                   return Icon(
-                    i < review.rating
-                        ? AppIcons.starFilled
-                        : AppIcons.star,
+                    i < review.rating ? AppIcons.starFilled : AppIcons.star,
                     color: i < review.rating
                         ? ProductDetailsDesign.ratingStar
                         : ProductDetailsDesign.ratingStarEmpty,
@@ -2464,74 +2327,74 @@ class _FullscreenGalleryPageState extends State<_FullscreenGalleryPage> {
       child: Scaffold(
         backgroundColor: Colors.white,
         body: SafeArea(
-        child: Stack(
-          children: [
-            PageView.builder(
-              controller: _controller,
-              itemCount: widget.images.length,
-              onPageChanged: (i) => setState(() => _index = i),
-              itemBuilder: (context, index) {
-                return Container(
-                  decoration: BoxDecoration(
-                    gradient: ProductDetailsDesign.studioGradient,
-                  ),
-                  child: InteractiveViewer(
-                    maxScale: GalleryViewerDesign.maxZoom,
-                    child: Center(
-                      child: AppNetworkImage(
-                        widget.images[index].filePath,
-                        fit: BoxFit.contain,
-                        width: double.infinity,
-                        height: double.infinity,
-                        contentPadding: const EdgeInsets.all(AppSpacing.lg),
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-            PositionedDirectional(
-              top: AppSpacing.sm,
-              start: AppSpacing.md,
-              end: AppSpacing.md,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  IconButton.filledTonal(
-                    style: IconButton.styleFrom(
-                      backgroundColor: GalleryViewerDesign.closeBackground,
-                      foregroundColor: GalleryViewerDesign.closeIcon,
-                    ),
-                    onPressed: AppHaptics.action(
-                      () => Navigator.of(context).pop(),
-                    ),
-                    icon: const Icon(AppIcons.close),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
+          child: Stack(
+            children: [
+              PageView.builder(
+                controller: _controller,
+                itemCount: widget.images.length,
+                onPageChanged: (i) => setState(() => _index = i),
+                itemBuilder: (context, index) {
+                  return Container(
                     decoration: BoxDecoration(
-                      color: AppColors.surfaceAlt,
-                      borderRadius: BorderRadius.circular(AppRadii.pill),
+                      gradient: ProductDetailsDesign.studioGradient,
                     ),
-                    child: Text(
-                      '${_index + 1} / ${widget.images.length}',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: AppFont.bold,
-                        color: AppColors.text,
+                    child: InteractiveViewer(
+                      maxScale: GalleryViewerDesign.maxZoom,
+                      child: Center(
+                        child: AppNetworkImage(
+                          widget.images[index].filePath,
+                          fit: BoxFit.contain,
+                          width: double.infinity,
+                          height: double.infinity,
+                          contentPadding: const EdgeInsets.all(AppSpacing.lg),
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  );
+                },
               ),
-            ),
-          ],
+              PositionedDirectional(
+                top: AppSpacing.sm,
+                start: AppSpacing.md,
+                end: AppSpacing.md,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    IconButton.filledTonal(
+                      style: IconButton.styleFrom(
+                        backgroundColor: GalleryViewerDesign.closeBackground,
+                        foregroundColor: GalleryViewerDesign.closeIcon,
+                      ),
+                      onPressed: AppHaptics.action(
+                        () => Navigator.of(context).pop(),
+                      ),
+                      icon: const Icon(AppIcons.close),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceAlt,
+                        borderRadius: BorderRadius.circular(AppRadii.pill),
+                      ),
+                      child: Text(
+                        '${_index + 1} / ${widget.images.length}',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: AppFont.bold,
+                          color: AppColors.text,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-    ),
     );
   }
 }
@@ -2582,7 +2445,8 @@ class _HeroGallerySliverDelegate extends SliverPersistentHeaderDelegate {
     final sheetProgress = Curves.easeInOutCubic.transform(raw);
     final capHeight =
         ProductDetailsDesign.contentOverlap * (1.0 - sheetProgress);
-    final capRadius = ProductDetailsDesign.contentRadius * (1.0 - sheetProgress);
+    final capRadius =
+        ProductDetailsDesign.contentRadius * (1.0 - sheetProgress);
 
     return DecoratedBox(
       decoration: BoxDecoration(gradient: ProductDetailsDesign.studioGradient),

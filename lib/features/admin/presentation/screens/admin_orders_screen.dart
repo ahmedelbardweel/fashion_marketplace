@@ -52,6 +52,7 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> {
       title: 'الطلبات'.tr,
       showBack: false,
       body: ordersAsync.skeletonWhen(
+              onRetry: () => ref.invalidate(adminOrdersProvider),
         placeholder: LoadingFixtures.adminOrders,
         error: (err, _) => ListView(
           padding: AppSpacing.page,

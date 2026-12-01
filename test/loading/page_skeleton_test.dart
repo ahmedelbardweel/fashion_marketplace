@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:fashion_marketplace/features/auth/presentation/providers/auth_provider.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,6 +29,14 @@ import 'package:fashion_marketplace/features/shop/presentation/screens/shop_sale
 import 'package:fashion_marketplace/features/shop/presentation/screens/shop_notifications_screen.dart';
 
 Future<Never> pending(dynamic _) => Completer<Never>().future;
+
+class _TestAuthController extends StateNotifier<AuthSessionState>
+    implements AuthController {
+  _TestAuthController()
+      : super(const AuthSessionState(status: AuthStatus.unauthenticated));
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 class _CustomerRepository extends Fake implements CustomerRepository {
   @override
@@ -75,6 +84,7 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
+              authControllerProvider.overrideWith((_) => _TestAuthController()),
               customerRepositoryProvider.overrideWithValue(
                 _CustomerRepository(),
               ),

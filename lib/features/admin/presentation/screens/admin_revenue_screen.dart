@@ -738,6 +738,7 @@ class _AdminRevenueScreenState extends ConsumerState<AdminRevenueScreen> {
         ),
       ],
       body: overviewAsync.skeletonWhen(
+              onRetry: () => ref.invalidate(adminSubscriptionPayoutOverviewProvider),
         placeholder: _placeholderOverview,
         skipLoadingOnReload: true,
         error: (err, _) => ListView(

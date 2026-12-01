@@ -717,6 +717,9 @@ class AppLang {
     'لا توجد تقييمات لهذا المنتج بعد. كن أول من يقيّمه.':
         'No reviews for this product yet. Be the first to review it.',
     'منتجات قد تعجبك': 'You May Also Like',
+    'منتجات من نفس التصنيف': 'More in this category',
+    'لا توجد منتجات أخرى في هذا التصنيف': 'No other products in this category',
+    'تعذر تحميل البيانات': 'Unable to load data',
     'إضافة للمقارنة': 'Add to Compare',
     'إزالة من المقارنة': 'Remove from Compare',
     'تمت الإضافة للمقارنة': 'Added to comparison',

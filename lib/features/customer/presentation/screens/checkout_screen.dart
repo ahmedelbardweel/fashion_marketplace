@@ -808,6 +808,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                   ],
                   // Bank / Wallet selector + account details (unified AppSkeleton shimmer)
                   paymentMethodsAsync.skeletonWhen(
+              onRetry: () => ref.invalidate(activePaymentMethodsProvider),
                     placeholder: _kPlaceholderPaymentMethods,
                     error: (_, _) => Row(
                       children: [

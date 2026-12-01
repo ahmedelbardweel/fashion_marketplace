@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import '../../config/supabase_config.dart';
 import '../network/network_guard.dart';
 import '../network/tryon_bandwidth_guard.dart';
+import '../cache/app_memory_cache.dart';
 
 /// Real-time network connectivity monitor with active Supabase reachability probe.
 /// Distinguishes between mere Wi-Fi association and actual internet connectivity
@@ -167,6 +168,8 @@ class NetworkMonitorService {
 
   void _updateOnlineStatus(bool nextStatus) {
     if (_isOnline == nextStatus) return;
+    // Offline fallback entries must not mask the reconnect revalidation.
+    if (nextStatus) AppMemoryCache.instance.clear();
     _isOnline = nextStatus;
     debugPrint(
       '[NetworkMonitorService] Connectivity changed -> ${nextStatus ? "ONLINE" : "OFFLINE"}',

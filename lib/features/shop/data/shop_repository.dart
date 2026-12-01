@@ -1,3 +1,5 @@
+import '../../../core/network/catalog_retry.dart';
+import '../../../core/network/read_fallback.dart';
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -13,12 +15,11 @@ import '../../../core/utils/map_utils.dart';
 import '../../admin/domain/models/subscription_models.dart';
 import '../domain/models/shop.dart';
 
-const _shopWithOwner =
-    '*, owner:profiles!owner_id(full_name, email, phone)';
+const _shopWithOwner = '*, owner:profiles!owner_id(full_name, email, phone)';
 
 class ShopRepository {
   ShopRepository({SupabaseClient? client})
-      : _client = client ?? SupabaseConfig.client;
+    : _client = client ?? SupabaseConfig.client;
 
   final SupabaseClient _client;
   final LocalDatabase _localDb = LocalDatabase.instance;
@@ -31,17 +32,19 @@ class ShopRepository {
   }
 
   Future<Shop?> fetchMyShop() async {
-    final userId = await _resolveUserId();
-    if (userId == null) return null;
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
+      final userId = await _resolveUserId();
+      if (userId == null) return null;
 
-    final hasInterface =
-        await NetworkMonitorService.instance.hasNetworkInterface();
-    if (!hasInterface) {
-      NetworkMonitorService.instance.reportNetworkFailure();
-      return _localDb.getShopByOwnerId(userId);
-    }
+      final hasInterface = await NetworkMonitorService.instance
+          .hasNetworkInterface();
+      if (!hasInterface) {
+        NetworkMonitorService.instance.reportNetworkFailure();
+        readFallback.capture(AppNetworkException.noInternet());
+        return readFallback.require(await _localDb.getShopByOwnerId(userId));
+      }
 
-    if (NetworkMonitorService.instance.isOnline) {
       try {
         // Right after registration, the DB trigger creating the draft shop
         // can take a brief moment; retry once if null.
@@ -67,15 +70,16 @@ class ShopRepository {
         }
         return null;
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         } else {
           rethrow;
         }
       }
-    }
 
-    return _localDb.getShopByOwnerId(userId);
+      return readFallback.require(await _localDb.getShopByOwnerId(userId));
+    });
   }
 
   Future<Shop> completeShopProfile({
@@ -119,18 +123,20 @@ class ShopRepository {
   }
 
   Future<List<SubscriptionPlan>> fetchActiveSubscriptionPlans() async {
-    final rows = await NetworkGuard.run(
-      () => _client
-          .from('subscription_plans')
-          .select()
-          .eq('is_active', true)
-          .order('sort_order', ascending: true)
-          .order('price', ascending: true),
-      timeout: AppTimeouts.read,
-    );
-    return (rows as List)
-        .map((r) => SubscriptionPlan.fromMap(asStringMap(r)))
-        .toList();
+    return retryCatalogRead(() async {
+      final rows = await NetworkGuard.run(
+        () => _client
+            .from('subscription_plans')
+            .select()
+            .eq('is_active', true)
+            .order('sort_order', ascending: true)
+            .order('price', ascending: true),
+        timeout: AppTimeouts.read,
+      );
+      return (rows as List)
+          .map((r) => SubscriptionPlan.fromMap(asStringMap(r)))
+          .toList();
+    });
   }
 
   Future<String> uploadSubscriptionReceipt({
@@ -147,7 +153,8 @@ class ShopRepository {
       preset: ImageCompressPreset.receipt,
     );
     final ext = p.extension(compressed.fileName).toLowerCase();
-    final safeExt = (ext == '.png' || ext == '.webp' || ext == '.jpeg' || ext == '.jpg')
+    final safeExt =
+        (ext == '.png' || ext == '.webp' || ext == '.jpeg' || ext == '.jpg')
         ? ext
         : '.jpg';
     final path =
@@ -213,15 +220,18 @@ class ShopRepository {
   }
 
   Future<ShopFinancialStatement> fetchMyFinancialStatement() async {
-    final data = await NetworkGuard.run(
-      () => _client.rpc('get_shop_financial_statement'),
-      timeout: AppTimeouts.read,
-    );
-    return ShopFinancialStatement.fromMap(asStringMap(data));
+    return retryCatalogRead(() async {
+      final data = await NetworkGuard.run(
+        () => _client.rpc('get_shop_financial_statement'),
+        timeout: AppTimeouts.read,
+      );
+      return ShopFinancialStatement.fromMap(asStringMap(data));
+    });
   }
 
   Future<List<Shop>> fetchAllApplications() async {
-    if (NetworkMonitorService.instance.isOnline) {
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
       try {
         final rows = await _client
             .from('shops')
@@ -242,33 +252,37 @@ class ShopRepository {
           final pendingCompare = (a.status == ShopStatus.pending ? 0 : 1)
               .compareTo(b.status == ShopStatus.pending ? 0 : 1);
           if (pendingCompare != 0) return pendingCompare;
-          return (b.submittedAt ?? DateTime(0))
-              .compareTo(a.submittedAt ?? DateTime(0));
+          return (b.submittedAt ?? DateTime(0)).compareTo(
+            a.submittedAt ?? DateTime(0),
+          );
         });
         unawaited(_localDb.saveFullShops(shops));
         return shops;
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         } else {
           rethrow;
         }
       }
-    }
 
-    final shops = await _localDb.getAllNonDraftShops();
-    shops.sort((a, b) {
-      final pendingCompare = (a.status == ShopStatus.pending ? 0 : 1)
-          .compareTo(b.status == ShopStatus.pending ? 0 : 1);
-      if (pendingCompare != 0) return pendingCompare;
-      return (b.submittedAt ?? DateTime(0))
-          .compareTo(a.submittedAt ?? DateTime(0));
+      final shops = await _localDb.getAllNonDraftShops();
+      shops.sort((a, b) {
+        final pendingCompare = (a.status == ShopStatus.pending ? 0 : 1)
+            .compareTo(b.status == ShopStatus.pending ? 0 : 1);
+        if (pendingCompare != 0) return pendingCompare;
+        return (b.submittedAt ?? DateTime(0)).compareTo(
+          a.submittedAt ?? DateTime(0),
+        );
+      });
+      return readFallback.require(shops);
     });
-    return shops;
   }
 
   Future<Shop?> fetchShopById(String shopId) async {
-    if (NetworkMonitorService.instance.isOnline) {
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
       try {
         final data = await _client
             .from('shops')
@@ -283,15 +297,18 @@ class ShopRepository {
         unawaited(_localDb.saveFullShop(shop));
         return shop;
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         } else {
           rethrow;
         }
       }
-    }
 
-    return _localDb.getShopById(shopId, forOwner: false);
+      return readFallback.require(
+        await _localDb.getShopById(shopId, forOwner: false),
+      );
+    });
   }
 
   Future<Shop> reviewApplication({

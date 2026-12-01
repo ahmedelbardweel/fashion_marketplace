@@ -359,6 +359,7 @@ class _AdminRegionsScreenState extends ConsumerState<AdminRegionsScreen> {
         onPressed: () => _openRegionSheet(governorates: governorates),
       ),
       body: regionsAsync.skeletonWhen(
+              onRetry: () => ref.invalidate(adminGazaRegionsProvider),
         placeholder: kDefaultGazaRegions,
         error: (err, _) => ListView(
           padding: AppSpacing.page,

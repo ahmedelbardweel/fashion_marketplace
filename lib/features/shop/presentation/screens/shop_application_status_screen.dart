@@ -75,6 +75,7 @@ class ShopApplicationStatusScreen extends ConsumerWidget {
       showBottomNav: false,
       showNotifications: false,
       body: shopAsync.skeletonWhen(
+              onRetry: () => ref.invalidate(myShopProvider),
         placeholder: LoadingFixtures.shop,
         skipLoadingOnReload: true,
         skipLoadingOnRefresh: true,

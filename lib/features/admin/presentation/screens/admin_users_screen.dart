@@ -189,6 +189,7 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
       showBack: true,
       showBottomNav: false,
       body: usersAsync.skeletonWhen(
+              onRetry: () => ref.invalidate(adminUsersProvider),
         placeholder: LoadingFixtures.users,
         error: (err, _) => ListView(
           padding: AppSpacing.page,

@@ -179,11 +179,9 @@ class PaginatedListNotifier<T> extends StateNotifier<PaginatedListState<T>> {
 
     if (!keepExisting && !skipCacheHydration && _initialCacheLoader != null) {
       try {
-        final cached = await _initialCacheLoader!(
-          pageSize,
-        ).then<PaginatedPage<T>?>((page) => page).timeout(
-          const Duration(milliseconds: 250), onTimeout: () => null,
-        );
+        final cached = await _initialCacheLoader!(pageSize)
+            .then<PaginatedPage<T>?>((page) => page)
+            .timeout(const Duration(milliseconds: 250), onTimeout: () => null);
         if (!mounted || requestGen != _generation) return;
         if (cached != null && cached.items.isNotEmpty) {
           final dedupedCached = _dedupeList(cached.items);
@@ -269,6 +267,11 @@ class PaginatedListNotifier<T> extends StateNotifier<PaginatedListState<T>> {
   }
 
   /// Pull-to-refresh helper keeping current cards visible until page 0 resolves.
+  void recoverConnection() {
+    if (!mounted || state.isInitialLoading || state.isLoadingMore) return;
+    unawaited(refresh());
+  }
+
   Future<void> refresh() =>
       loadInitial(preserveItemsWhileLoading: true, skipCacheHydration: true);
 

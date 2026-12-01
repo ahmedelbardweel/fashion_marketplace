@@ -48,6 +48,7 @@ class _CustomerOrdersScreenState extends ConsumerState<CustomerOrdersScreen> {
       body: AppRefreshIndicator(
         onRefresh: () => ref.refresh(customerOrdersProvider.future),
         child: ordersAsync.skeletonWhen(
+              onRetry: () => ref.invalidate(customerOrdersProvider),
           placeholder: LoadingFixtures.orders,
           data: (orders) {
             if (orders.isEmpty) {

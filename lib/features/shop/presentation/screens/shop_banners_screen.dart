@@ -326,7 +326,7 @@ class _ShopBannersScreenState extends ConsumerState<ShopBannersScreen> {
   @override
   Widget build(BuildContext context) {
     final shopState = ref.watch(myShopProvider);
-    final shop = shopState.asData?.value;
+    final shop = shopState.valueOrNull;
     final awaitingShop = shopState.isLoading && !shopState.hasValue;
     final approved = shop?.visibleStatus == ShopStatus.approved;
     final bannersAsync = ref.watch(shopBannersProvider);
@@ -343,7 +343,12 @@ class _ShopBannersScreenState extends ConsumerState<ShopBannersScreen> {
               onPressed: () => _openBannerSheet(),
             )
           : null,
-      body: !approved && !awaitingShop
+      body: shopState.hasError && !shopState.hasValue
+          ? AppEmpty(icon: AppIcons.error,
+              message: ref.read(shopRepositoryProvider).mapError(shopState.error!),
+              actionLabel: 'إعادة المحاولة'.tr,
+              onAction: () => ref.invalidate(myShopProvider))
+          : !approved && !awaitingShop
           ? ListView(
               padding: AppSpacing.page,
               children: [
@@ -358,6 +363,7 @@ class _ShopBannersScreenState extends ConsumerState<ShopBannersScreen> {
               ],
             )
           : bannersAsync.skeletonWhen(
+              onRetry: () => ref.invalidate(shopBannersProvider),
               placeholder: LoadingFixtures.banners,
               error: (error, _) => ListView(
                 padding: AppSpacing.page,

@@ -198,6 +198,7 @@ class _ShopSalesScreenState extends ConsumerState<ShopSalesScreen> {
       title: 'الاشتراك والكشف المالي'.tr,
       showBottomNav: false,
       body: statementAsync.skeletonWhen(
+              onRetry: () => ref.invalidate(myShopFinancialStatementProvider),
         placeholder: _placeholderStatement,
         skipLoadingOnReload: true,
         error: (error, _) => ListView(

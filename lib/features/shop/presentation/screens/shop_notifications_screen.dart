@@ -105,6 +105,7 @@ class _ShopNotificationsScreenState
         ),
       ],
       body: notifications.skeletonWhen(
+              onRetry: () => ref.invalidate(shopNotificationsProvider),
         placeholder: LoadingFixtures.notifications,
         error: (error, _) => ListView(
           padding: AppSpacing.page,

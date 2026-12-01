@@ -15,7 +15,8 @@ await db.exec(`
     category_id uuid references categories, name text not null, description text, details jsonb,
     price numeric not null, original_price numeric, discount_amount numeric, discount_percent integer,
     offer_title text, offer_starts_at timestamptz, offer_ends_at timestamptz,
-    status text not null, created_at timestamptz not null default now());
+    status text not null, created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now());
   create table product_reviews(id uuid primary key default gen_random_uuid(), product_id uuid references products on delete cascade, rating int);
   create index on product_reviews(product_id);
   create table product_images(id uuid primary key default gen_random_uuid(), product_id uuid references products on delete cascade, file_path text, kind text, sort_order int);
@@ -30,6 +31,7 @@ await db.exec(`
   grant select on all tables in schema public to anon, authenticated;
 `);
 await db.exec(await readFile('supabase/migrations/048_reliable_cursor_catalog.sql', 'utf8'));
+await db.exec(await readFile('supabase/migrations/049_staff_inventory_cursors.sql', 'utf8'));
 await db.exec(`
   insert into shops values ('00000000-0000-0000-0000-000000000001','متجر الأناقة','approved');
   insert into categories values ('00000000-0000-0000-0000-000000000002','قمصان');

@@ -355,6 +355,7 @@ class AdminShopReviewScreen extends ConsumerWidget {
               ),
               const SizedBox(height: AppSpacing.sm),
               imagesAsync.skeletonWhen(
+              onRetry: () => ref.invalidate(adminShopImagesProvider(shopId)),
                 placeholder: LoadingFixtures.media,
                 error: (error, _) => AppCard(
                   child: Text(
@@ -396,6 +397,7 @@ class AdminShopReviewScreen extends ConsumerWidget {
               ),
               const SizedBox(height: AppSpacing.sm),
               docsAsync.skeletonWhen(
+              onRetry: () => ref.invalidate(adminShopDocumentsProvider(shopId)),
                 placeholder: LoadingFixtures.documents,
                 error: (error, _) => AppCard(
                   child: Text(

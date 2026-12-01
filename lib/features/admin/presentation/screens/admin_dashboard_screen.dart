@@ -74,6 +74,7 @@ class AdminDashboardScreen extends ConsumerWidget {
           children: [
             // 1) Live Customer Banner Carousel Preview (exact customer appearance)
             bannersAsync.skeletonWhen(
+              onRetry: () => ref.invalidate(adminBannersProvider),
               placeholder: LoadingFixtures.banners,
               skipLoadingOnReload: true,
               error: (_, _) => const SizedBox.shrink(),
@@ -93,6 +94,7 @@ class AdminDashboardScreen extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   statsAsync.skeletonWhen(
+              onRetry: () => ref.invalidate(adminStatsProvider),
                     placeholder: LoadingFixtures.adminStats,
                     skipLoadingOnReload: true,
                     error: (_, _) => AdminNoticeBanner(
@@ -309,6 +311,7 @@ class AdminDashboardScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   ordersAsync.skeletonWhen(
+              onRetry: () => ref.invalidate(adminOrdersProvider),
                     placeholder: LoadingFixtures.adminOrders,
                     skipLoadingOnReload: true,
                     error: (_, _) => AdminNoticeBanner(

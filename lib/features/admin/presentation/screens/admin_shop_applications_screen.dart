@@ -57,6 +57,7 @@ class _AdminShopApplicationsScreenState
       showBack: true,
       showBottomNav: false,
       body: appsAsync.skeletonWhen(
+              onRetry: () => ref.invalidate(adminShopApplicationsProvider),
         placeholder: LoadingFixtures.shops,
         error: (err, _) => ListView(
           padding: AppSpacing.page,

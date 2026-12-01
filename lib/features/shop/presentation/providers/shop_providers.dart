@@ -1,3 +1,4 @@
+import '../../../../core/offline/read_recovery.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../admin/domain/models/subscription_models.dart';
@@ -13,6 +14,8 @@ final shopRepositoryProvider = Provider<ShopRepository>((ref) {
 /// Watches ONLY identity & role so unrelated auth state changes (like busy flags
 /// or profile name updates) never tear down and refetch the shop mid-submission.
 final myShopProvider = FutureProvider<Shop?>((ref) async {
+  ref.watch(authControllerProvider.select((state) => state.user?.id));
+  ref.recoverReadOnReconnect();
   final authKey = ref.watch(
     authControllerProvider.select(
       (s) => (s.isAuthenticated, s.user?.id, s.user?.role),
@@ -26,24 +29,31 @@ final myShopProvider = FutureProvider<Shop?>((ref) async {
 
 final activeSubscriptionPlansProvider =
     FutureProvider.autoDispose<List<SubscriptionPlan>>((ref) async {
-  return ref.read(shopRepositoryProvider).fetchActiveSubscriptionPlans();
-});
+      ref.watch(authControllerProvider.select((state) => state.user?.id));
+      ref.recoverReadOnReconnect();
+      return ref.read(shopRepositoryProvider).fetchActiveSubscriptionPlans();
+    });
 
 final myShopFinancialStatementProvider =
     FutureProvider.autoDispose<ShopFinancialStatement?>((ref) async {
-  final authKey = ref.watch(
-    authControllerProvider.select(
-      (s) => (s.isAuthenticated, s.user?.id, s.user?.role),
-    ),
-  );
-  if (!authKey.$1 || authKey.$3 != UserRole.shop) {
-    return null;
-  }
-  return ref.read(shopRepositoryProvider).fetchMyFinancialStatement();
-});
+      ref.watch(authControllerProvider.select((state) => state.user?.id));
+      ref.recoverReadOnReconnect();
+      final authKey = ref.watch(
+        authControllerProvider.select(
+          (s) => (s.isAuthenticated, s.user?.id, s.user?.role),
+        ),
+      );
+      if (!authKey.$1 || authKey.$3 != UserRole.shop) {
+        return null;
+      }
+      return ref.read(shopRepositoryProvider).fetchMyFinancialStatement();
+    });
 
-final adminShopApplicationsProvider =
-    FutureProvider.autoDispose<List<Shop>>((ref) async {
+final adminShopApplicationsProvider = FutureProvider.autoDispose<List<Shop>>((
+  ref,
+) async {
+  ref.watch(authControllerProvider.select((state) => state.user?.id));
+  ref.recoverReadOnReconnect();
   final authKey = ref.watch(
     authControllerProvider.select((s) => (s.isAuthenticated, s.user?.role)),
   );
@@ -53,8 +63,12 @@ final adminShopApplicationsProvider =
   return ref.watch(shopRepositoryProvider).fetchAllApplications();
 });
 
-final adminShopByIdProvider =
-    FutureProvider.autoDispose.family<Shop?, String>((ref, shopId) async {
+final adminShopByIdProvider = FutureProvider.autoDispose.family<Shop?, String>((
+  ref,
+  shopId,
+) async {
+  ref.watch(authControllerProvider.select((state) => state.user?.id));
+  ref.recoverReadOnReconnect();
   final authKey = ref.watch(
     authControllerProvider.select((s) => (s.isAuthenticated, s.user?.role)),
   );
@@ -66,8 +80,8 @@ final adminShopByIdProvider =
 
 final shopActionProvider =
     StateNotifierProvider<ShopActionController, AsyncValue<void>>(
-  (ref) => ShopActionController(ref),
-);
+      (ref) => ShopActionController(ref),
+    );
 
 class ShopActionController extends StateNotifier<AsyncValue<void>> {
   ShopActionController(this._ref) : super(const AsyncValue.data(null));
@@ -85,7 +99,9 @@ class ShopActionController extends StateNotifier<AsyncValue<void>> {
   }) async {
     state = const AsyncValue.loading();
     try {
-      await _ref.read(shopRepositoryProvider).completeShopProfile(
+      await _ref
+          .read(shopRepositoryProvider)
+          .completeShopProfile(
             shopName: shopName,
             description: description,
             city: city,
@@ -96,7 +112,9 @@ class ShopActionController extends StateNotifier<AsyncValue<void>> {
           );
       final currentUser = _ref.read(authControllerProvider).user;
       if (currentUser != null) {
-        _ref.read(authControllerProvider.notifier).setUser(
+        _ref
+            .read(authControllerProvider.notifier)
+            .setUser(
               currentUser.copyWith(
                 fullName: ownerName.trim(),
                 phone: phone.trim(),
@@ -124,9 +142,9 @@ class ShopActionController extends StateNotifier<AsyncValue<void>> {
       await _ref.read(shopRepositoryProvider).submitApplication();
       final currentUser = _ref.read(authControllerProvider).user;
       if (currentUser != null && !currentUser.profileCompleted) {
-        _ref.read(authControllerProvider.notifier).setUser(
-              currentUser.copyWith(profileCompleted: true),
-            );
+        _ref
+            .read(authControllerProvider.notifier)
+            .setUser(currentUser.copyWith(profileCompleted: true));
       }
       try {
         await _ref.refresh(myShopProvider.future);
@@ -167,7 +185,9 @@ class ShopActionController extends StateNotifier<AsyncValue<void>> {
       await repo.submitApplication();
       final currentUser = _ref.read(authControllerProvider).user;
       if (currentUser != null) {
-        _ref.read(authControllerProvider.notifier).setUser(
+        _ref
+            .read(authControllerProvider.notifier)
+            .setUser(
               currentUser.copyWith(
                 fullName: ownerName.trim(),
                 phone: phone.trim(),
@@ -223,7 +243,9 @@ class ShopActionController extends StateNotifier<AsyncValue<void>> {
       );
       final currentUser = _ref.read(authControllerProvider).user;
       if (currentUser != null) {
-        _ref.read(authControllerProvider.notifier).setUser(
+        _ref
+            .read(authControllerProvider.notifier)
+            .setUser(
               currentUser.copyWith(
                 fullName: ownerName.trim(),
                 phone: phone.trim(),
@@ -255,7 +277,9 @@ class ShopActionController extends StateNotifier<AsyncValue<void>> {
   }) async {
     state = const AsyncValue.loading();
     try {
-      await _ref.read(shopRepositoryProvider).submitSubscriptionRenewal(
+      await _ref
+          .read(shopRepositoryProvider)
+          .submitSubscriptionRenewal(
             planId: planId,
             paymentMethodId: paymentMethodId,
             receiptUrl: receiptUrl,
@@ -278,7 +302,9 @@ class ShopActionController extends StateNotifier<AsyncValue<void>> {
   }) async {
     state = const AsyncValue.loading();
     try {
-      await _ref.read(shopRepositoryProvider).reviewApplication(
+      await _ref
+          .read(shopRepositoryProvider)
+          .reviewApplication(
             shopId: shopId,
             approve: approve,
             rejectionReason: rejectionReason,

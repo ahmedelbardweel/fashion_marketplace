@@ -409,6 +409,7 @@ class _ShopCompleteProfileScreenState
         ),
       ],
       body: shopAsync.skeletonWhen(
+              onRetry: () => ref.invalidate(myShopProvider),
         placeholder: LoadingFixtures.shop,
         skipLoadingOnReload: true,
         error: (error, _) => ListView(

@@ -1,3 +1,6 @@
+import '../../../core/pagination/product_cursor.dart';
+import '../../../core/network/catalog_retry.dart';
+import '../../../core/network/read_fallback.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -63,27 +66,12 @@ class ShopCatalogRepository {
       }
     }
 
-    if (NetworkMonitorService.instance.isOnline) {
-      try {
-        final shopId = await _client.rpc('current_shop_id');
-        if (shopId != null) {
-          final resolved = shopId.toString();
-          if (resolved.isNotEmpty) {
-            _cache.set<String>(
-              cacheKey,
-              resolved,
-              ttl: const Duration(minutes: 10),
-            );
-            return resolved;
-          }
-        }
-      } catch (e) {
-        if (_isNetworkError(e)) {
-          NetworkMonitorService.instance.reportNetworkFailure();
-        }
-      }
-    }
-    return null;
+    final shopId = await _client.rpc('current_shop_id');
+    if (shopId == null) return null;
+    final resolved = shopId.toString();
+    if (resolved.isEmpty) return null;
+    _cache.set<String>(cacheKey, resolved, ttl: const Duration(minutes: 10));
+    return resolved;
   }
 
   Future<ShopProduct> saveProductForm(Map<String, dynamic> data) async {
@@ -109,10 +97,9 @@ class ShopCatalogRepository {
       throw StateError('تعذر حفظ المنتج بدون جلسة محل صالحة');
     }
 
-    final productId =
-        (data['id']?.toString().isNotEmpty ?? false)
-            ? data['id'].toString()
-            : 'offline_prod_${DateTime.now().millisecondsSinceEpoch}';
+    final productId = (data['id']?.toString().isNotEmpty ?? false)
+        ? data['id'].toString()
+        : 'offline_prod_${DateTime.now().millisecondsSinceEpoch}';
 
     final localProduct = ShopProduct(
       id: productId,
@@ -171,10 +158,11 @@ class ShopCatalogRepository {
   }
 
   Future<List<AdminBanner>> fetchMyBanners() async {
-    final shopId = await _resolveCurrentShopId();
-    if (shopId == null) return const [];
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
+      final shopId = await _resolveCurrentShopId();
+      if (shopId == null) return const [];
 
-    if (NetworkMonitorService.instance.isOnline) {
       try {
         final rows = await _client
             .from('banners')
@@ -188,14 +176,15 @@ class ShopCatalogRepository {
         unawaited(_localDb.saveBanners(banners));
         return banners;
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
-    }
-    return _localDb.getBannersForShop(shopId);
+      return readFallback.require(await _localDb.getBannersForShop(shopId));
+    });
   }
 
   Future<AdminBanner> upsertBanner({
@@ -237,8 +226,10 @@ class ShopCatalogRepository {
   }
 
   Future<ShopFinanceSummary> fetchMyFinanceSummary() async {
-    final data = await _client.rpc('shop_my_finance_summary');
-    return ShopFinanceSummary.fromMap(asStringMap(data));
+    return retryCatalogRead(() async {
+      final data = await _client.rpc('shop_my_finance_summary');
+      return ShopFinanceSummary.fromMap(asStringMap(data));
+    });
   }
 
   Future<void> acceptCommissionAgreement() async {
@@ -270,35 +261,27 @@ class ShopCatalogRepository {
   }
 
   Future<ShopStats> fetchStats() async {
-    if (NetworkMonitorService.instance.isOnline) {
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
       try {
         final data = await _client.rpc('shop_dashboard_stats');
         return ShopStats.fromMap(asStringMap(data));
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
-    }
 
-    final shopId = await _resolveCurrentShopId();
-    if (shopId == null) {
-      return const ShopStats(
-        products: 0,
-        publishedProducts: 0,
-        orders: 0,
-        pendingOrders: 0,
-        salesTotal: 0,
-        stockUnits: 0,
-      );
-    }
-    return _localDb.computeShopStats(shopId);
+      return readFallback.fail();
+    });
   }
 
   Future<List<CatalogCategory>> fetchActiveCategories() async {
-    if (NetworkMonitorService.instance.isOnline) {
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
       try {
         final rows = await _client
             .from('categories')
@@ -316,14 +299,17 @@ class ShopCatalogRepository {
         unawaited(_localDb.saveCategories(categories));
         return categories;
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
-    }
-    return _localDb.getCategories(activeOnly: true);
+      return readFallback.require(
+        await _localDb.getCategories(activeOnly: true),
+      );
+    });
   }
 
   Future<PaginatedPage<ShopProduct>?> getCachedMyProductsPage({
@@ -356,6 +342,7 @@ class ShopCatalogRepository {
   Future<PaginatedPage<ShopProduct>> fetchMyProductsPage({
     int limit = kProductPageSize,
     int offset = 0,
+    Map<String, dynamic>? cursor,
     String? status,
     String? categoryId,
     double? minPrice,
@@ -363,12 +350,13 @@ class ShopCatalogRepository {
     String? search,
     ProductSortOption sort = ProductSortOption.newest,
   }) async {
-    final shopId = await _resolveCurrentShopId();
-    if (shopId == null) {
-      return const PaginatedPage<ShopProduct>(items: [], rawCount: 0);
-    }
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
+      final shopId = await _resolveCurrentShopId();
+      if (shopId == null) {
+        return const PaginatedPage<ShopProduct>(items: [], rawCount: 0);
+      }
 
-    if (NetworkMonitorService.instance.isOnline) {
       try {
         final hasSearch = search != null && search.trim().isNotEmpty;
         var query = _client
@@ -389,9 +377,6 @@ class ShopCatalogRepository {
         if (maxPrice != null) {
           query = query.lte('price', maxPrice);
         }
-        if (hasSearch && offset > 0) {
-          return const PaginatedPage<ShopProduct>(items: [], rawCount: 0);
-        }
 
         if (hasSearch) {
           final tokens = search
@@ -408,6 +393,13 @@ class ShopCatalogRepository {
           }
         }
 
+        query = applyProductCursor(query, cursor,
+          field: switch(sort) {
+            ProductSortOption.priceAsc || ProductSortOption.priceDesc => 'price',
+            ProductSortOption.nameAsc => 'name',
+            _ => 'updated_at',
+          },
+          ascending: sort == ProductSortOption.priceAsc || sort == ProductSortOption.nameAsc);
         final orderedQuery = switch (sort) {
           ProductSortOption.priceAsc =>
             query
@@ -424,10 +416,10 @@ class ShopCatalogRepository {
           _ => query.order('updated_at', ascending: false),
         };
 
-        final effectiveLimit = hasSearch ? 60 : limit;
-        final from = offset < 0 ? 0 : offset;
+        final effectiveLimit = limit;
+        final from = cursor != null ? 0 : (offset < 0 ? 0 : offset);
         final to = from + effectiveLimit - 1;
-        final rawRows = await orderedQuery.range(from, to) as List;
+        final rawRows = await orderedQuery.order('id', ascending: false).range(from, to) as List;
 
         final allFetched = rawRows
             .map(
@@ -473,37 +465,44 @@ class ShopCatalogRepository {
 
         return PaginatedPage<ShopProduct>(
           items: items,
-          rawCount: hasSearch ? 0 : rawRows.length,
+          rawCount: rawRows.length,
+          nextCursor: nextProductCursor(rawRows, limit),
         );
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
-    }
 
-    return _localDb.getShopProductsPage(
-      shopId: shopId,
-      limit: limit,
-      offset: offset,
-      status: status,
-      categoryId: categoryId,
-      minPrice: minPrice,
-      maxPrice: maxPrice,
-      search: search,
-      sort: sort,
-    );
+      return readFallback.require(
+        await _localDb.getShopProductsPage(
+          shopId: shopId,
+          limit: limit,
+          offset: offset,
+          status: status,
+          categoryId: categoryId,
+          minPrice: minPrice,
+          maxPrice: maxPrice,
+          search: search,
+          sort: sort,
+        ),
+      );
+    });
   }
 
   Future<List<ShopProduct>> fetchMyProducts() async {
-    final page = await fetchMyProductsPage(limit: 50);
-    return page.items;
+    return retryCatalogRead(() async {
+      final page = await fetchMyProductsPage(limit: 50);
+      return page.items;
+    });
   }
 
   Future<ShopProduct?> fetchProduct(String productId) async {
-    if (NetworkMonitorService.instance.isOnline) {
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
       try {
         final data = await _client
             .from('products')
@@ -515,14 +514,15 @@ class ShopCatalogRepository {
         unawaited(_localDb.saveShopProducts([product]));
         return product;
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
-    }
-    return _localDb.getShopProductById(productId);
+      return readFallback.require(await _localDb.getShopProductById(productId));
+    });
   }
 
   Future<ShopProduct> upsertProduct({
@@ -622,10 +622,11 @@ class ShopCatalogRepository {
   }
 
   Future<List<ShopOrder>> fetchOrders() async {
-    final shopId = await _resolveCurrentShopId();
-    if (shopId == null) return const [];
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
+      final shopId = await _resolveCurrentShopId();
+      if (shopId == null) return const [];
 
-    if (NetworkMonitorService.instance.isOnline) {
       try {
         final rows = await _client
             .from('orders')
@@ -641,15 +642,16 @@ class ShopCatalogRepository {
         unawaited(_localDb.saveShopOrders(shopId, orders));
         return orders;
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
-    }
 
-    return _localDb.getShopOrders(shopId);
+      return readFallback.require(await _localDb.getShopOrders(shopId));
+    });
   }
 
   Future<ShopOrder> updateOrderStatus({
@@ -722,9 +724,10 @@ class ShopCatalogRepository {
   }
 
   Future<List<AdminNotification>> fetchNotifications() async {
-    final userId = await _resolveUserId();
-    final shopId = await _resolveCurrentShopId();
-    if (NetworkMonitorService.instance.isOnline) {
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
+      final userId = await _resolveUserId();
+      final shopId = await _resolveCurrentShopId();
       try {
         final rows = await _client
             .from('notifications')
@@ -747,18 +750,21 @@ class ShopCatalogRepository {
         unawaited(_localDb.saveNotifications(list));
         return list;
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
-    }
-    return _localDb.getNotifications(
-      role: 'shop',
-      userId: userId,
-      userShopId: shopId,
-    );
+      return readFallback.require(
+        await _localDb.getNotifications(
+          role: 'shop',
+          userId: userId,
+          userShopId: shopId,
+        ),
+      );
+    });
   }
 
   Future<AdminNotification> sendNotification({
@@ -817,10 +823,11 @@ class ShopCatalogRepository {
   }
 
   Future<List<ShopMediaItem>> fetchShopImages() async {
-    final shopId = await _resolveCurrentShopId();
-    if (shopId == null) return const [];
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
+      final shopId = await _resolveCurrentShopId();
+      if (shopId == null) return const [];
 
-    if (NetworkMonitorService.instance.isOnline) {
       try {
         final rows = await _client
             .from('shop_images')
@@ -836,21 +843,23 @@ class ShopCatalogRepository {
         unawaited(_localDb.saveShopImages(shopId, items));
         return items;
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
-    }
-    return _localDb.getShopImages(shopId);
+      return readFallback.require(await _localDb.getShopImages(shopId));
+    });
   }
 
   Future<List<ShopMediaItem>> fetchDocuments() async {
-    final shopId = await _resolveCurrentShopId();
-    if (shopId == null) return const [];
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
+      final shopId = await _resolveCurrentShopId();
+      if (shopId == null) return const [];
 
-    if (NetworkMonitorService.instance.isOnline) {
       try {
         final rows = await _client
             .from('shop_documents')
@@ -866,21 +875,23 @@ class ShopCatalogRepository {
         unawaited(_localDb.saveShopDocuments(shopId, docs));
         return docs;
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
-    }
-    return _localDb.getShopDocuments(shopId);
+      return readFallback.require(await _localDb.getShopDocuments(shopId));
+    });
   }
 
   Future<ShopOrder?> fetchOrderDetails(String orderId) async {
-    final shopId = await _resolveCurrentShopId();
-    if (shopId == null) return null;
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
+      final shopId = await _resolveCurrentShopId();
+      if (shopId == null) return null;
 
-    if (NetworkMonitorService.instance.isOnline) {
       try {
         final row = await _client
             .from('orders')
@@ -895,19 +906,20 @@ class ShopCatalogRepository {
         }
         return null;
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
-    }
 
-    final cached = await _localDb.getShopOrders(shopId);
-    for (final order in cached) {
-      if (order.id == orderId) return order;
-    }
-    return null;
+      final cached = await _localDb.getShopOrders(shopId);
+      for (final order in cached) {
+        if (order.id == orderId) return order;
+      }
+      return readFallback.fail();
+    });
   }
 
   Future<ShopOrder> setOrderDeliverySchedule({

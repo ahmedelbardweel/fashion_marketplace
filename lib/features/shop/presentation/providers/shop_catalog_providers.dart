@@ -1,3 +1,6 @@
+import '../../../customer/data/catalog_feed_service.dart'
+    show cursorPageFetcher;
+import '../../../../core/offline/read_recovery.dart';
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -29,6 +32,8 @@ bool _isShop(Ref ref) {
 }
 
 final shopStatsProvider = FutureProvider.autoDispose<ShopStats>((ref) async {
+  ref.watch(authControllerProvider.select((state) => state.user?.id));
+  ref.recoverReadOnReconnect();
   if (!_isShop(ref)) {
     return const ShopStats(
       products: 0,
@@ -44,6 +49,8 @@ final shopStatsProvider = FutureProvider.autoDispose<ShopStats>((ref) async {
 
 final shopCategoriesProvider =
     FutureProvider.autoDispose<List<CatalogCategory>>((ref) async {
+      ref.watch(authControllerProvider.select((state) => state.user?.id));
+      ref.recoverReadOnReconnect();
       if (!_isShop(ref)) return const [];
       return ref.watch(shopCatalogRepositoryProvider).fetchActiveCategories();
     });
@@ -63,12 +70,15 @@ class PaginatedShopProductsNotifier extends PaginatedListNotifier<ShopProduct> {
        _isShop = isShop,
        _filter = initialFilter,
        super(
-         fetcher: (offset, limit) => _fetchFilteredPage(
-           repository: repository,
-           isShop: isShop,
-           offset: offset,
-           limit: limit,
-           filter: initialFilter,
+         fetcher: cursorPageFetcher(
+           (offset, limit, cursor) => _fetchFilteredPage(
+             repository: repository,
+             isShop: isShop,
+             offset: offset,
+             cursor: cursor,
+             limit: limit,
+             filter: initialFilter,
+           ),
          ),
          initialCacheLoader: (limit) => _loadCachedFirstPage(
            repository: repository,
@@ -115,6 +125,7 @@ class PaginatedShopProductsNotifier extends PaginatedListNotifier<ShopProduct> {
     required ShopCatalogRepository repository,
     required bool isShop,
     required int offset,
+    Map<String, dynamic>? cursor,
     required int limit,
     required ShopProductFilterState filter,
   }) async {
@@ -124,6 +135,7 @@ class PaginatedShopProductsNotifier extends PaginatedListNotifier<ShopProduct> {
     final page = await repository.fetchMyProductsPage(
       limit: limit,
       offset: offset,
+      cursor: cursor,
       status: filter.status,
       categoryId: filter.categoryId,
       minPrice: filter.minPrice,
@@ -136,6 +148,7 @@ class PaginatedShopProductsNotifier extends PaginatedListNotifier<ShopProduct> {
       items: refined,
       rawCount: page.rawCount ?? page.items.length,
       totalCount: page.totalCount,
+      nextCursor: page.nextCursor,
     );
   }
 
@@ -158,12 +171,15 @@ class PaginatedShopProductsNotifier extends PaginatedListNotifier<ShopProduct> {
   void _resetForCurrentFilter() {
     final activeFilter = _filter;
     resetWithFetcher(
-      (offset, limit) => _fetchFilteredPage(
-        repository: _repository,
-        isShop: _isShop,
-        offset: offset,
-        limit: limit,
-        filter: activeFilter,
+      cursorPageFetcher(
+        (offset, limit, cursor) => _fetchFilteredPage(
+          repository: _repository,
+          isShop: _isShop,
+          offset: offset,
+          cursor: cursor,
+          limit: limit,
+          filter: activeFilter,
+        ),
       ),
       nextCacheLoader: (limit) => _loadCachedFirstPage(
         repository: _repository,
@@ -181,27 +197,31 @@ class PaginatedShopProductsNotifier extends PaginatedListNotifier<ShopProduct> {
   }
 }
 
-final shopProductsPaginatedProvider = StateNotifierProvider.autoDispose<
-  PaginatedShopProductsNotifier,
-  PaginatedListState<ShopProduct>
->((ref) {
-  final isShop = _isShop(ref);
-  final repository = ref.watch(shopCatalogRepositoryProvider);
-  final initialFilter = ref.read(shopProductFilterProvider);
-  final notifier = PaginatedShopProductsNotifier(
-    repository: repository,
-    isShop: isShop,
-    initialFilter: initialFilter,
-  );
-  ref.listen<ShopProductFilterState>(
-    shopProductFilterProvider,
-    (previous, next) => notifier.updateFilter(next),
-  );
-  return notifier;
-});
+final shopProductsPaginatedProvider =
+    StateNotifierProvider.autoDispose<
+      PaginatedShopProductsNotifier,
+      PaginatedListState<ShopProduct>
+    >((ref) {
+      final isShop = _isShop(ref);
+      final repository = ref.watch(shopCatalogRepositoryProvider);
+      final initialFilter = ref.read(shopProductFilterProvider);
+      final notifier = PaginatedShopProductsNotifier(
+        repository: repository,
+        isShop: isShop,
+        initialFilter: initialFilter,
+      );
+      ref.listen<ShopProductFilterState>(
+        shopProductFilterProvider,
+        (previous, next) => notifier.updateFilter(next),
+      );
+      ref.recoverReadOnReconnect(reload: notifier.recoverConnection);
+      return notifier;
+    });
 
 final shopProductProvider = FutureProvider.autoDispose
     .family<ShopProduct?, String>((ref, id) async {
+      ref.watch(authControllerProvider.select((state) => state.user?.id));
+      ref.recoverReadOnReconnect();
       if (!_isShop(ref)) return null;
       return ref.watch(shopCatalogRepositoryProvider).fetchProduct(id);
     });
@@ -209,12 +229,16 @@ final shopProductProvider = FutureProvider.autoDispose
 final shopOrdersProvider = FutureProvider.autoDispose<List<ShopOrder>>((
   ref,
 ) async {
+  ref.watch(authControllerProvider.select((state) => state.user?.id));
+  ref.recoverReadOnReconnect();
   if (!_isShop(ref)) return const [];
   return ref.watch(shopCatalogRepositoryProvider).fetchOrders();
 });
 
 final shopOrderDetailsProvider = FutureProvider.autoDispose
     .family<ShopOrder?, String>((ref, orderId) async {
+      ref.watch(authControllerProvider.select((state) => state.user?.id));
+      ref.recoverReadOnReconnect();
       if (!_isShop(ref)) return null;
       return ref
           .watch(shopCatalogRepositoryProvider)
@@ -223,6 +247,8 @@ final shopOrderDetailsProvider = FutureProvider.autoDispose
 
 final shopNotificationsProvider =
     FutureProvider.autoDispose<List<AdminNotification>>((ref) async {
+      ref.watch(authControllerProvider.select((state) => state.user?.id));
+      ref.recoverReadOnReconnect();
       if (!_isShop(ref)) return const [];
       return ref.watch(shopCatalogRepositoryProvider).fetchNotifications();
     });
@@ -237,6 +263,8 @@ final shopUnreadNotificationsCountProvider = Provider.autoDispose<int>((ref) {
 final shopImagesProvider = FutureProvider.autoDispose<List<ShopMediaItem>>((
   ref,
 ) async {
+  ref.watch(authControllerProvider.select((state) => state.user?.id));
+  ref.recoverReadOnReconnect();
   if (!_isShop(ref)) return const [];
   return ref.watch(shopCatalogRepositoryProvider).fetchShopImages();
 });
@@ -244,6 +272,8 @@ final shopImagesProvider = FutureProvider.autoDispose<List<ShopMediaItem>>((
 final shopDocumentsProvider = FutureProvider.autoDispose<List<ShopMediaItem>>((
   ref,
 ) async {
+  ref.watch(authControllerProvider.select((state) => state.user?.id));
+  ref.recoverReadOnReconnect();
   if (!_isShop(ref)) return const [];
   return ref.watch(shopCatalogRepositoryProvider).fetchDocuments();
 });
@@ -251,12 +281,16 @@ final shopDocumentsProvider = FutureProvider.autoDispose<List<ShopMediaItem>>((
 final shopBannersProvider = FutureProvider.autoDispose<List<AdminBanner>>((
   ref,
 ) async {
+  ref.watch(authControllerProvider.select((state) => state.user?.id));
+  ref.recoverReadOnReconnect();
   if (!_isShop(ref)) return const [];
   return ref.watch(shopCatalogRepositoryProvider).fetchMyBanners();
 });
 
 final shopFinanceSummaryProvider =
     FutureProvider.autoDispose<ShopFinanceSummary?>((ref) async {
+      ref.watch(authControllerProvider.select((state) => state.user?.id));
+      ref.recoverReadOnReconnect();
       if (!_isShop(ref)) return null;
       return ref.watch(shopCatalogRepositoryProvider).fetchMyFinanceSummary();
     });

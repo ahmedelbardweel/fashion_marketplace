@@ -1,3 +1,6 @@
+import '../../../core/pagination/product_cursor.dart';
+import '../../../core/network/catalog_retry.dart';
+import '../../../core/network/read_fallback.dart';
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -46,23 +49,26 @@ class AdminRepository {
   }
 
   Future<AdminStats> fetchStats() async {
-    if (NetworkMonitorService.instance.isOnline) {
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
       try {
         final data = await _client.rpc('admin_dashboard_stats');
         return AdminStats.fromMap(asStringMap(data));
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
-    }
-    return _localDb.computeAdminStats();
+      return readFallback.fail();
+    });
   }
 
   Future<List<AppUser>> fetchUsers() async {
-    if (NetworkMonitorService.instance.isOnline) {
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
       try {
         final rows = await _client
             .from('profiles')
@@ -78,14 +84,15 @@ class AdminRepository {
         unawaited(_localDb.saveUsersList(users, activeUserId: activeId));
         return users;
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
-    }
-    return _localDb.getNonAdminUsers();
+      return readFallback.require(await _localDb.getNonAdminUsers());
+    });
   }
 
   Future<AppUser> setUserActive({
@@ -137,7 +144,8 @@ class AdminRepository {
   }
 
   Future<List<Shop>> fetchManagedShops() async {
-    if (NetworkMonitorService.instance.isOnline) {
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
       try {
         final rows = await _client
             .from('shops')
@@ -155,14 +163,15 @@ class AdminRepository {
         unawaited(_localDb.saveFullShops(shops));
         return shops;
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
-    }
-    return _localDb.getAllNonDraftShops();
+      return readFallback.require(await _localDb.getAllNonDraftShops());
+    });
   }
 
   Future<Shop> setShopSuspended({
@@ -220,7 +229,8 @@ class AdminRepository {
   }
 
   Future<List<ShopMediaItem>> fetchShopImages(String shopId) async {
-    if (NetworkMonitorService.instance.isOnline) {
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
       try {
         final rows = await _client
             .from('shop_images')
@@ -236,14 +246,15 @@ class AdminRepository {
         unawaited(_localDb.saveShopImages(shopId, items));
         return items;
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
-    }
-    return _localDb.getShopImages(shopId);
+      return readFallback.require(await _localDb.getShopImages(shopId));
+    });
   }
 
   Future<String> signedDocumentUrl(String path) async {
@@ -254,7 +265,8 @@ class AdminRepository {
   }
 
   Future<List<ShopDocument>> fetchShopDocuments(String shopId) async {
-    if (NetworkMonitorService.instance.isOnline) {
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
       try {
         final rows = await _client
             .from('shop_documents')
@@ -269,27 +281,27 @@ class AdminRepository {
             .toList();
         return docs;
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
-    }
-    final localDocs = await _localDb.getShopDocuments(shopId);
-    return localDocs
-        .map(
-          (d) => ShopDocument(
-            id: d.id,
-            docType: d.kind,
-            filePath: d.filePath,
-          ),
-        )
-        .toList();
+      final localDocs = await _localDb.getShopDocuments(shopId);
+      return readFallback
+          .require(localDocs)
+          .map(
+            (d) =>
+                ShopDocument(id: d.id, docType: d.kind, filePath: d.filePath),
+          )
+          .toList();
+    });
   }
 
   Future<List<CatalogCategory>> fetchCategories() async {
-    if (NetworkMonitorService.instance.isOnline) {
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
       try {
         final rows = await _client
             .from('categories')
@@ -306,14 +318,17 @@ class AdminRepository {
         unawaited(_localDb.saveCategories(categories));
         return categories;
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
-    }
-    return _localDb.getCategories(activeOnly: false);
+      return readFallback.require(
+        await _localDb.getCategories(activeOnly: false),
+      );
+    });
   }
 
   Future<CatalogCategory> upsertCategory({
@@ -365,13 +380,15 @@ class AdminRepository {
   Future<PaginatedPage<AdminProduct>> fetchProductsPage({
     int limit = kProductPageSize,
     int offset = 0,
+    Map<String, dynamic>? cursor,
     String? status,
     double? minPrice,
     double? maxPrice,
     String? search,
     ProductSortOption sort = ProductSortOption.newest,
   }) async {
-    if (NetworkMonitorService.instance.isOnline) {
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
       try {
         final hasSearch = search != null && search.trim().isNotEmpty;
         var query = _client
@@ -385,9 +402,6 @@ class AdminRepository {
 
         if (status != null && status.isNotEmpty) {
           query = query.eq('status', status);
-        }
-        if (hasSearch && offset > 0) {
-          return const PaginatedPage<AdminProduct>(items: [], rawCount: 0);
         }
 
         if (hasSearch) {
@@ -412,6 +426,13 @@ class AdminRepository {
           query = query.lte('price', maxPrice);
         }
 
+        query = applyProductCursor(query, cursor,
+          field: switch(sort) {
+            ProductSortOption.priceAsc || ProductSortOption.priceDesc => 'price',
+            ProductSortOption.nameAsc => 'name',
+            _ => 'updated_at',
+          },
+          ascending: sort == ProductSortOption.priceAsc || sort == ProductSortOption.nameAsc);
         final orderedQuery = switch (sort) {
           ProductSortOption.priceAsc =>
             query
@@ -428,10 +449,10 @@ class AdminRepository {
           _ => query.order('updated_at', ascending: false),
         };
 
-        final effectiveLimit = hasSearch ? 60 : limit;
-        final from = offset < 0 ? 0 : offset;
+        final effectiveLimit = limit;
+        final from = cursor != null ? 0 : (offset < 0 ? 0 : offset);
         final to = from + effectiveLimit - 1;
-        final rawRows = await orderedQuery.range(from, to) as List;
+        final rawRows = await orderedQuery.order('id', ascending: false).range(from, to) as List;
 
         final allFetched = rawRows
             .map(
@@ -463,31 +484,37 @@ class AdminRepository {
 
         return PaginatedPage<AdminProduct>(
           items: items,
-          rawCount: hasSearch ? 0 : rawRows.length,
+          rawCount: rawRows.length,
+          nextCursor: nextProductCursor(rawRows, limit),
         );
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
-    }
 
-    return _localDb.getAdminProductsPage(
-      limit: limit,
-      offset: offset,
-      status: status,
-      minPrice: minPrice,
-      maxPrice: maxPrice,
-      search: search,
-      sort: sort,
-    );
+      return readFallback.require(
+        await _localDb.getAdminProductsPage(
+          limit: limit,
+          offset: offset,
+          status: status,
+          minPrice: minPrice,
+          maxPrice: maxPrice,
+          search: search,
+          sort: sort,
+        ),
+      );
+    });
   }
 
   Future<List<AdminProduct>> fetchProducts() async {
-    final page = await fetchProductsPage(limit: 50);
-    return page.items;
+    return retryCatalogRead(() async {
+      final page = await fetchProductsPage(limit: 50);
+      return page.items;
+    });
   }
 
   Future<AdminProduct> setProductStatus({
@@ -520,16 +547,12 @@ class AdminRepository {
       );
     }
 
-    return AdminProduct(
-      id: productId,
-      name: '',
-      price: 0,
-      status: status,
-    );
+    return AdminProduct(id: productId, name: '', price: 0, status: status);
   }
 
   Future<List<AdminProduct>> fetchActiveOffers() async {
-    if (NetworkMonitorService.instance.isOnline) {
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
       try {
         final rows = await _client
             .from('products')
@@ -549,14 +572,15 @@ class AdminRepository {
             .where((p) => p.hasOffer)
             .toList();
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
-    }
-    return const [];
+      return readFallback.fail();
+    });
   }
 
   Future<void> cancelProductOffer(String productId) async {
@@ -567,7 +591,8 @@ class AdminRepository {
   }
 
   Future<List<AdminOrder>> fetchOrders() async {
-    if (NetworkMonitorService.instance.isOnline) {
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
       try {
         final rows = await _client
             .from('orders')
@@ -582,14 +607,15 @@ class AdminRepository {
             )
             .toList();
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
-    }
-    return _localDb.getAdminOrders();
+      return readFallback.require(await _localDb.getAdminOrders());
+    });
   }
 
   Future<void> updateOrderStatus({
@@ -625,7 +651,8 @@ class AdminRepository {
   }
 
   Future<List<GazaRegion>> fetchGazaRegions({bool activeOnly = false}) async {
-    if (NetworkMonitorService.instance.isOnline) {
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
       try {
         var query = _client.from('gaza_regions').select();
         if (activeOnly) {
@@ -636,18 +663,20 @@ class AdminRepository {
             .order('name', ascending: true);
         final list = (rows as List)
             .map(
-              (row) => GazaRegion.fromMap(Map<String, dynamic>.from(row as Map)),
+              (row) =>
+                  GazaRegion.fromMap(Map<String, dynamic>.from(row as Map)),
             )
             .toList();
         if (list.isNotEmpty) return list;
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         }
         // Fallback to built-in Gaza regions if migration 024 is not applied yet
       }
-    }
-    return kDefaultGazaRegions;
+      return readFallback.fail();
+    });
   }
 
   Future<GazaRegion> upsertRegion({
@@ -690,10 +719,7 @@ class AdminRepository {
   }) async {
     final data = await _client.rpc(
       'admin_toggle_region_delivery',
-      params: {
-        'p_id': id,
-        'p_is_delivery_available': isDeliveryAvailable,
-      },
+      params: {'p_id': id, 'p_is_delivery_available': isDeliveryAvailable},
     );
     return GazaRegion.fromMap(asStringMap(data));
   }
@@ -716,7 +742,9 @@ class AdminRepository {
     final safeName =
         '${DateTime.now().millisecondsSinceEpoch}_${p.basename(compressed.fileName)}';
     final path = '$userId/admin-banners/$safeName';
-    await _client.storage.from('shop-media').uploadBinary(
+    await _client.storage
+        .from('shop-media')
+        .uploadBinary(
           path,
           compressed.bytes,
           fileOptions: FileOptions(
@@ -728,35 +756,44 @@ class AdminRepository {
   }
 
   Future<AdminRevenueOverview> fetchRevenueOverview() async {
-    final data = await _client.rpc('admin_revenue_overview');
-    return AdminRevenueOverview.fromMap(asStringMap(data));
+    return retryCatalogRead(() async {
+      final data = await _client.rpc('admin_revenue_overview');
+      return AdminRevenueOverview.fromMap(asStringMap(data));
+    });
   }
 
-  Future<({List<CommissionLedgerEntry> ledger, List<ShopSettlement> settlements})>
+  Future<
+    ({List<CommissionLedgerEntry> ledger, List<ShopSettlement> settlements})
+  >
   fetchShopLedger(String shopId) async {
-    final data = await _client.rpc(
-      'admin_shop_ledger',
-      params: {'p_shop_id': shopId},
-    );
-    final map = asStringMap(data);
-    final ledgerRaw = map['ledger'] is List ? map['ledger'] as List : const [];
-    final settlementsRaw = map['settlements'] is List
-        ? map['settlements'] as List
-        : const [];
-    return (
-      ledger: ledgerRaw
-          .map(
-            (e) => CommissionLedgerEntry.fromMap(
-              Map<String, dynamic>.from(e as Map),
-            ),
-          )
-          .toList(),
-      settlements: settlementsRaw
-          .map(
-            (e) => ShopSettlement.fromMap(Map<String, dynamic>.from(e as Map)),
-          )
-          .toList(),
-    );
+    return retryCatalogRead(() async {
+      final data = await _client.rpc(
+        'admin_shop_ledger',
+        params: {'p_shop_id': shopId},
+      );
+      final map = asStringMap(data);
+      final ledgerRaw = map['ledger'] is List
+          ? map['ledger'] as List
+          : const [];
+      final settlementsRaw = map['settlements'] is List
+          ? map['settlements'] as List
+          : const [];
+      return (
+        ledger: ledgerRaw
+            .map(
+              (e) => CommissionLedgerEntry.fromMap(
+                Map<String, dynamic>.from(e as Map),
+              ),
+            )
+            .toList(),
+        settlements: settlementsRaw
+            .map(
+              (e) =>
+                  ShopSettlement.fromMap(Map<String, dynamic>.from(e as Map)),
+            )
+            .toList(),
+      );
+    });
   }
 
   Future<void> updateShopAgreement({
@@ -835,7 +872,8 @@ class AdminRepository {
   }
 
   Future<List<AdminBanner>> fetchBanners() async {
-    if (NetworkMonitorService.instance.isOnline) {
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
       try {
         final rows = await _client
             .from('banners')
@@ -851,14 +889,15 @@ class AdminRepository {
         unawaited(_localDb.saveBanners(banners));
         return banners;
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
-    }
-    return _localDb.getBanners(activeOnly: false);
+      return readFallback.require(await _localDb.getBanners(activeOnly: false));
+    });
   }
 
   Future<AdminBanner> upsertBanner({
@@ -897,8 +936,9 @@ class AdminRepository {
   }
 
   Future<List<AdminNotification>> fetchNotifications() async {
-    final userId = await _resolveUserId();
-    if (NetworkMonitorService.instance.isOnline) {
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
+      final userId = await _resolveUserId();
       try {
         final rows = await _client
             .from('notifications')
@@ -915,14 +955,17 @@ class AdminRepository {
         unawaited(_localDb.saveNotifications(list));
         return list;
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
-    }
-    return _localDb.getNotifications(role: 'admin', userId: userId);
+      return readFallback.require(
+        await _localDb.getNotifications(role: 'admin', userId: userId),
+      );
+    });
   }
 
   Future<AdminNotification> sendNotification({
@@ -955,47 +998,51 @@ class AdminRepository {
   }
 
   Future<DecartSettingsStatus> fetchDecartStatus() async {
-    final data = await _client.rpc('admin_decart_status');
-    return DecartSettingsStatus.fromMap(asStringMap(data));
+    return retryCatalogRead(() async {
+      final data = await _client.rpc('admin_decart_status');
+      return DecartSettingsStatus.fromMap(asStringMap(data));
+    });
   }
 
   Future<DecartCreditsBalance> fetchDecartCredits() async {
-    if (!NetworkMonitorService.instance.isOnline) {
-      return const DecartCreditsBalance(
-        configured: true,
-        errorCode: 'offline',
-      );
-    }
-    try {
-      final response = await _client.functions.invoke(
-        'decart-session',
-        method: HttpMethod.get,
-      );
-      if (response.status == 405) {
+    return retryCatalogRead(() async {
+      if (!NetworkMonitorService.instance.isOnline) {
         return const DecartCreditsBalance(
           configured: true,
-          needsFunctionDeploy: true,
+          errorCode: 'offline',
         );
       }
-      final data = asStringMap(response.data);
-      return DecartCreditsBalance.fromMap(data);
-    } on FunctionException catch (e) {
-      if (e.status == 405) {
+      try {
+        final response = await _client.functions.invoke(
+          'decart-session',
+          method: HttpMethod.get,
+        );
+        if (response.status == 405) {
+          return const DecartCreditsBalance(
+            configured: true,
+            needsFunctionDeploy: true,
+          );
+        }
+        final data = asStringMap(response.data);
+        return DecartCreditsBalance.fromMap(data);
+      } on FunctionException catch (e) {
+        if (e.status == 405) {
+          return const DecartCreditsBalance(
+            configured: true,
+            needsFunctionDeploy: true,
+          );
+        }
+        return DecartCreditsBalance(
+          configured: true,
+          errorCode: 'http_${e.status}',
+        );
+      } catch (_) {
         return const DecartCreditsBalance(
           configured: true,
-          needsFunctionDeploy: true,
+          errorCode: 'unavailable',
         );
       }
-      return DecartCreditsBalance(
-        configured: true,
-        errorCode: 'http_${e.status}',
-      );
-    } catch (_) {
-      return const DecartCreditsBalance(
-        configured: true,
-        errorCode: 'unavailable',
-      );
-    }
+    });
   }
 
   Future<void> setDecartApiKey(String apiKey) async {
@@ -1006,28 +1053,27 @@ class AdminRepository {
   }
 
   Future<List<DecartApiKeyEntry>> fetchDecartKeys() async {
-    try {
-      final data = await _client.rpc('admin_list_decart_keys');
-      if (data is List) {
-        return data
-            .map(
-              (e) => DecartApiKeyEntry.fromMap(
-                Map<String, dynamic>.from(e as Map),
-              ),
-            )
-            .toList();
+    return retryCatalogRead(() async {
+      try {
+        final data = await _client.rpc('admin_list_decart_keys');
+        if (data is List) {
+          return data
+              .map(
+                (e) => DecartApiKeyEntry.fromMap(
+                  Map<String, dynamic>.from(e as Map),
+                ),
+              )
+              .toList();
+        }
+        return const [];
+      } on PostgrestException catch (e) {
+        if (e.code == 'PGRST202' || e.code == '42883') return const [];
+        rethrow;
       }
-      return const [];
-    } on PostgrestException catch (e) {
-      if (e.code == 'PGRST202' || e.code == '42883') return const [];
-      rethrow;
-    }
+    });
   }
 
-  Future<void> addDecartApiKey({
-    required String apiKey,
-    String? label,
-  }) async {
+  Future<void> addDecartApiKey({required String apiKey, String? label}) async {
     final trimmedLabel = label?.trim();
     try {
       await _client.rpc(
@@ -1063,88 +1109,91 @@ class AdminRepository {
   }
 
   Future<DecartSettingsStatus> fetchViduStatus() async {
-    try {
-      final data = await _client.rpc('admin_vidu_status');
-      return DecartSettingsStatus.fromMap(asStringMap(data));
-    } on PostgrestException catch (e) {
-      if (e.code == 'PGRST202' || e.code == '42883') {
-        return const DecartSettingsStatus(configured: false);
+    return retryCatalogRead(() async {
+      try {
+        final data = await _client.rpc('admin_vidu_status');
+        return DecartSettingsStatus.fromMap(asStringMap(data));
+      } on PostgrestException catch (e) {
+        if (e.code == 'PGRST202' || e.code == '42883') {
+          return const DecartSettingsStatus(configured: false);
+        }
+        rethrow;
       }
-      rethrow;
-    }
+    });
   }
 
   Future<DecartCreditsBalance> fetchViduCredits() async {
-    if (!NetworkMonitorService.instance.isOnline) {
-      return const DecartCreditsBalance(
-        configured: true,
-        provider: TryonProvider.vidu,
-        errorCode: 'offline',
-      );
-    }
-    try {
-      final response = await _client.functions.invoke(
-        'vidu-tryon',
-        method: HttpMethod.get,
-      );
-      if (response.status == 404 || response.status == 405) {
+    return retryCatalogRead(() async {
+      if (!NetworkMonitorService.instance.isOnline) {
         return const DecartCreditsBalance(
           configured: true,
           provider: TryonProvider.vidu,
-          needsFunctionDeploy: true,
+          errorCode: 'offline',
         );
       }
-      final data = asStringMap(response.data);
-      return DecartCreditsBalance.fromMap(
-        data,
-        defaultProvider: TryonProvider.vidu,
-      );
-    } on FunctionException catch (e) {
-      if (e.status == 404 || e.status == 405) {
+      try {
+        final response = await _client.functions.invoke(
+          'vidu-tryon',
+          method: HttpMethod.get,
+        );
+        if (response.status == 404 || response.status == 405) {
+          return const DecartCreditsBalance(
+            configured: true,
+            provider: TryonProvider.vidu,
+            needsFunctionDeploy: true,
+          );
+        }
+        final data = asStringMap(response.data);
+        return DecartCreditsBalance.fromMap(
+          data,
+          defaultProvider: TryonProvider.vidu,
+        );
+      } on FunctionException catch (e) {
+        if (e.status == 404 || e.status == 405) {
+          return const DecartCreditsBalance(
+            configured: true,
+            provider: TryonProvider.vidu,
+            needsFunctionDeploy: true,
+          );
+        }
+        return DecartCreditsBalance(
+          configured: true,
+          provider: TryonProvider.vidu,
+          errorCode: 'http_${e.status}',
+        );
+      } catch (_) {
         return const DecartCreditsBalance(
           configured: true,
           provider: TryonProvider.vidu,
-          needsFunctionDeploy: true,
+          errorCode: 'unavailable',
         );
       }
-      return DecartCreditsBalance(
-        configured: true,
-        provider: TryonProvider.vidu,
-        errorCode: 'http_${e.status}',
-      );
-    } catch (_) {
-      return const DecartCreditsBalance(
-        configured: true,
-        provider: TryonProvider.vidu,
-        errorCode: 'unavailable',
-      );
-    }
+    });
   }
 
   Future<List<DecartApiKeyEntry>> fetchViduKeys() async {
-    try {
-      final data = await _client.rpc('admin_list_vidu_keys');
-      if (data is List) {
-        return data
-            .map(
-              (e) => DecartApiKeyEntry.fromMap(
-                Map<String, dynamic>.from(e as Map),
-                estimateDecartUsd: false,
-              ),
-            )
-            .toList();
+    return retryCatalogRead(() async {
+      try {
+        final data = await _client.rpc('admin_list_vidu_keys');
+        if (data is List) {
+          return data
+              .map(
+                (e) => DecartApiKeyEntry.fromMap(
+                  Map<String, dynamic>.from(e as Map),
+                  estimateDecartUsd: false,
+                ),
+              )
+              .toList();
+        }
+        return const [];
+      } on PostgrestException catch (e) {
+        if (e.code == 'PGRST202' || e.code == '42883') return const [];
+        rethrow;
       }
-      return const [];
-    } on PostgrestException catch (e) {
-      if (e.code == 'PGRST202' || e.code == '42883') return const [];
-      rethrow;
-    }
+    });
   }
 
-  Future<void> addViduApiKey({
-    required String apiKey,
-    String? label,
-  }) async {
+  Future<void> addViduApiKey({required String apiKey, String? label}) async {
     final trimmedLabel = label?.trim();
     await _client.rpc(
       'admin_add_vidu_api_key',
@@ -1179,8 +1228,10 @@ class AdminRepository {
   }
 
   Future<TryonCostControls> fetchTryonControls() async {
-    final data = await _client.rpc('admin_get_tryon_controls');
-    return TryonCostControls.fromMap(asStringMap(data));
+    return retryCatalogRead(() async {
+      final data = await _client.rpc('admin_get_tryon_controls');
+      return TryonCostControls.fromMap(asStringMap(data));
+    });
   }
 
   Future<TryonCostControls> updateTryonControls({
@@ -1195,14 +1246,16 @@ class AdminRepository {
         'p_enabled': enabled,
         'p_session_duration_seconds': sessionDurationSeconds,
         'p_daily_attempts_limit': dailyAttemptsLimit,
-        if (activeProvider != null) 'p_active_provider': activeProvider.apiValue,
+        if (activeProvider != null)
+          'p_active_provider': activeProvider.apiValue,
       },
     );
     return TryonCostControls.fromMap(asStringMap(data));
   }
 
   Future<List<PlatformSetting>> fetchSettings() async {
-    if (NetworkMonitorService.instance.isOnline) {
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
       try {
         final rows = await _client
             .from('platform_settings')
@@ -1218,14 +1271,15 @@ class AdminRepository {
         unawaited(_localDb.savePlatformSettings(settings));
         return settings;
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
-    }
-    return _localDb.getPlatformSettings();
+      return readFallback.require(await _localDb.getPlatformSettings());
+    });
   }
 
   Future<PlatformSetting> updateSetting({
@@ -1266,16 +1320,18 @@ class AdminRepository {
   Future<List<PaymentMethod>> fetchPaymentMethods({
     bool activeOnly = false,
   }) async {
-    var query = _client.from('payment_methods').select();
-    if (activeOnly) {
-      query = query.eq('is_active', true);
-    }
-    final rows = await query
-        .order('sort_order', ascending: true)
-        .order('name', ascending: true);
-    return (rows as List)
-        .map((row) => PaymentMethod.fromMap(asStringMap(row)))
-        .toList();
+    return retryCatalogRead(() async {
+      var query = _client.from('payment_methods').select();
+      if (activeOnly) {
+        query = query.eq('is_active', true);
+      }
+      final rows = await query
+          .order('sort_order', ascending: true)
+          .order('name', ascending: true);
+      return (rows as List)
+          .map((row) => PaymentMethod.fromMap(asStringMap(row)))
+          .toList();
+    });
   }
 
   Future<PaymentMethod> upsertPaymentMethod({
@@ -1337,16 +1393,18 @@ class AdminRepository {
   Future<List<SubscriptionPlan>> fetchSubscriptionPlans({
     bool activeOnly = false,
   }) async {
-    var query = _client.from('subscription_plans').select();
-    if (activeOnly) {
-      query = query.eq('is_active', true);
-    }
-    final rows = await query
-        .order('sort_order', ascending: true)
-        .order('price', ascending: true);
-    return (rows as List)
-        .map((row) => SubscriptionPlan.fromMap(asStringMap(row)))
-        .toList();
+    return retryCatalogRead(() async {
+      var query = _client.from('subscription_plans').select();
+      if (activeOnly) {
+        query = query.eq('is_active', true);
+      }
+      final rows = await query
+          .order('sort_order', ascending: true)
+          .order('price', ascending: true);
+      return (rows as List)
+          .map((row) => SubscriptionPlan.fromMap(asStringMap(row)))
+          .toList();
+    });
   }
 
   Future<SubscriptionPlan> upsertSubscriptionPlan({
@@ -1397,22 +1455,26 @@ class AdminRepository {
 
   Future<AdminSubscriptionPayoutOverview>
   fetchSubscriptionPayoutOverview() async {
-    await NetworkGuard.ensureOnline();
-    final data = await _client.rpc(
-      'get_admin_subscription_and_payout_overview',
-    );
-    return AdminSubscriptionPayoutOverview.fromMap(asStringMap(data));
+    return retryCatalogRead(() async {
+      await NetworkGuard.ensureOnline();
+      final data = await _client.rpc(
+        'get_admin_subscription_and_payout_overview',
+      );
+      return AdminSubscriptionPayoutOverview.fromMap(asStringMap(data));
+    });
   }
 
   Future<ShopFinancialStatement> fetchShopFinancialStatement(
     String shopId,
   ) async {
-    await NetworkGuard.ensureOnline();
-    final data = await _client.rpc(
-      'get_shop_financial_statement',
-      params: {'p_shop_id': shopId},
-    );
-    return ShopFinancialStatement.fromMap(asStringMap(data));
+    return retryCatalogRead(() async {
+      await NetworkGuard.ensureOnline();
+      final data = await _client.rpc(
+        'get_shop_financial_statement',
+        params: {'p_shop_id': shopId},
+      );
+      return ShopFinancialStatement.fromMap(asStringMap(data));
+    });
   }
 
   Future<ShopSubscriptionRecord> reviewSubscription({

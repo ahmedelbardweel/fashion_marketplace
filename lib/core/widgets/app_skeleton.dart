@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
 import '../offline/offline_image_cache_service.dart';
+import '../network/network_guard.dart';
+import 'app_empty.dart';
 import '../theme/app_design.dart';
 
 export 'package:skeletonizer/skeletonizer.dart' show Bone;
@@ -88,14 +90,21 @@ extension SkeletonAsyncValue<T> on AsyncValue<T> {
     required Widget Function(Object, StackTrace) error,
     bool skipLoadingOnReload = true,
     bool skipLoadingOnRefresh = true,
+    VoidCallback? onRetry,
   }) => when(
     skipLoadingOnReload: skipLoadingOnReload,
     skipLoadingOnRefresh: skipLoadingOnRefresh,
+    skipError: hasValue,
     data: (value) => AppSkeleton(
       enabled: false,
       child: Builder(builder: (_) => data(value)),
     ),
-    error: error,
+    error: onRetry == null ? error : (failure, stack) => AppEmpty(
+      icon: AppIcons.error,
+      message: AppErrorMapper.message(failure, fallback: 'تعذر تحميل البيانات'.tr),
+      actionLabel: 'إعادة المحاولة'.tr,
+      onAction: onRetry,
+    ),
     loading: () => AppSkeleton(
       enabled: true,
       child: Builder(builder: (_) => data(placeholder)),

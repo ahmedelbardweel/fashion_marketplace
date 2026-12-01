@@ -1,3 +1,5 @@
+import '../../../core/network/catalog_retry.dart';
+import '../../../core/network/read_fallback.dart';
 import 'dart:async';
 
 import 'catalog_feed_service.dart';
@@ -366,12 +368,13 @@ class CustomerRepository {
 
   // Fetch Banners (Memory TTL + In-flight deduplication + SQLite fallback)
   Future<List<AdminBanner>> getBanners({bool forceRefresh = false}) async {
-    if (!forceRefresh) {
-      final cached = _cache.getFresh<List<AdminBanner>>(_kBannersKey);
-      if (cached != null) return cached;
-    }
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
+      if (!forceRefresh) {
+        final cached = _cache.getFresh<List<AdminBanner>>(_kBannersKey);
+        if (cached != null) return cached;
+      }
 
-    if (NetworkMonitorService.instance.isOnline) {
       try {
         return await _cache.fetchCached<List<AdminBanner>>(
           _kBannersKey,
@@ -393,16 +396,17 @@ class CustomerRepository {
           },
         );
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         }
       }
-    }
-    final local = await _localDb.getBanners(activeOnly: true);
-    if (local.isNotEmpty) {
-      _cache.set<List<AdminBanner>>(_kBannersKey, local, ttl: _bannersTtl);
-    }
-    return local;
+      final local = await _localDb.getBanners(activeOnly: true);
+      if (local.isNotEmpty) {
+        _cache.set<List<AdminBanner>>(_kBannersKey, local, ttl: _bannersTtl);
+      }
+      return readFallback.require(local);
+    });
   }
 
   // Fetch Categories (Memory TTL + In-flight deduplication + SQLite fallback)
@@ -410,12 +414,13 @@ class CustomerRepository {
     bool throwOnError = false,
     bool forceRefresh = false,
   }) async {
-    if (!forceRefresh) {
-      final cached = _cache.getFresh<List<CatalogCategory>>(_kCategoriesKey);
-      if (cached != null) return cached;
-    }
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
+      if (!forceRefresh) {
+        final cached = _cache.getFresh<List<CatalogCategory>>(_kCategoriesKey);
+        if (cached != null) return cached;
+      }
 
-    if (NetworkMonitorService.instance.isOnline) {
       try {
         return await _cache.fetchCached<List<CatalogCategory>>(
           _kCategoriesKey,
@@ -436,44 +441,48 @@ class CustomerRepository {
           },
         );
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         } else if (throwOnError) {
           rethrow;
         }
       }
-    }
 
-    final localCategories = await _localDb.getCategories(activeOnly: true);
-    if (localCategories.isNotEmpty) {
-      _cache.set<List<CatalogCategory>>(
-        _kCategoriesKey,
-        localCategories,
-        ttl: _categoriesTtl,
-      );
-    }
-    return localCategories;
+      final localCategories = await _localDb.getCategories(activeOnly: true);
+      if (localCategories.isNotEmpty) {
+        _cache.set<List<CatalogCategory>>(
+          _kCategoriesKey,
+          localCategories,
+          ttl: _categoriesTtl,
+        );
+      }
+      return readFallback.require(localCategories);
+    });
   }
 
   // Fetch Approved Shops (Memory TTL + In-flight deduplication + SQLite fallback)
   Future<List<CustomerShop>> getShops({bool forceRefresh = false}) async {
-    if (!forceRefresh) {
-      final cached = _cache.getFresh<List<CustomerShop>>(_kShopsKey);
-      if (cached != null) return cached;
-    }
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
+      if (!forceRefresh) {
+        final cached = _cache.getFresh<List<CustomerShop>>(_kShopsKey);
+        if (cached != null) return cached;
+      }
 
-    if (NetworkMonitorService.instance.isOnline) {
       try {
         return await _cache.fetchCached<List<CustomerShop>>(
           _kShopsKey,
           ttl: _shopsTtl,
           forceRefresh: forceRefresh,
           loader: () async {
-            final rows = await _client
-                .from('shops')
-                .select()
-                .eq('status', 'approved')
-                .order('name', ascending: true) as List;
+            final rows =
+                await _client
+                        .from('shops')
+                        .select()
+                        .eq('status', 'approved')
+                        .order('name', ascending: true)
+                    as List;
 
             final shops = rows.map((row) {
               final map = asStringMap(row);
@@ -491,16 +500,17 @@ class CustomerRepository {
           },
         );
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         }
       }
-    }
-    final local = await _localDb.getCustomerShops();
-    if (local.isNotEmpty) {
-      _cache.set<List<CustomerShop>>(_kShopsKey, local, ttl: _shopsTtl);
-    }
-    return local;
+      final local = await _localDb.getCustomerShops();
+      if (local.isNotEmpty) {
+        _cache.set<List<CustomerShop>>(_kShopsKey, local, ttl: _shopsTtl);
+      }
+      return readFallback.require(local);
+    });
   }
 
   // Fetch Single Shop Details (Memory TTL + SQLite fallback)
@@ -508,19 +518,20 @@ class CustomerRepository {
     String shopId, {
     bool forceRefresh = false,
   }) async {
-    final cacheKey = 'customer:shop:$shopId';
-    if (!forceRefresh) {
-      final cached = _cache.getFresh<CustomerShop?>(cacheKey);
-      if (cached != null) return cached;
-      final allShops = _cache.getFresh<List<CustomerShop>>(_kShopsKey);
-      final match = allShops?.where((s) => s.id == shopId).firstOrNull;
-      if (match != null) {
-        _cache.set<CustomerShop?>(cacheKey, match, ttl: _shopsTtl);
-        return match;
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
+      final cacheKey = 'customer:shop:$shopId';
+      if (!forceRefresh) {
+        final cached = _cache.getFresh<CustomerShop?>(cacheKey);
+        if (cached != null) return cached;
+        final allShops = _cache.getFresh<List<CustomerShop>>(_kShopsKey);
+        final match = allShops?.where((s) => s.id == shopId).firstOrNull;
+        if (match != null) {
+          _cache.set<CustomerShop?>(cacheKey, match, ttl: _shopsTtl);
+          return match;
+        }
       }
-    }
 
-    if (NetworkMonitorService.instance.isOnline) {
       try {
         return await _cache.fetchCached<CustomerShop?>(
           cacheKey,
@@ -539,12 +550,13 @@ class CustomerRepository {
           },
         );
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         }
       }
-    }
-    return _localDb.getCustomerShopById(shopId);
+      return readFallback.require(await _localDb.getCustomerShopById(shopId));
+    });
   }
 
   /// Instant local hydration for Stale-While-Revalidate (checks memory first,
@@ -608,6 +620,28 @@ class CustomerRepository {
       excludeProductId: excludeProductId,
     );
     return localPage.items.isNotEmpty ? localPage : null;
+  }
+
+  Future<PaginatedPage<CustomerProduct>> getRelatedProductsPage({
+    required String categoryId,
+    required String excludeProductId,
+    required int limit,
+    Map<String, dynamic>? cursor,
+    bool forceRefresh = false,
+  }) {
+    if (categoryId.trim().isEmpty) {
+      return Future.value(const PaginatedPage<CustomerProduct>(items: []));
+    }
+    return CatalogFeedService(_client).fetch(
+      filters: {
+        'p_category_ids': [categoryId],
+        'p_sort': 'newest',
+      },
+      limit: limit,
+      cursor: cursor,
+      excludeProductId: excludeProductId,
+      forceRefresh: forceRefresh,
+    );
   }
 
   DateTime? _catalogRpcUnavailableUntil;
@@ -1144,7 +1178,7 @@ class CustomerRepository {
       );
       return page.items;
     } catch (_) {
-      return const [];
+      rethrow;
     }
   }
 
@@ -1185,23 +1219,26 @@ class CustomerRepository {
     String productId, {
     bool forceRefresh = false,
   }) async {
-    final userId = await _resolveUserId();
-    final cacheKey = 'customer:product:$productId';
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
+      final userId = await _resolveUserId();
+      final cacheKey = 'customer:product:$productId';
 
-    if (!forceRefresh) {
-      final cached = _cache.getFresh<CustomerProduct?>(cacheKey);
-      if (cached != null && !cached.isSummaryOnly) {
-        if (userId != null) {
-          final favs = _cache.getFresh<Set<String>>('customer:favorites:$userId');
-          if (favs != null) {
-            return cached.copyWith(isFavorite: favs.contains(productId));
+      if (!forceRefresh) {
+        final cached = _cache.getFresh<CustomerProduct?>(cacheKey);
+        if (cached != null && !cached.isSummaryOnly) {
+          if (userId != null) {
+            final favs = _cache.getFresh<Set<String>>(
+              'customer:favorites:$userId',
+            );
+            if (favs != null) {
+              return cached.copyWith(isFavorite: favs.contains(productId));
+            }
           }
+          return cached;
         }
-        return cached;
       }
-    }
 
-    if (NetworkMonitorService.instance.isOnline) {
       try {
         return await _cache.fetchCached<CustomerProduct?>(
           cacheKey,
@@ -1220,8 +1257,18 @@ class CustomerRepository {
               ''')
                   .eq('id', productId)
                   .single(),
-              _getUserFavoriteIds(),
-              getProductReviews(productId),
+              _getUserFavoriteIds()
+                  .timeout(
+                    const Duration(milliseconds: 500),
+                    onTimeout: () => <String>{},
+                  )
+                  .catchError((Object _) => <String>{}),
+              getProductReviews(productId)
+                  .timeout(
+                    const Duration(milliseconds: 500),
+                    onTimeout: () => <ProductReview>[],
+                  )
+                  .catchError((Object _) => <ProductReview>[]),
             ]);
 
             final row = results[0] as Map<String, dynamic>;
@@ -1267,13 +1314,16 @@ class CustomerRepository {
           },
         );
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         }
       }
-    }
 
-    return _localDb.getCustomerProductById(productId, customerId: userId);
+      return readFallback.require(
+        await _localDb.getCustomerProductById(productId, customerId: userId),
+      );
+    });
   }
 
   // Favorites helpers (Memory TTL + in-flight deduplication)
@@ -1383,10 +1433,7 @@ class CustomerRepository {
       userId: userId,
       actionType: 'favorite_set',
       entityId: productId,
-      payload: {
-        'product_id': productId,
-        'is_favorite': nextLocalFavorite,
-      },
+      payload: {'product_id': productId, 'is_favorite': nextLocalFavorite},
     );
     return nextLocalFavorite;
   }
@@ -1395,12 +1442,13 @@ class CustomerRepository {
     int limit = kProductPageSize,
     int offset = 0,
   }) async {
-    final userId = await _resolveUserId();
-    if (userId == null) {
-      return const PaginatedPage<CustomerProduct>(items: [], rawCount: 0);
-    }
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
+      final userId = await _resolveUserId();
+      if (userId == null) {
+        return const PaginatedPage<CustomerProduct>(items: [], rawCount: 0);
+      }
 
-    if (NetworkMonitorService.instance.isOnline) {
       try {
         final from = offset < 0 ? 0 : offset;
         final to = from + limit - 1;
@@ -1429,19 +1477,22 @@ class CustomerRepository {
           rawCount: rawRows.length,
         );
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         } else if (!_isStatementTimeoutError(e)) {
           rethrow;
         }
       }
-    }
 
-    return _localDb.getFavoritesPage(
-      customerId: userId,
-      limit: limit,
-      offset: offset,
-    );
+      return readFallback.require(
+        await _localDb.getFavoritesPage(
+          customerId: userId,
+          limit: limit,
+          offset: offset,
+        ),
+      );
+    });
   }
 
   Future<List<CustomerProduct>> getFavorites() async {
@@ -1449,7 +1500,7 @@ class CustomerRepository {
       final page = await getFavoritesPage();
       return page.items;
     } catch (_) {
-      return const [];
+      rethrow;
     }
   }
 
@@ -1494,13 +1545,14 @@ class CustomerRepository {
     String productId, {
     bool forceRefresh = false,
   }) async {
-    final cacheKey = 'customer:reviews:$productId';
-    if (!forceRefresh) {
-      final cached = _cache.getFresh<List<ProductReview>>(cacheKey);
-      if (cached != null) return cached;
-    }
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
+      final cacheKey = 'customer:reviews:$productId';
+      if (!forceRefresh) {
+        final cached = _cache.getFresh<List<ProductReview>>(cacheKey);
+        if (cached != null) return cached;
+      }
 
-    if (NetworkMonitorService.instance.isOnline) {
       try {
         return await _cache.fetchCached<List<ProductReview>>(
           cacheKey,
@@ -1531,12 +1583,13 @@ class CustomerRepository {
           },
         );
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         }
       }
-    }
-    return _localDb.getProductReviews(productId);
+      return readFallback.require(await _localDb.getProductReviews(productId));
+    });
   }
 
   Future<void> addReview({
@@ -1594,10 +1647,11 @@ class CustomerRepository {
 
   // Cart persistence in Supabase + Encrypted Local SQLite
   Future<List<CartItem>> getCartItems() async {
-    final userId = await _resolveUserId();
-    if (userId == null) return const [];
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
+      final userId = await _resolveUserId();
+      if (userId == null) return const [];
 
-    if (NetworkMonitorService.instance.isOnline) {
       try {
         final rows = await _client
             .from('cart_items')
@@ -1686,13 +1740,14 @@ class CustomerRepository {
         unawaited(_localDb.saveCartItems(userId, items));
         return items;
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         }
       }
-    }
 
-    return _localDb.getCartItems(userId);
+      return readFallback.require(await _localDb.getCartItems(userId));
+    });
   }
 
   Future<void> upsertCartItem({
@@ -1787,11 +1842,7 @@ class CustomerRepository {
       userId: userId,
       actionType: 'cart_remove',
       entityId: '${productId}_${color}_$size',
-      payload: {
-        'product_id': productId,
-        'color': color,
-        'size': size,
-      },
+      payload: {'product_id': productId, 'color': color, 'size': size},
     );
   }
 
@@ -1823,10 +1874,11 @@ class CustomerRepository {
 
   // Comparison persistence in Supabase + Local SQLite
   Future<List<CustomerProduct>> getComparisonProducts() async {
-    final userId = await _resolveUserId();
-    if (userId == null) return const [];
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
+      final userId = await _resolveUserId();
+      if (userId == null) return const [];
 
-    if (NetworkMonitorService.instance.isOnline) {
       try {
         final rows = await _client
             .from('comparison_items')
@@ -1878,13 +1930,14 @@ class CustomerRepository {
         unawaited(_localDb.saveComparisonProducts(userId, list));
         return list;
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         }
       }
-    }
 
-    return _localDb.getComparisonProducts(userId);
+      return readFallback.require(await _localDb.getComparisonProducts(userId));
+    });
   }
 
   Future<void> addComparisonProduct(String productId) async {
@@ -1977,16 +2030,18 @@ class CustomerRepository {
 
   // Active Payment Methods (Banks & Gaza E-Wallets managed by Admin)
   Future<List<PaymentMethod>> getActivePaymentMethods() async {
-    await NetworkGuard.ensureOnline();
-    final rows = await _client
-        .from('payment_methods')
-        .select()
-        .eq('is_active', true)
-        .order('sort_order', ascending: true)
-        .order('name', ascending: true);
-    return (rows as List)
-        .map((row) => PaymentMethod.fromMap(asStringMap(row)))
-        .toList();
+    return retryCatalogRead(() async {
+      await NetworkGuard.ensureOnline();
+      final rows = await _client
+          .from('payment_methods')
+          .select()
+          .eq('is_active', true)
+          .order('sort_order', ascending: true)
+          .order('name', ascending: true);
+      return (rows as List)
+          .map((row) => PaymentMethod.fromMap(asStringMap(row)))
+          .toList();
+    });
   }
 
   /// Uploads a transfer receipt image to the `payment-receipts` bucket and
@@ -2014,7 +2069,9 @@ class CustomerRepository {
         '$userId/receipt_${DateTime.now().millisecondsSinceEpoch}$safeExt';
 
     await NetworkGuard.run(
-      () => _client.storage.from('payment-receipts').uploadBinary(
+      () => _client.storage
+          .from('payment-receipts')
+          .uploadBinary(
             path,
             compressed.bytes,
             fileOptions: FileOptions(
@@ -2105,10 +2162,11 @@ class CustomerRepository {
   }
 
   Future<List<CustomerOrder>> getCustomerOrders() async {
-    final userId = await _resolveUserId();
-    if (userId == null) return const [];
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
+      final userId = await _resolveUserId();
+      if (userId == null) return const [];
 
-    if (NetworkMonitorService.instance.isOnline) {
       try {
         final rows = await _client
             .from('orders')
@@ -2122,7 +2180,9 @@ class CustomerRepository {
 
         final remoteOrders = (rows as List).map((row) {
           final map = asStringMap(row);
-          final shopMap = row['shops'] is Map ? asStringMap(row['shops']) : null;
+          final shopMap = row['shops'] is Map
+              ? asStringMap(row['shops'])
+              : null;
           map['shop_name'] = shopMap?['name'] ?? 'متجر';
 
           final itemsList = (row['items'] as List? ?? [])
@@ -2141,21 +2201,25 @@ class CustomerRepository {
             .toList();
         return [...pendingOfflineOrders, ...remoteOrders];
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         }
       }
-    }
 
-    return _localDb.getCustomerOrders(userId);
+      return readFallback.require(await _localDb.getCustomerOrders(userId));
+    });
   }
 
   Future<CustomerOrder?> getOrderDetails(String orderId) async {
-    if (orderId.startsWith('offline_ord_')) {
-      return _localDb.getCustomerOrderById(orderId);
-    }
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
+      if (orderId.startsWith('offline_ord_')) {
+        return readFallback.require(
+          await _localDb.getCustomerOrderById(orderId),
+        );
+      }
 
-    if (NetworkMonitorService.instance.isOnline) {
       try {
         final row = await _client
             .from('orders')
@@ -2182,13 +2246,14 @@ class CustomerRepository {
         unawaited(_localDb.saveCustomerOrders([order]));
         return order;
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         }
       }
-    }
 
-    return _localDb.getCustomerOrderById(orderId);
+      return readFallback.require(await _localDb.getCustomerOrderById(orderId));
+    });
   }
 
   Future<void> sendOrderInquiry({
@@ -2211,8 +2276,9 @@ class CustomerRepository {
 
   // Notifications
   Future<List<AdminNotification>> getCustomerNotifications() async {
-    final userId = await _resolveUserId();
-    if (NetworkMonitorService.instance.isOnline) {
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
+      final userId = await _resolveUserId();
       try {
         final rows = await _client
             .from('notifications')
@@ -2226,16 +2292,19 @@ class CustomerRepository {
         unawaited(_localDb.saveNotifications(notifications));
         return notifications;
       } catch (e) {
+        readFallback.capture(e);
         if (_isNetworkError(e)) {
           NetworkMonitorService.instance.reportNetworkFailure();
         }
       }
-    }
-    return _localDb.getNotifications(
-      audiences: const ['all', 'customer'],
-      role: 'customer',
-      userId: userId,
-    );
+      return readFallback.require(
+        await _localDb.getNotifications(
+          audiences: const ['all', 'customer'],
+          role: 'customer',
+          userId: userId,
+        ),
+      );
+    });
   }
 
   bool _isNetworkError(Object error) => AppErrorMapper.isNetworkError(error);

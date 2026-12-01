@@ -226,6 +226,7 @@ class _AdminCategoriesScreenState extends ConsumerState<AdminCategoriesScreen> {
         onPressed: () => _openForm(),
       ),
       body: categoriesAsync.skeletonWhen(
+              onRetry: () => ref.invalidate(adminCategoriesProvider),
         placeholder: LoadingFixtures.categories,
         error: (err, _) => ListView(
           padding: AppSpacing.page,

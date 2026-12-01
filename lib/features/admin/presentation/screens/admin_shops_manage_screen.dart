@@ -182,6 +182,7 @@ class _AdminShopsManageScreenState
       title: 'المحلات والطلبات'.tr,
       showBack: false,
       body: shopsAsync.skeletonWhen(
+              onRetry: () => ref.invalidate(adminManagedShopsProvider),
         placeholder: LoadingFixtures.shops,
         error: (err, _) => ListView(
           padding: AppSpacing.page,

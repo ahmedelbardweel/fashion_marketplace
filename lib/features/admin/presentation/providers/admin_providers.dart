@@ -1,3 +1,6 @@
+import '../../../customer/data/catalog_feed_service.dart'
+    show cursorPageFetcher;
+import '../../../../core/offline/read_recovery.dart';
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -30,6 +33,8 @@ bool _isAdmin(Ref ref) {
 }
 
 final adminStatsProvider = FutureProvider.autoDispose<AdminStats>((ref) async {
+  ref.watch(authControllerProvider.select((state) => state.user?.id));
+  ref.recoverReadOnReconnect();
   if (!_isAdmin(ref)) {
     return const AdminStats(
       customers: 0,
@@ -51,6 +56,8 @@ final adminStatsProvider = FutureProvider.autoDispose<AdminStats>((ref) async {
 final adminUsersProvider = FutureProvider.autoDispose<List<AppUser>>((
   ref,
 ) async {
+  ref.watch(authControllerProvider.select((state) => state.user?.id));
+  ref.recoverReadOnReconnect();
   if (!_isAdmin(ref)) return const [];
   return ref.watch(adminRepositoryProvider).fetchUsers();
 });
@@ -58,12 +65,16 @@ final adminUsersProvider = FutureProvider.autoDispose<List<AppUser>>((
 final adminManagedShopsProvider = FutureProvider.autoDispose<List<Shop>>((
   ref,
 ) async {
+  ref.watch(authControllerProvider.select((state) => state.user?.id));
+  ref.recoverReadOnReconnect();
   if (!_isAdmin(ref)) return const [];
   return ref.watch(adminRepositoryProvider).fetchManagedShops();
 });
 
 final adminCategoriesProvider =
     FutureProvider.autoDispose<List<CatalogCategory>>((ref) async {
+      ref.watch(authControllerProvider.select((state) => state.user?.id));
+      ref.recoverReadOnReconnect();
       if (!_isAdmin(ref)) return const [];
       return ref.watch(adminRepositoryProvider).fetchCategories();
     });
@@ -86,12 +97,15 @@ class PaginatedAdminProductsNotifier
        _isAdmin = isAdmin,
        _filter = initialFilter,
        super(
-         fetcher: (offset, limit) => _fetchFilteredPage(
-           repository: repository,
-           isAdmin: isAdmin,
-           offset: offset,
-           limit: limit,
-           filter: initialFilter,
+         fetcher: cursorPageFetcher(
+           (offset, limit, cursor) => _fetchFilteredPage(
+             repository: repository,
+             isAdmin: isAdmin,
+             offset: offset,
+             cursor: cursor,
+             limit: limit,
+             filter: initialFilter,
+           ),
          ),
          initialCacheLoader: (limit) => _loadCachedFirstPage(
            repository: repository,
@@ -137,6 +151,7 @@ class PaginatedAdminProductsNotifier
     required AdminRepository repository,
     required bool isAdmin,
     required int offset,
+    Map<String, dynamic>? cursor,
     required int limit,
     required AdminProductFilterState filter,
   }) async {
@@ -146,6 +161,7 @@ class PaginatedAdminProductsNotifier
     final page = await repository.fetchProductsPage(
       limit: limit,
       offset: offset,
+      cursor: cursor,
       status: filter.status,
       minPrice: filter.minPrice,
       maxPrice: filter.maxPrice,
@@ -157,6 +173,7 @@ class PaginatedAdminProductsNotifier
       items: refined,
       rawCount: page.rawCount ?? page.items.length,
       totalCount: page.totalCount,
+      nextCursor: page.nextCursor,
     );
   }
 
@@ -179,12 +196,15 @@ class PaginatedAdminProductsNotifier
   void _resetForCurrentFilter() {
     final activeFilter = _filter;
     resetWithFetcher(
-      (offset, limit) => _fetchFilteredPage(
-        repository: _repository,
-        isAdmin: _isAdmin,
-        offset: offset,
-        limit: limit,
-        filter: activeFilter,
+      cursorPageFetcher(
+        (offset, limit, cursor) => _fetchFilteredPage(
+          repository: _repository,
+          isAdmin: _isAdmin,
+          offset: offset,
+          cursor: cursor,
+          limit: limit,
+          filter: activeFilter,
+        ),
       ),
       nextCacheLoader: (limit) => _loadCachedFirstPage(
         repository: _repository,
@@ -219,12 +239,15 @@ final adminProductsPaginatedProvider =
         adminProductFilterProvider,
         (previous, next) => notifier.updateFilter(next),
       );
+      ref.recoverReadOnReconnect(reload: notifier.recoverConnection);
       return notifier;
     });
 
 final adminOrdersProvider = FutureProvider.autoDispose<List<AdminOrder>>((
   ref,
 ) async {
+  ref.watch(authControllerProvider.select((state) => state.user?.id));
+  ref.recoverReadOnReconnect();
   if (!_isAdmin(ref)) return const [];
   return ref.watch(adminRepositoryProvider).fetchOrders();
 });
@@ -232,12 +255,16 @@ final adminOrdersProvider = FutureProvider.autoDispose<List<AdminOrder>>((
 final adminBannersProvider = FutureProvider.autoDispose<List<AdminBanner>>((
   ref,
 ) async {
+  ref.watch(authControllerProvider.select((state) => state.user?.id));
+  ref.recoverReadOnReconnect();
   if (!_isAdmin(ref)) return const [];
   return ref.watch(adminRepositoryProvider).fetchBanners();
 });
 
 final adminActiveOffersProvider =
     FutureProvider.autoDispose<List<AdminProduct>>((ref) async {
+      ref.watch(authControllerProvider.select((state) => state.user?.id));
+      ref.recoverReadOnReconnect();
       if (!_isAdmin(ref)) return const [];
       return ref.watch(adminRepositoryProvider).fetchActiveOffers();
     });
@@ -246,6 +273,8 @@ final adminActiveOffersProvider =
 final gazaRegionsProvider = FutureProvider.autoDispose<List<GazaRegion>>((
   ref,
 ) async {
+  ref.watch(authControllerProvider.select((state) => state.user?.id));
+  ref.recoverReadOnReconnect();
   return ref.watch(adminRepositoryProvider).fetchGazaRegions(activeOnly: true);
 });
 
@@ -253,6 +282,8 @@ final gazaRegionsProvider = FutureProvider.autoDispose<List<GazaRegion>>((
 final adminGazaRegionsProvider = FutureProvider.autoDispose<List<GazaRegion>>((
   ref,
 ) async {
+  ref.watch(authControllerProvider.select((state) => state.user?.id));
+  ref.recoverReadOnReconnect();
   if (!_isAdmin(ref)) return const [];
   return ref.watch(adminRepositoryProvider).fetchGazaRegions(activeOnly: false);
 });
@@ -260,6 +291,8 @@ final adminGazaRegionsProvider = FutureProvider.autoDispose<List<GazaRegion>>((
 /// Active bank & e-wallet transfer methods for Customers (Checkout & Order Details).
 final activePaymentMethodsProvider =
     FutureProvider.autoDispose<List<PaymentMethod>>((ref) async {
+      ref.watch(authControllerProvider.select((state) => state.user?.id));
+      ref.recoverReadOnReconnect();
       return ref
           .watch(adminRepositoryProvider)
           .fetchPaymentMethods(activeOnly: true);
@@ -268,6 +301,8 @@ final activePaymentMethodsProvider =
 /// Full list of bank & e-wallet transfer methods (active + paused) for Admin.
 final adminPaymentMethodsProvider =
     FutureProvider.autoDispose<List<PaymentMethod>>((ref) async {
+      ref.watch(authControllerProvider.select((state) => state.user?.id));
+      ref.recoverReadOnReconnect();
       if (!_isAdmin(ref)) return const [];
       return ref
           .watch(adminRepositoryProvider)
@@ -276,12 +311,16 @@ final adminPaymentMethodsProvider =
 
 final adminRevenueOverviewProvider =
     FutureProvider.autoDispose<AdminRevenueOverview>((ref) async {
+      ref.watch(authControllerProvider.select((state) => state.user?.id));
+      ref.recoverReadOnReconnect();
       if (!_isAdmin(ref)) return const AdminRevenueOverview();
       return ref.watch(adminRepositoryProvider).fetchRevenueOverview();
     });
 
 final adminSubscriptionPlansProvider =
     FutureProvider.autoDispose<List<SubscriptionPlan>>((ref) async {
+      ref.watch(authControllerProvider.select((state) => state.user?.id));
+      ref.recoverReadOnReconnect();
       if (!_isAdmin(ref)) return const [];
       return ref
           .watch(adminRepositoryProvider)
@@ -290,6 +329,8 @@ final adminSubscriptionPlansProvider =
 
 final adminSubscriptionPayoutOverviewProvider =
     FutureProvider.autoDispose<AdminSubscriptionPayoutOverview>((ref) async {
+      ref.watch(authControllerProvider.select((state) => state.user?.id));
+      ref.recoverReadOnReconnect();
       if (!_isAdmin(ref)) return const AdminSubscriptionPayoutOverview();
       return ref
           .watch(adminRepositoryProvider)
@@ -298,6 +339,8 @@ final adminSubscriptionPayoutOverviewProvider =
 
 final adminShopFinancialStatementProvider = FutureProvider.autoDispose
     .family<ShopFinancialStatement, String>((ref, shopId) async {
+      ref.watch(authControllerProvider.select((state) => state.user?.id));
+      ref.recoverReadOnReconnect();
       if (!_isAdmin(ref)) {
         return ShopFinancialStatement(shopId: shopId, shopName: '');
       }
@@ -306,33 +349,42 @@ final adminShopFinancialStatementProvider = FutureProvider.autoDispose
           .fetchShopFinancialStatement(shopId);
     });
 
-final adminShopLedgerProvider = FutureProvider.autoDispose.family<
-  ({List<CommissionLedgerEntry> ledger, List<ShopSettlement> settlements}),
-  String
->((ref, shopId) async {
-  if (!_isAdmin(ref)) {
-    return (
-      ledger: const <CommissionLedgerEntry>[],
-      settlements: const <ShopSettlement>[],
-    );
-  }
-  return ref.watch(adminRepositoryProvider).fetchShopLedger(shopId);
-});
+final adminShopLedgerProvider = FutureProvider.autoDispose
+    .family<
+      ({List<CommissionLedgerEntry> ledger, List<ShopSettlement> settlements}),
+      String
+    >((ref, shopId) async {
+      ref.watch(authControllerProvider.select((state) => state.user?.id));
+      ref.recoverReadOnReconnect();
+      if (!_isAdmin(ref)) {
+        return (
+          ledger: const <CommissionLedgerEntry>[],
+          settlements: const <ShopSettlement>[],
+        );
+      }
+      return ref.watch(adminRepositoryProvider).fetchShopLedger(shopId);
+    });
 
 final adminNotificationsProvider =
     FutureProvider.autoDispose<List<AdminNotification>>((ref) async {
+      ref.watch(authControllerProvider.select((state) => state.user?.id));
+      ref.recoverReadOnReconnect();
       if (!_isAdmin(ref)) return const [];
       return ref.watch(adminRepositoryProvider).fetchNotifications();
     });
 
 final adminDecartStatusProvider =
     FutureProvider.autoDispose<DecartSettingsStatus>((ref) async {
+      ref.watch(authControllerProvider.select((state) => state.user?.id));
+      ref.recoverReadOnReconnect();
       if (!_isAdmin(ref)) throw StateError('Admin access required');
       return ref.watch(adminRepositoryProvider).fetchDecartStatus();
     });
 
 final adminDecartCreditsProvider =
     FutureProvider.autoDispose<DecartCreditsBalance>((ref) async {
+      ref.watch(authControllerProvider.select((state) => state.user?.id));
+      ref.recoverReadOnReconnect();
       if (!_isAdmin(ref)) {
         return const DecartCreditsBalance(configured: false);
       }
@@ -341,18 +393,24 @@ final adminDecartCreditsProvider =
 
 final adminDecartKeysProvider =
     FutureProvider.autoDispose<List<DecartApiKeyEntry>>((ref) async {
+      ref.watch(authControllerProvider.select((state) => state.user?.id));
+      ref.recoverReadOnReconnect();
       if (!_isAdmin(ref)) return const [];
       return ref.watch(adminRepositoryProvider).fetchDecartKeys();
     });
 
 final adminViduStatusProvider =
     FutureProvider.autoDispose<DecartSettingsStatus>((ref) async {
+      ref.watch(authControllerProvider.select((state) => state.user?.id));
+      ref.recoverReadOnReconnect();
       if (!_isAdmin(ref)) throw StateError('Admin access required');
       return ref.watch(adminRepositoryProvider).fetchViduStatus();
     });
 
 final adminViduCreditsProvider =
     FutureProvider.autoDispose<DecartCreditsBalance>((ref) async {
+      ref.watch(authControllerProvider.select((state) => state.user?.id));
+      ref.recoverReadOnReconnect();
       if (!_isAdmin(ref)) {
         return const DecartCreditsBalance(
           configured: false,
@@ -364,18 +422,24 @@ final adminViduCreditsProvider =
 
 final adminViduKeysProvider =
     FutureProvider.autoDispose<List<DecartApiKeyEntry>>((ref) async {
+      ref.watch(authControllerProvider.select((state) => state.user?.id));
+      ref.recoverReadOnReconnect();
       if (!_isAdmin(ref)) return const [];
       return ref.watch(adminRepositoryProvider).fetchViduKeys();
     });
 
 final adminTryonControlsProvider =
     FutureProvider.autoDispose<TryonCostControls>((ref) async {
+      ref.watch(authControllerProvider.select((state) => state.user?.id));
+      ref.recoverReadOnReconnect();
       if (!_isAdmin(ref)) throw StateError('Admin access required');
       return ref.watch(adminRepositoryProvider).fetchTryonControls();
     });
 
 final adminSettingsProvider = FutureProvider.autoDispose<List<PlatformSetting>>(
   (ref) async {
+    ref.watch(authControllerProvider.select((state) => state.user?.id));
+    ref.recoverReadOnReconnect();
     if (!_isAdmin(ref)) return const [];
     return ref.watch(adminRepositoryProvider).fetchSettings();
   },
@@ -383,12 +447,16 @@ final adminSettingsProvider = FutureProvider.autoDispose<List<PlatformSetting>>(
 
 final adminShopDocumentsProvider = FutureProvider.autoDispose
     .family<List<ShopDocument>, String>((ref, shopId) async {
+      ref.watch(authControllerProvider.select((state) => state.user?.id));
+      ref.recoverReadOnReconnect();
       if (!_isAdmin(ref)) return const [];
       return ref.watch(adminRepositoryProvider).fetchShopDocuments(shopId);
     });
 
 final adminShopImagesProvider = FutureProvider.autoDispose
     .family<List<ShopMediaItem>, String>((ref, shopId) async {
+      ref.watch(authControllerProvider.select((state) => state.user?.id));
+      ref.recoverReadOnReconnect();
       if (!_isAdmin(ref)) return const [];
       return ref.watch(adminRepositoryProvider).fetchShopImages(shopId);
     });

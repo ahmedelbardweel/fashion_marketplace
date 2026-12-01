@@ -359,6 +359,7 @@ class _AdminPaymentMethodsScreenState
         ),
       ],
       body: methodsAsync.skeletonWhen(
+              onRetry: () => ref.invalidate(adminPaymentMethodsProvider),
         placeholder: _kAdminPaymentMethodPlaceholders,
         error: (err, _) => ListView(
           padding: AppSpacing.page,

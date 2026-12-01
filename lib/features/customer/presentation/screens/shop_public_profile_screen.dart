@@ -377,6 +377,8 @@ class _ShopPublicProfileScreenState
       error: (e, _) => CustomerScaffold(
         title: 'المتجر'.tr,
         body: AppEmpty(
+          actionLabel: 'إعادة المحاولة'.tr,
+          onAction: () => ref.invalidate(customerShopDetailsProvider(widget.shopId)),
           icon: AppIcons.error,
           message: AppErrorMapper.message(
             e,

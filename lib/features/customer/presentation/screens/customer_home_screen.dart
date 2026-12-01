@@ -79,6 +79,7 @@ class CustomerHomeScreen extends ConsumerWidget {
                   children: [
                 // 1) Promotional Hero Banners
                 bannersAsync.skeletonWhen(
+              onRetry: () => ref.invalidate(customerBannersProvider),
                   placeholder: LoadingFixtures.banners,
                   data: (banners) {
                     if (banners.isEmpty) return const SizedBox.shrink();
@@ -103,6 +104,7 @@ class CustomerHomeScreen extends ConsumerWidget {
 
                 // 2) Category Department Strip (top 6 categories)
                 categoriesAsync.skeletonWhen(
+              onRetry: () => ref.invalidate(customerCategoriesProvider),
                   placeholder: LoadingFixtures.categories,
                   data: (categories) => CategoryDepartmentGrid(
                     categories: categories,
@@ -117,6 +119,7 @@ class CustomerHomeScreen extends ConsumerWidget {
 
                 // 3) Approved Shops (below categories) (Rounded-square logo tiles matching department strip)
                 shopsAsync.skeletonWhen(
+              onRetry: () => ref.invalidate(customerShopsProvider),
                   placeholder: LoadingFixtures.customerShops,
                   data: (shops) {
                     if (shops.isEmpty) return const SizedBox.shrink();

@@ -32,7 +32,7 @@ class ShopDashboardScreen extends ConsumerWidget {
     final currentUser = ref.watch(authControllerProvider).user;
     final busy = ref.watch(shopCatalogActionProvider).isLoading;
 
-    final shop = shopAsync.asData?.value;
+    final shop = shopAsync.valueOrNull;
     final awaitingShop = shopAsync.isLoading && !shopAsync.hasValue;
     final approved = shop?.visibleStatus == ShopStatus.approved;
 
@@ -50,7 +50,12 @@ class ShopDashboardScreen extends ConsumerWidget {
       title: 'لوحة المحل'.tr,
       titleWidget: _ShopGreetingHeader(shop: shop, user: currentUser),
       showBack: false,
-      body: AppRefreshIndicator(
+      body: shopAsync.hasError && !shopAsync.hasValue
+          ? AppEmpty(icon: AppIcons.error,
+              message: ref.read(shopRepositoryProvider).mapError(shopAsync.error!),
+              actionLabel: 'إعادة المحاولة'.tr,
+              onAction: () => ref.invalidate(myShopProvider))
+          : AppRefreshIndicator(
         onRefresh: handleRefresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -58,6 +63,7 @@ class ShopDashboardScreen extends ConsumerWidget {
           children: [
             if (approved)
               bannersAsync.skeletonWhen(
+              onRetry: () => ref.invalidate(shopBannersProvider),
                 placeholder: LoadingFixtures.banners,
                 skipLoadingOnReload: true,
                 error: (_, _) => const SizedBox.shrink(),
@@ -112,6 +118,7 @@ class ShopDashboardScreen extends ConsumerWidget {
               const SizedBox(height: AppSpacing.md),
             ],
             statsAsync.skeletonWhen(
+              onRetry: () => ref.invalidate(shopStatsProvider),
               placeholder: LoadingFixtures.shopStats,
               skipLoadingOnReload: true,
               error: (_, _) => ShopNoticeBanner(
@@ -162,6 +169,7 @@ class ShopDashboardScreen extends ConsumerWidget {
               ),
               const SizedBox(height: AppSpacing.sm),
               ordersAsync.skeletonWhen(
+              onRetry: () => ref.invalidate(shopOrdersProvider),
                 placeholder: LoadingFixtures.shopOrders,
                 skipLoadingOnReload: true,
                 error: (_, _) => ShopNoticeBanner(

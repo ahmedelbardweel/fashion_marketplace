@@ -18,11 +18,16 @@ class CatalogFeedService {
     required int limit,
     Map<String, dynamic>? cursor,
     bool forceRefresh = false,
+    String? excludeProductId,
   }) async {
-    final params = {...filters, 'p_limit': limit, 'p_cursor': cursor};
+    final params = {
+      ...filters,
+      'p_limit': excludeProductId == null ? limit : limit + 1,
+      'p_cursor': cursor,
+    };
     final key =
         'customer:feed:v2:${client.auth.currentUser?.id ?? 'anon'}:'
-        '${jsonEncode(params)}';
+        '${jsonEncode(params)}:exclude:${excludeProductId ?? ''}';
     return AppMemoryCache.instance.fetchCached(
       key,
       ttl: const Duration(minutes: 3),
@@ -38,7 +43,13 @@ class CatalogFeedService {
           if (raw is! List) {
             throw const FormatException('Invalid catalog response');
           }
-          final rows = raw.cast<Map<String, dynamic>>();
+          // Fetch one extra row only when excluding the open product. The next
+          // cursor belongs to the last DISPLAYED row, not an unused lookahead.
+          final rows = raw
+              .cast<Map<String, dynamic>>()
+              .where((row) => row['id'] != excludeProductId)
+              .take(limit)
+              .toList();
           final items = rows.map(CustomerProduct.fromLiteFeedMap).toList();
           return PaginatedPage<CustomerProduct>(
             items: items,

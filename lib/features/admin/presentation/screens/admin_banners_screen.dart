@@ -461,6 +461,7 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
     bool busy,
   ) {
     return bannersAsync.skeletonWhen(
+              onRetry: () => ref.invalidate(adminBannersProvider),
       placeholder: LoadingFixtures.banners,
       error: (err, _) => ListView(
         padding: AppSpacing.page,
@@ -664,6 +665,7 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
     bool busy,
   ) {
     return offersAsync.skeletonWhen(
+              onRetry: () => ref.invalidate(adminActiveOffersProvider),
       placeholder: LoadingFixtures.adminProducts,
       error: (err, _) => ListView(
         padding: AppSpacing.page,

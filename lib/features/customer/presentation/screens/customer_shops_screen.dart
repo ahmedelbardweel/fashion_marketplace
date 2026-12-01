@@ -115,6 +115,7 @@ class _CustomerShopsScreenState extends ConsumerState<CustomerShopsScreen> {
       body: AppRefreshIndicator(
         onRefresh: () => ref.refresh(customerShopsProvider.future),
         child: shopsAsync.skeletonWhen(
+              onRetry: () => ref.invalidate(customerShopsProvider),
           placeholder: LoadingFixtures.customerShops,
           data: (shops) {
             if (shops.isEmpty) {

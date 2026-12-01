@@ -383,6 +383,7 @@ class _AdminSubscriptionPlansScreenState
         ),
       ],
       body: plansAsync.skeletonWhen(
+              onRetry: () => ref.invalidate(adminSubscriptionPlansProvider),
         placeholder: _kPlanPlaceholders,
         error: (err, _) => ListView(
           padding: AppSpacing.page,

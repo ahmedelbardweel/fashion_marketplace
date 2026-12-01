@@ -987,6 +987,8 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
       error: (err, _) => CustomerScaffold(
         title: 'تفاصيل الطلب'.tr,
         body: AppEmpty(
+          actionLabel: 'إعادة المحاولة'.tr,
+          onAction: () => ref.invalidate(customerOrderDetailsProvider(widget.orderId)),
           icon: AppIcons.error,
           message: AppErrorMapper.message(
             err,

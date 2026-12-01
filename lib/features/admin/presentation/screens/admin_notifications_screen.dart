@@ -258,6 +258,7 @@ class _AdminNotificationsScreenState
         onPressed: _openComposer,
       ),
       body: notifsAsync.skeletonWhen(
+              onRetry: () => ref.invalidate(adminNotificationsProvider),
         placeholder: LoadingFixtures.notifications,
         error: (err, _) => ListView(
           padding: AppSpacing.page,

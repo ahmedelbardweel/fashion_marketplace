@@ -67,6 +67,7 @@ class _CustomerNotificationsScreenState
       body: AppRefreshIndicator(
         onRefresh: () => ref.refresh(customerNotificationsProvider.future),
         child: notificationsAsync.skeletonWhen(
+              onRetry: () => ref.invalidate(customerNotificationsProvider),
           placeholder: LoadingFixtures.notifications,
           data: (rawNotifications) {
             final notifications = rawNotifications

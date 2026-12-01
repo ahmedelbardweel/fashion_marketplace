@@ -1,3 +1,4 @@
+import '../../../../core/offline/read_recovery.dart';
 import 'dart:async';
 
 import '../../../../core/offline/offline_providers.dart';
@@ -91,6 +92,8 @@ extension _AutoDisposeCacheFor on Ref<dynamic> {
 
 // Single-request Home Bootstrap Provider (coalesced in AppMemoryCache)
 final homeBootstrapProvider = FutureProvider.autoDispose<bool>((ref) async {
+  ref.watch(authControllerProvider.select((state) => state.user?.id));
+  ref.recoverReadOnReconnect();
   ref.cacheFor(const Duration(minutes: 3));
   return ref.watch(customerRepositoryProvider).warmHomeBootstrap();
 });
@@ -99,6 +102,8 @@ final homeBootstrapProvider = FutureProvider.autoDispose<bool>((ref) async {
 final customerBannersProvider = FutureProvider.autoDispose<List<AdminBanner>>((
   ref,
 ) async {
+  ref.watch(authControllerProvider.select((state) => state.user?.id));
+  ref.recoverReadOnReconnect();
   ref.cacheFor(const Duration(minutes: 5));
   final repo = ref.watch(customerRepositoryProvider);
   return repo.getBanners();
@@ -107,6 +112,8 @@ final customerBannersProvider = FutureProvider.autoDispose<List<AdminBanner>>((
 // Categories Provider (kept warm across tab switches)
 final customerCategoriesProvider =
     FutureProvider.autoDispose<List<CatalogCategory>>((ref) async {
+      ref.watch(authControllerProvider.select((state) => state.user?.id));
+      ref.recoverReadOnReconnect();
       ref.cacheFor(const Duration(minutes: 10));
       final repo = ref.watch(customerRepositoryProvider);
       return repo.getCategories();
@@ -116,6 +123,8 @@ final customerCategoriesProvider =
 final customerShopsProvider = FutureProvider.autoDispose<List<CustomerShop>>((
   ref,
 ) async {
+  ref.watch(authControllerProvider.select((state) => state.user?.id));
+  ref.recoverReadOnReconnect();
   ref.cacheFor(const Duration(minutes: 5));
   final repo = ref.watch(customerRepositoryProvider);
   return repo.getShops();
@@ -124,6 +133,8 @@ final customerShopsProvider = FutureProvider.autoDispose<List<CustomerShop>>((
 // Single Shop Details Provider (kept warm across navigation)
 final customerShopDetailsProvider = FutureProvider.autoDispose
     .family<CustomerShop?, String>((ref, shopId) async {
+      ref.watch(authControllerProvider.select((state) => state.user?.id));
+      ref.recoverReadOnReconnect();
       ref.cacheFor(const Duration(minutes: 5));
       return ref.watch(customerRepositoryProvider).getShopDetails(shopId);
     });
@@ -237,11 +248,6 @@ class PaginatedCustomerProductsNotifier
   );
 
   ProductFilter get filter => _filter;
-
-  void recoverConnection() {
-    if (!mounted || state.isInitialLoading || state.isLoadingMore) return;
-    unawaited(refresh());
-  }
 
   void updateFilter(ProductFilter next, {bool force = false}) {
     final activeVisual = ActiveVisualSearchStore.instance.currentQuery.value;
@@ -419,9 +425,57 @@ final shopPublicProductsProvider = StateNotifierProvider.autoDispose
       return notifier;
     });
 
+typedef RelatedProductsKey = ({String categoryId, String productId});
+
+class RelatedProductsNotifier extends PaginatedListNotifier<CustomerProduct> {
+  RelatedProductsNotifier(this.repository, this.key)
+    : super(
+        fetcher: _fetcherFor(repository, key),
+        itemId: (product) => product.id,
+      );
+  final CustomerRepository repository;
+  final RelatedProductsKey key;
+
+  static PageFetcher<CustomerProduct> _fetcherFor(
+    CustomerRepository repository,
+    RelatedProductsKey key, {
+    bool force = false,
+  }) => cursorPageFetcher(
+    (offset, limit, cursor) => repository.getRelatedProductsPage(
+      categoryId: key.categoryId,
+      excludeProductId: key.productId,
+      limit: limit,
+      cursor: cursor,
+      forceRefresh: force && offset == 0,
+    ),
+  );
+
+  @override
+  Future<void> refresh() => resetWithFetcher(
+    _fetcherFor(repository, key, force: true),
+    preserveItemsWhileLoading: true,
+  );
+}
+
+final relatedProductsProvider = StateNotifierProvider.autoDispose
+    .family<
+      RelatedProductsNotifier,
+      PaginatedListState<CustomerProduct>,
+      RelatedProductsKey
+    >((ref, key) {
+      final notifier = RelatedProductsNotifier(
+        ref.watch(customerRepositoryProvider),
+        key,
+      );
+      ref.recoverReadOnReconnect(reload: notifier.recoverConnection);
+      return notifier;
+    });
+
 // Single Product Details Provider (kept warm for instant revisits)
 final customerProductDetailsProvider = FutureProvider.autoDispose
     .family<CustomerProduct?, String>((ref, productId) async {
+      ref.watch(authControllerProvider.select((state) => state.user?.id));
+      ref.recoverReadOnReconnect();
       ref.cacheFor(const Duration(minutes: 2));
       return ref.watch(customerRepositoryProvider).getProductDetails(productId);
     });
@@ -429,6 +483,8 @@ final customerProductDetailsProvider = FutureProvider.autoDispose
 // Product Reviews Provider (coalesced with getProductDetails & kept warm)
 final productReviewsProvider = FutureProvider.autoDispose
     .family<List<ProductReview>, String>((ref, productId) async {
+      ref.watch(authControllerProvider.select((state) => state.user?.id));
+      ref.recoverReadOnReconnect();
       ref.cacheFor(const Duration(minutes: 2));
       return ref.watch(customerRepositoryProvider).getProductReviews(productId);
     });
@@ -442,7 +498,11 @@ final customerFavoritesPaginatedProvider =
       ref.cacheFor(const Duration(minutes: 3));
       ref.watch(authControllerProvider.select((s) => s.user?.id));
       final repository = ref.watch(customerRepositoryProvider);
-      return PaginatedCustomerFavoritesNotifier(repository: repository);
+      final notifier = PaginatedCustomerFavoritesNotifier(
+        repository: repository,
+      );
+      ref.recoverReadOnReconnect(reload: notifier.recoverConnection);
+      return notifier;
     });
 
 /// Updates loaded paginated product lists in place without losing scroll
@@ -481,17 +541,17 @@ class CartNotifier extends StateNotifier<List<CartItem>> {
     if (initialUserId != null) {
       Future.microtask(loadFromRemote);
     }
-    _ref.listen<String?>(
-      authControllerProvider.select((s) => s.user?.id),
-      (previous, next) {
-        if (next == null) {
-          // Clear local memory only on sign-out so Supabase keeps the user's cart
-          state = [];
-        } else if (next != previous) {
-          loadFromRemote();
-        }
-      },
-    );
+    _ref.listen<String?>(authControllerProvider.select((s) => s.user?.id), (
+      previous,
+      next,
+    ) {
+      if (next == null) {
+        // Clear local memory only on sign-out so Supabase keeps the user's cart
+        state = [];
+      } else if (next != previous) {
+        loadFromRemote();
+      }
+    });
   }
 
   final Ref _ref;
@@ -598,7 +658,8 @@ class CartNotifier extends StateNotifier<List<CartItem>> {
     _repo.clearCartItems();
   }
 
-  double get totalAmount => state.fold(0.0, (sum, item) => sum + item.totalPrice);
+  double get totalAmount =>
+      state.fold(0.0, (sum, item) => sum + item.totalPrice);
 
   int get totalItemCount => state.fold(0, (sum, item) => sum + item.quantity);
 
@@ -622,16 +683,16 @@ class ProductComparisonNotifier extends StateNotifier<List<CustomerProduct>> {
     if (initialUserId != null) {
       Future.microtask(loadFromRemote);
     }
-    _ref.listen<String?>(
-      authControllerProvider.select((s) => s.user?.id),
-      (previous, next) {
-        if (next == null) {
-          state = [];
-        } else if (next != previous) {
-          loadFromRemote();
-        }
-      },
-    );
+    _ref.listen<String?>(authControllerProvider.select((s) => s.user?.id), (
+      previous,
+      next,
+    ) {
+      if (next == null) {
+        state = [];
+      } else if (next != previous) {
+        loadFromRemote();
+      }
+    });
   }
 
   final Ref _ref;
@@ -668,29 +729,41 @@ class ProductComparisonNotifier extends StateNotifier<List<CustomerProduct>> {
 }
 
 final productComparisonProvider =
-    StateNotifierProvider<ProductComparisonNotifier, List<CustomerProduct>>((ref) {
-  return ProductComparisonNotifier(ref);
-});
+    StateNotifierProvider<ProductComparisonNotifier, List<CustomerProduct>>((
+      ref,
+    ) {
+      return ProductComparisonNotifier(ref);
+    });
 
 // Customer Orders Provider
-final customerOrdersProvider = FutureProvider.autoDispose<List<CustomerOrder>>((ref) async {
+final customerOrdersProvider = FutureProvider.autoDispose<List<CustomerOrder>>((
+  ref,
+) async {
+  ref.watch(authControllerProvider.select((state) => state.user?.id));
+  ref.recoverReadOnReconnect();
   return ref.watch(customerRepositoryProvider).getCustomerOrders();
 });
 
 // Single Order Details Provider
-final customerOrderDetailsProvider =
-    FutureProvider.autoDispose.family<CustomerOrder?, String>((ref, orderId) async {
-  return ref.watch(customerRepositoryProvider).getOrderDetails(orderId);
-});
+final customerOrderDetailsProvider = FutureProvider.autoDispose
+    .family<CustomerOrder?, String>((ref, orderId) async {
+      ref.watch(authControllerProvider.select((state) => state.user?.id));
+      ref.recoverReadOnReconnect();
+      return ref.watch(customerRepositoryProvider).getOrderDetails(orderId);
+    });
 
 // Notifications Provider
 final customerNotificationsProvider =
     FutureProvider.autoDispose<List<AdminNotification>>((ref) async {
-  return ref.watch(customerRepositoryProvider).getCustomerNotifications();
-});
+      ref.watch(authControllerProvider.select((state) => state.user?.id));
+      ref.recoverReadOnReconnect();
+      return ref.watch(customerRepositoryProvider).getCustomerNotifications();
+    });
 
 // Unread Customer Notifications Count
-final customerUnreadNotificationsCountProvider = Provider.autoDispose<int>((ref) {
+final customerUnreadNotificationsCountProvider = Provider.autoDispose<int>((
+  ref,
+) {
   final readIds = ref.watch(readNotificationIdsProvider);
   final dismissedIds = ref.watch(dismissedNotificationIdsProvider);
   final notifications = ref.watch(customerNotificationsProvider).valueOrNull;

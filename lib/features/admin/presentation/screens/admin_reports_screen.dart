@@ -57,6 +57,7 @@ class AdminReportsScreen extends ConsumerWidget {
       body: AppRefreshIndicator(
         onRefresh: refreshAll,
         child: statsAsync.skeletonWhen(
+              onRetry: () => ref.invalidate(adminStatsProvider),
           placeholder: LoadingFixtures.adminStats,
           error: (err, _) => ListView(
             padding: AppSpacing.page,

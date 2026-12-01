@@ -31,7 +31,7 @@ class _ShopOrdersScreenState extends ConsumerState<ShopOrdersScreen> {
   @override
   Widget build(BuildContext context) {
     final shopState = ref.watch(myShopProvider);
-    final shop = shopState.asData?.value;
+    final shop = shopState.valueOrNull;
     final awaitingShop = shopState.isLoading && !shopState.hasValue;
     final orders = awaitingShop
         ? const AsyncLoading<List<ShopOrder>>()
@@ -42,7 +42,12 @@ class _ShopOrdersScreenState extends ConsumerState<ShopOrdersScreen> {
     return ShopScaffold(
       title: 'طلبات المحل'.tr,
       showBack: false,
-      body: !approved && !awaitingShop
+      body: shopState.hasError && !shopState.hasValue
+          ? AppEmpty(icon: AppIcons.error,
+              message: ref.read(shopRepositoryProvider).mapError(shopState.error!),
+              actionLabel: 'إعادة المحاولة'.tr,
+              onAction: () => ref.invalidate(myShopProvider))
+          : !approved && !awaitingShop
           ? ListView(
               padding: AppSpacing.page,
               children: [
