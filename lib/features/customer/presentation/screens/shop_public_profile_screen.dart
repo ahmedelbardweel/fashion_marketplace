@@ -81,6 +81,7 @@ class _ShopPublicProfileScreenState
             },
             child: AppPaginationScrollListener(
               hasMore: productsState.hasMore,
+                    loadMoreError: productsState.loadMoreError,
               isLoadingMore: productsState.isLoadingMore,
               onLoadMore: ref
                   .read(shopPublicProductsProvider(shopId).notifier)

@@ -21,6 +21,7 @@ class AppPaginationScrollListener extends StatefulWidget {
     this.hasMore = true,
     this.isLoadingMore = false,
     this.threshold = 1400,
+    this.loadMoreError,
   });
 
   final VoidCallback onLoadMore;
@@ -28,6 +29,7 @@ class AppPaginationScrollListener extends StatefulWidget {
   final bool hasMore;
   final bool isLoadingMore;
   final double threshold;
+  final Object? loadMoreError;
 
   @override
   State<AppPaginationScrollListener> createState() =>
@@ -37,10 +39,22 @@ class AppPaginationScrollListener extends StatefulWidget {
 class _AppPaginationScrollListenerState
     extends State<AppPaginationScrollListener> {
   bool _pendingPostFrameCheck = false;
+  ScrollMetrics? _lastMetrics;
+
+  @override
+  void didUpdateWidget(covariant AppPaginationScrollListener oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isLoadingMore &&
+        !widget.isLoadingMore &&
+        _lastMetrics != null) {
+      _scheduleViewportFillCheck(_lastMetrics!);
+    }
+  }
 
   void _scheduleViewportFillCheck(ScrollMetrics metrics) {
     if (_pendingPostFrameCheck ||
         !widget.hasMore ||
+        widget.loadMoreError != null ||
         widget.isLoadingMore) {
       return;
     }
@@ -50,7 +64,11 @@ class _AppPaginationScrollListenerState
       _pendingPostFrameCheck = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _pendingPostFrameCheck = false;
-        if (!mounted || !widget.hasMore || widget.isLoadingMore) return;
+        if (!mounted ||
+            !widget.hasMore ||
+            widget.isLoadingMore ||
+            widget.loadMoreError != null)
+          return;
         widget.onLoadMore();
       });
     }
@@ -60,12 +78,21 @@ class _AppPaginationScrollListenerState
   Widget build(BuildContext context) {
     return NotificationListener<ScrollMetricsNotification>(
       onNotification: (notification) {
+        if (notification.metrics.axis == Axis.vertical) {
+          _lastMetrics = notification.metrics;
+        }
         _scheduleViewportFillCheck(notification.metrics);
         return false;
       },
       child: NotificationListener<ScrollNotification>(
         onNotification: (notification) {
-          if (!widget.hasMore || widget.isLoadingMore) return false;
+          if (notification.metrics.axis == Axis.vertical) {
+            _lastMetrics = notification.metrics;
+          }
+          if (!widget.hasMore ||
+              widget.isLoadingMore ||
+              widget.loadMoreError != null)
+            return false;
           if (notification is ScrollUpdateNotification ||
               notification is OverscrollNotification ||
               notification is ScrollEndNotification ||
@@ -111,7 +138,10 @@ class AppLoadMoreFooter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (itemsCount == 0 && !hasMore && !isLoadingMore && loadMoreError == null) {
+    if (itemsCount == 0 &&
+        !hasMore &&
+        !isLoadingMore &&
+        loadMoreError == null) {
       return const SizedBox.shrink();
     }
 
@@ -189,13 +219,15 @@ class AppLoadMoreFooter extends StatelessWidget {
     }
 
     if (hasMore) {
-      if (useProductGridSkeleton) {
-        return Padding(
-          padding: resolvedPadding,
-          child: const ProductGridSkeleton(),
-        );
-      }
-      return const SizedBox(height: AppSpacing.lg);
+      return Padding(
+        padding: resolvedPadding,
+        child: Center(
+          child: TextButton(
+            onPressed: onLoadMore,
+            child: Text('عرض المزيد'.tr),
+          ),
+        ),
+      );
     }
 
     return Padding(

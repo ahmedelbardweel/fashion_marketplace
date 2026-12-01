@@ -71,7 +71,7 @@ class CompleteCustomerProfileController
   }
 }
 
-extension _AutoDisposeCacheFor on Ref<dynamic> {
+extension AutoDisposeCacheFor on Ref<dynamic> {
   /// Keeps an autoDispose provider alive in memory for [duration] after the
   /// last listener unmounts so switching tabs never triggers redundant fetches.
   void cacheFor(Duration duration) {
@@ -480,6 +480,14 @@ final relatedProductsProvider = StateNotifierProvider.autoDispose
     });
 
 // Single Product Details Provider (kept warm for instant revisits)
+final productRelatedWarmupProvider = Provider.autoDispose.family<void, String>((ref, productId) {
+  final product = ref.watch(customerProductDetailsProvider(productId)).valueOrNull;
+  final category = product?.categoryId;
+  if (product != null && category != null && category.isNotEmpty) {
+    ref.watch(relatedProductsProvider((categoryId: category, productId: product.id)));
+  }
+});
+
 final customerProductDetailsProvider = FutureProvider.autoDispose
     .family<CustomerProduct?, String>((ref, productId) async {
       ref.watch(authControllerProvider.select((state) => state.user?.id));

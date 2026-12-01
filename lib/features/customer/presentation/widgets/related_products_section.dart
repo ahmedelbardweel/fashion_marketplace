@@ -97,13 +97,6 @@ class RelatedProductsSection extends ConsumerWidget {
             onLoadMore: notifier.loadMore,
             useProductGridSkeleton: true,
           ),
-          if (state.hasMore &&
-              !state.isLoadingMore &&
-              state.loadMoreError == null)
-            TextButton(
-              onPressed: notifier.loadMore,
-              child: Text('عرض المزيد'.tr),
-            ),
         ],
       ],
     );

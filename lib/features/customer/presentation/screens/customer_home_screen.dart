@@ -68,6 +68,7 @@ class CustomerHomeScreen extends ConsumerWidget {
         },
         child: AppPaginationScrollListener(
           hasMore: productsState.hasMore,
+                    loadMoreError: productsState.loadMoreError,
           isLoadingMore: productsState.isLoadingMore,
           onLoadMore: ref.read(homeProductsProvider.notifier).loadMore,
           child: CustomScrollView(

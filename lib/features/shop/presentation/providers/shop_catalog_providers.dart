@@ -63,32 +63,32 @@ final shopProductFilterProvider = StateProvider<ShopProductFilterState>((ref) {
   return ShopProductFilterState.empty;
 });
 
-/// Paginated shop product controller fetching [kProductPageSize] (6) items per
-/// request with server-pushed filters and debounced search.
+/// Paginated shop product controller fetching [kProductPageSize] items per
+/// request with Stale-While-Revalidate cache hydration, keyset cursor pages,
+/// and 350ms debounced search (matching Customer Home).
 class PaginatedShopProductsNotifier extends PaginatedListNotifier<ShopProduct> {
   PaginatedShopProductsNotifier({
     required ShopCatalogRepository repository,
     required bool isShop,
     ShopProductFilterState initialFilter = ShopProductFilterState.empty,
+    String? initialOfferFilter,
   }) : _repository = repository,
        _isShop = isShop,
        _filter = initialFilter,
+       _offerFilter = initialOfferFilter,
        super(
-         fetcher: cursorPageFetcher(
-           (offset, limit, cursor) => _fetchFilteredPage(
-             repository: repository,
-             isShop: isShop,
-             offset: offset,
-             cursor: cursor,
-             limit: limit,
-             filter: initialFilter,
-           ),
+         fetcher: _createFetcher(
+           repository: repository,
+           isShop: isShop,
+           filter: initialFilter,
+           offerFilter: initialOfferFilter,
          ),
          initialCacheLoader: (limit) => _loadCachedFirstPage(
            repository: repository,
            isShop: isShop,
            limit: limit,
            filter: initialFilter,
+           offerFilter: initialOfferFilter,
          ),
          itemId: (item) => item.id,
        );
@@ -96,6 +96,7 @@ class PaginatedShopProductsNotifier extends PaginatedListNotifier<ShopProduct> {
   final ShopCatalogRepository _repository;
   final bool _isShop;
   ShopProductFilterState _filter;
+  String? _offerFilter;
   Timer? _searchDebounce;
 
   static Future<PaginatedPage<ShopProduct>?> _loadCachedFirstPage({
@@ -103,6 +104,7 @@ class PaginatedShopProductsNotifier extends PaginatedListNotifier<ShopProduct> {
     required bool isShop,
     required int limit,
     required ShopProductFilterState filter,
+    String? offerFilter,
   }) async {
     if (!isShop) return null;
     final cached = await repository.getCachedMyProductsPage(
@@ -116,7 +118,12 @@ class PaginatedShopProductsNotifier extends PaginatedListNotifier<ShopProduct> {
       sort: filter.sort,
     );
     if (cached == null || cached.items.isEmpty) return null;
-    final refined = filterShopProducts(cached.items, filter);
+    var refined = filterShopProducts(cached.items, filter);
+    if (offerFilter == 'with_offer') {
+      refined = refined.where((p) => p.hasAnyOfferConfig).toList();
+    } else if (offerFilter == 'without_offer') {
+      refined = refined.where((p) => !p.hasAnyOfferConfig).toList();
+    }
     return refined.isEmpty
         ? null
         : PaginatedPage<ShopProduct>(
@@ -125,6 +132,25 @@ class PaginatedShopProductsNotifier extends PaginatedListNotifier<ShopProduct> {
           );
   }
 
+  static PageFetcher<ShopProduct> _createFetcher({
+    required ShopCatalogRepository repository,
+    required bool isShop,
+    required ShopProductFilterState filter,
+    String? offerFilter,
+    bool forceRefresh = false,
+  }) => cursorPageFetcher(
+    (offset, limit, cursor) => _fetchFilteredPage(
+      repository: repository,
+      isShop: isShop,
+      offset: offset,
+      cursor: cursor,
+      limit: limit,
+      filter: filter,
+      offerFilter: offerFilter,
+      forceRefresh: forceRefresh && offset == 0,
+    ),
+  );
+
   static Future<PaginatedPage<ShopProduct>> _fetchFilteredPage({
     required ShopCatalogRepository repository,
     required bool isShop,
@@ -132,6 +158,8 @@ class PaginatedShopProductsNotifier extends PaginatedListNotifier<ShopProduct> {
     Map<String, dynamic>? cursor,
     required int limit,
     required ShopProductFilterState filter,
+    String? offerFilter,
+    bool forceRefresh = false,
   }) async {
     if (!isShop) {
       return const PaginatedPage<ShopProduct>(items: [], rawCount: 0);
@@ -145,7 +173,9 @@ class PaginatedShopProductsNotifier extends PaginatedListNotifier<ShopProduct> {
       minPrice: filter.minPrice,
       maxPrice: filter.maxPrice,
       search: filter.search,
+      offerFilter: offerFilter,
       sort: filter.sort,
+      forceRefresh: forceRefresh,
     );
     final refined = filterShopProducts(page.items, filter);
     return PaginatedPage<ShopProduct>(
@@ -172,25 +202,46 @@ class PaginatedShopProductsNotifier extends PaginatedListNotifier<ShopProduct> {
     }
   }
 
+  void updateOfferFilter(String? next) {
+    if (next == _offerFilter) return;
+    _offerFilter = next;
+    _searchDebounce?.cancel();
+    _resetForCurrentFilter();
+  }
+
   void _resetForCurrentFilter() {
     final activeFilter = _filter;
+    final activeOffer = _offerFilter;
     resetWithFetcher(
-      cursorPageFetcher(
-        (offset, limit, cursor) => _fetchFilteredPage(
-          repository: _repository,
-          isShop: _isShop,
-          offset: offset,
-          cursor: cursor,
-          limit: limit,
-          filter: activeFilter,
-        ),
+      _createFetcher(
+        repository: _repository,
+        isShop: _isShop,
+        filter: activeFilter,
+        offerFilter: activeOffer,
       ),
       nextCacheLoader: (limit) => _loadCachedFirstPage(
         repository: _repository,
         isShop: _isShop,
         limit: limit,
         filter: activeFilter,
+        offerFilter: activeOffer,
       ),
+    );
+  }
+
+  @override
+  Future<void> refresh() {
+    _repository.invalidateCatalogCache();
+    return resetWithFetcher(
+      _createFetcher(
+        repository: _repository,
+        isShop: _isShop,
+        filter: _filter,
+        offerFilter: _offerFilter,
+        forceRefresh: true,
+      ),
+      nextCacheLoader: null,
+      preserveItemsWhileLoading: true,
     );
   }
 
@@ -206,6 +257,7 @@ final shopProductsPaginatedProvider =
       PaginatedShopProductsNotifier,
       PaginatedListState<ShopProduct>
     >((ref) {
+      ref.cacheFor(const Duration(minutes: 5));
       final isShop = _isShop(ref);
       final repository = ref.watch(shopCatalogRepositoryProvider);
       final initialFilter = ref.read(shopProductFilterProvider);
@@ -222,27 +274,37 @@ final shopProductsPaginatedProvider =
       return notifier;
     });
 
-// Offers have an independent search and pagination lifecycle.
+// Offers have an independent search, offer-mode filter, and pagination lifecycle.
 final shopOfferSearchProvider = StateProvider<ShopProductFilterState>(
   (ref) => ShopProductFilterState.empty,
 );
+
+/// Server-side filter for Shop Offers screen: null ('الكل'), 'with_offer', or 'without_offer'.
+final shopOfferFilterModeProvider = StateProvider<String?>((ref) => null);
 
 final shopOfferProductsProvider =
     StateNotifierProvider.autoDispose<
       PaginatedShopProductsNotifier,
       PaginatedListState<ShopProduct>
     >((ref) {
+      ref.cacheFor(const Duration(minutes: 5));
       final isShop = _isShop(ref);
       final repository = ref.watch(shopCatalogRepositoryProvider);
       final initialFilter = ref.read(shopOfferSearchProvider);
+      final initialOfferMode = ref.read(shopOfferFilterModeProvider);
       final notifier = PaginatedShopProductsNotifier(
         repository: repository,
         isShop: isShop,
         initialFilter: initialFilter,
+        initialOfferFilter: initialOfferMode,
       );
       ref.listen<ShopProductFilterState>(
         shopOfferSearchProvider,
         (previous, next) => notifier.updateFilter(next),
+      );
+      ref.listen<String?>(
+        shopOfferFilterModeProvider,
+        (previous, next) => notifier.updateOfferFilter(next),
       );
       ref.recoverReadOnReconnect(reload: notifier.recoverConnection);
       return notifier;
@@ -355,6 +417,7 @@ class ShopCatalogActionController extends StateNotifier<AsyncValue<void>> {
     state = const AsyncValue.loading();
     try {
       final product = await _repo.saveProductForm(data);
+      _repo.invalidateCatalogCache();
       if (_ref.exists(shopOfferProductsProvider)) {
         _ref.read(shopOfferProductsProvider.notifier).refresh();
       }
@@ -378,6 +441,7 @@ class ShopCatalogActionController extends StateNotifier<AsyncValue<void>> {
   }) {
     return _run(() async {
       await _repo.setProductStatus(productId: productId, status: status);
+      _repo.invalidateCatalogCache();
       if (_ref.exists(shopOfferProductsProvider)) {
         _ref.read(shopOfferProductsProvider.notifier).refresh();
       }
@@ -404,6 +468,7 @@ class ShopCatalogActionController extends StateNotifier<AsyncValue<void>> {
         endsAt: endsAt,
         offerTitle: offerTitle,
       );
+      _repo.invalidateCatalogCache();
       if (_ref.exists(shopOfferProductsProvider)) {
         _ref.read(shopOfferProductsProvider.notifier).refresh();
       }

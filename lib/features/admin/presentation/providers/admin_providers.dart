@@ -97,15 +97,10 @@ class PaginatedAdminProductsNotifier
        _isAdmin = isAdmin,
        _filter = initialFilter,
        super(
-         fetcher: cursorPageFetcher(
-           (offset, limit, cursor) => _fetchFilteredPage(
-             repository: repository,
-             isAdmin: isAdmin,
-             offset: offset,
-             cursor: cursor,
-             limit: limit,
-             filter: initialFilter,
-           ),
+         fetcher: _createFetcher(
+           repository: repository,
+           isAdmin: isAdmin,
+           filter: initialFilter,
          ),
          initialCacheLoader: (limit) => _loadCachedFirstPage(
            repository: repository,
@@ -120,6 +115,23 @@ class PaginatedAdminProductsNotifier
   final bool _isAdmin;
   AdminProductFilterState _filter;
   Timer? _searchDebounce;
+
+  static PageFetcher<AdminProduct> _createFetcher({
+    required AdminRepository repository,
+    required bool isAdmin,
+    required AdminProductFilterState filter,
+    bool forceRefresh = false,
+  }) => cursorPageFetcher(
+    (offset, limit, cursor) => _fetchFilteredPage(
+      repository: repository,
+      isAdmin: isAdmin,
+      offset: offset,
+      cursor: cursor,
+      limit: limit,
+      filter: filter,
+      forceRefresh: forceRefresh && offset == 0,
+    ),
+  );
 
   static Future<PaginatedPage<AdminProduct>?> _loadCachedFirstPage({
     required AdminRepository repository,
@@ -154,6 +166,7 @@ class PaginatedAdminProductsNotifier
     Map<String, dynamic>? cursor,
     required int limit,
     required AdminProductFilterState filter,
+    bool forceRefresh = false,
   }) async {
     if (!isAdmin) {
       return const PaginatedPage<AdminProduct>(items: [], rawCount: 0);
@@ -167,6 +180,7 @@ class PaginatedAdminProductsNotifier
       maxPrice: filter.maxPrice,
       search: filter.search,
       sort: filter.sort,
+      forceRefresh: forceRefresh,
     );
     final refined = filterAdminProducts(page.items, filter);
     return PaginatedPage<AdminProduct>(
@@ -196,15 +210,10 @@ class PaginatedAdminProductsNotifier
   void _resetForCurrentFilter() {
     final activeFilter = _filter;
     resetWithFetcher(
-      cursorPageFetcher(
-        (offset, limit, cursor) => _fetchFilteredPage(
-          repository: _repository,
-          isAdmin: _isAdmin,
-          offset: offset,
-          cursor: cursor,
-          limit: limit,
-          filter: activeFilter,
-        ),
+      _createFetcher(
+        repository: _repository,
+        isAdmin: _isAdmin,
+        filter: activeFilter,
       ),
       nextCacheLoader: (limit) => _loadCachedFirstPage(
         repository: _repository,
@@ -212,6 +221,21 @@ class PaginatedAdminProductsNotifier
         limit: limit,
         filter: activeFilter,
       ),
+    );
+  }
+
+  @override
+  Future<void> refresh() {
+    _repository.invalidateCatalogCache();
+    return resetWithFetcher(
+      _createFetcher(
+        repository: _repository,
+        isAdmin: _isAdmin,
+        filter: _filter,
+        forceRefresh: true,
+      ),
+      nextCacheLoader: null,
+      preserveItemsWhileLoading: true,
     );
   }
 
@@ -227,6 +251,7 @@ final adminProductsPaginatedProvider =
       PaginatedAdminProductsNotifier,
       PaginatedListState<AdminProduct>
     >((ref) {
+      ref.cacheFor(const Duration(minutes: 5));
       final isAdmin = _isAdmin(ref);
       final repository = ref.watch(adminRepositoryProvider);
       final initialFilter = ref.read(adminProductFilterProvider);
@@ -535,6 +560,7 @@ class AdminActionController extends StateNotifier<AsyncValue<void>> {
   }) {
     return _run(() async {
       await _repo.setProductStatus(productId: productId, status: status);
+      _repo.invalidateCatalogCache();
       if (_ref.exists(adminProductsPaginatedProvider)) {
         _ref.read(adminProductsPaginatedProvider.notifier).refresh();
       }
@@ -579,6 +605,7 @@ class AdminActionController extends StateNotifier<AsyncValue<void>> {
   Future<bool> cancelProductOffer(String productId) {
     return _run(() async {
       await _repo.cancelProductOffer(productId);
+      _repo.invalidateCatalogCache();
       _ref.invalidate(adminActiveOffersProvider);
       if (_ref.exists(adminProductsPaginatedProvider)) {
         _ref.read(adminProductsPaginatedProvider.notifier).refresh();

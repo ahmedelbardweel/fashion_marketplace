@@ -302,7 +302,7 @@ void main() {
           home: Scaffold(body: child),
         );
 
-        // 1) Has more -> automatic pagination, no manual button
+        // 1) Idle next page always has a working manual fallback.
         await tester.pumpWidget(
           wrap(
             AppLoadMoreFooter(
@@ -313,8 +313,9 @@ void main() {
             ),
           ),
         );
-        expect(find.byType(TextButton), findsNothing);
-        expect(taps, 0);
+        expect(find.text('عرض المزيد'), findsOneWidget);
+        await tester.tap(find.text('عرض المزيد'));
+        expect(taps, 1);
 
         // 2) Loading more with grid skeleton
         await tester.pumpWidget(
@@ -344,7 +345,7 @@ void main() {
         );
         expect(find.text('تعذر تحميل الدفعة التالية'), findsOneWidget);
         await tester.tap(find.text('إعادة المحاولة'));
-        expect(taps, 1);
+        expect(taps, 2);
 
         // 4) End of list
         await tester.pumpWidget(
@@ -358,6 +359,34 @@ void main() {
           ),
         );
         expect(find.text('تم عرض جميع النتائج (9)'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'unchanged viewport resumes after a filtered page, but never loops on errors',
+      (tester) async {
+        var calls = 0;
+        Widget host(bool loading, Object? error) => MaterialApp(
+          home: Scaffold(
+            body: AppPaginationScrollListener(
+              hasMore: true,
+              isLoadingMore: loading,
+              loadMoreError: error,
+              onLoadMore: () => calls++,
+              child: ListView(children: const [SizedBox(height: 40)]),
+            ),
+          ),
+        );
+        await tester.pumpWidget(host(true, null));
+        await tester.pump();
+        expect(calls, 0);
+        await tester.pumpWidget(host(false, null));
+        await tester.pump();
+        expect(calls, 1);
+        await tester.pumpWidget(host(true, null));
+        await tester.pumpWidget(host(false, Exception('offline')));
+        await tester.pump();
+        expect(calls, 1);
       },
     );
 

@@ -110,7 +110,7 @@ class CustomerOffersScreen extends ConsumerWidget {
                 onAction: notifier.refresh,
               ),
               data: (products) {
-                if (products.isEmpty && !state.isInitialLoading) {
+                if (products.isEmpty && !state.isInitialLoading && !state.hasMore) {
                   return AppRefreshIndicator(
                     onRefresh: handleRefresh,
                     child: ListView(
@@ -139,6 +139,7 @@ class CustomerOffersScreen extends ConsumerWidget {
                   onRefresh: handleRefresh,
                   child: AppPaginationScrollListener(
                     hasMore: state.hasMore,
+                    loadMoreError: state.loadMoreError,
                     isLoadingMore: state.isLoadingMore,
                     onLoadMore: notifier.loadMore,
                     child: CustomScrollView(

@@ -814,6 +814,9 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
       customerProductDetailsProvider(widget.productId),
     );
     final reviewsAsync = ref.watch(productReviewsProvider(widget.productId));
+    // Start the first related page with the details, even before its sliver
+    // enters the viewport. This also keeps the provider alive while scrolling.
+    ref.watch(productRelatedWarmupProvider(widget.productId));
     final compareList = ref.watch(productComparisonProvider);
     final cartCount = ref.watch(cartProvider.notifier).totalItemCount;
     final tryonQuota =

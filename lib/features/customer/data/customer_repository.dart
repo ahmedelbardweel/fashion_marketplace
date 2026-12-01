@@ -647,20 +647,55 @@ class CustomerRepository {
     required int limit,
     Map<String, dynamic>? cursor,
     bool forceRefresh = false,
-  }) {
+  }) async {
     if (categoryId.trim().isEmpty) {
-      return Future.value(const PaginatedPage<CustomerProduct>(items: []));
+      return const PaginatedPage<CustomerProduct>(items: []);
     }
-    return CatalogFeedService(_client).fetch(
-      filters: {
-        'p_category_ids': [categoryId],
-        'p_sort': 'newest',
-      },
-      limit: limit,
-      cursor: cursor,
-      excludeProductId: excludeProductId,
-      forceRefresh: forceRefresh,
-    );
+    try {
+      return await CatalogFeedService(_client).fetch(
+        filters: {
+          'p_category_ids': [categoryId],
+          'p_sort': 'newest',
+        },
+        limit: limit,
+        cursor: cursor,
+        excludeProductId: excludeProductId,
+        forceRefresh: forceRefresh,
+      );
+    } catch (error) {
+      // If the older get_catalog_page RPC times out (57014) on a small category
+      // before migration 052 is applied, fall back to a direct idx_catalog_category
+      // seek so related products still load immediately on the first opened product.
+      if (cursor != null ||
+          (!_isStatementTimeoutError(error) && !_isMissingRpcError(error))) {
+        rethrow;
+      }
+      return retryCatalogRead(() async {
+        final rawRows =
+            await _client
+                    .from('products')
+                    .select('''
+                      id, shop_id, category_id, name, price, original_price, discount_amount, discount_percent, offer_title, offer_starts_at, offer_ends_at, status,
+                      shops:shop_id(name),
+                      categories:category_id(name),
+                      variants:product_variants(id, product_id, color, size, stock, is_active),
+                      images:product_images(id, product_id, file_path, kind, sort_order)
+                    ''')
+                    .eq('status', 'published')
+                    .eq('category_id', categoryId)
+                    .neq('id', excludeProductId)
+                    .order('created_at', ascending: false)
+                    .order('id', ascending: false)
+                    .range(0, limit - 1)
+                as List;
+        final favIds = await _getUserFavoriteIds();
+        final items = _mapProductRows(rawRows, favIds);
+        return PaginatedPage<CustomerProduct>(
+          items: items,
+          rawCount: rawRows.length,
+        );
+      });
+    }
   }
 
   DateTime? _catalogRpcUnavailableUntil;

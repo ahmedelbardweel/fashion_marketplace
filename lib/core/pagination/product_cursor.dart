@@ -32,7 +32,16 @@ PostgrestFilterBuilder<T> applyProductCursor<T>(
     ];
     clauses.add(terms.length == 1 ? terms.single : 'and(${terms.join(',')})');
   }
-  return query.or(clauses.join(','));
+  final leadValue = cursor[field];
+  if (leadValue == null) {
+    throw const FormatException('Incomplete product cursor');
+  }
+  // Top-level range bound lets PostgreSQL seek the leading B-tree key directly
+  // instead of turning the tie-breaker OR into a full BitmapOr + Sort.
+  final bounded = (field != 'updated_at' && ascending)
+      ? query.gte(field, leadValue)
+      : query.lte(field, leadValue);
+  return bounded.or(clauses.join(','));
 }
 
 Map<String, dynamic>? nextProductCursor(List<dynamic> rows, int limit) {

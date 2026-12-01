@@ -828,6 +828,12 @@ class _ShopOffersScreenState extends ConsumerState<ShopOffersScreen> {
   @override
   Widget build(BuildContext context) {
     _search = ref.watch(shopOfferSearchProvider).search;
+    final offerMode = ref.watch(shopOfferFilterModeProvider);
+    _offerFilter = switch (offerMode) {
+      'with_offer' => _OfferFilter.withOffer,
+      'without_offer' => _OfferFilter.withoutOffer,
+      _ => _OfferFilter.all,
+    };
     final shopState = ref.watch(myShopProvider);
     final shop = shopState.valueOrNull;
     final awaitingShop = shopState.isLoading && shop == null;
@@ -882,9 +888,13 @@ class _ShopOffersScreenState extends ConsumerState<ShopOffersScreen> {
                 ],
               ),
               data: (items) {
+                final hasActiveFilter =
+                    _offerFilter != _OfferFilter.all ||
+                    _search.trim().isNotEmpty;
                 if (items.isEmpty &&
                     !productsState.isInitialLoading &&
-                    !productsState.hasMore) {
+                    !productsState.hasMore &&
+                    !hasActiveFilter) {
                   return ShopCenteredEmptyView(
                     onRefresh: ref
                         .read(shopOfferProductsProvider.notifier)
@@ -900,17 +910,7 @@ class _ShopOffersScreenState extends ConsumerState<ShopOffersScreen> {
                     .length;
                 final withoutOfferCount = items.length - withOfferCount;
 
-                final filtered = items.where((item) {
-                  if (_offerFilter == _OfferFilter.withOffer &&
-                      !item.hasAnyOfferConfig) {
-                    return false;
-                  }
-                  if (_offerFilter == _OfferFilter.withoutOffer &&
-                      item.hasAnyOfferConfig) {
-                    return false;
-                  }
-                  return true;
-                }).toList();
+                final filtered = items;
 
                 return Column(
                   children: [
@@ -925,43 +925,50 @@ class _ShopOffersScreenState extends ConsumerState<ShopOffersScreen> {
                         AppQuickFilterOption(
                           id: 'shop_offers_all',
                           label: 'الكل',
-                          count: productsState.hasMore ? null : items.length,
+                          count: !productsState.hasMore &&
+                                  _offerFilter == _OfferFilter.all
+                              ? items.length
+                              : null,
                           selected: _offerFilter == _OfferFilter.all,
-                          onTap: () =>
-                              setState(() => _offerFilter = _OfferFilter.all),
+                          onTap: () => ref
+                              .read(shopOfferFilterModeProvider.notifier)
+                              .state = null,
                         ),
                         AppQuickFilterOption(
                           id: 'shop_offers_active',
                           label: 'عليها عرض',
-                          count: productsState.hasMore ? null : withOfferCount,
+                          count: !productsState.hasMore &&
+                                  _offerFilter == _OfferFilter.withOffer
+                              ? withOfferCount
+                              : null,
                           selected: _offerFilter == _OfferFilter.withOffer,
-                          onTap: () => setState(
-                            () => _offerFilter = _OfferFilter.withOffer,
-                          ),
+                          onTap: () => ref
+                              .read(shopOfferFilterModeProvider.notifier)
+                              .state = 'with_offer',
                         ),
                         AppQuickFilterOption(
                           id: 'shop_offers_none',
                           label: 'بدون عرض',
-                          count: productsState.hasMore
-                              ? null
-                              : withoutOfferCount,
+                          count: !productsState.hasMore &&
+                                  _offerFilter == _OfferFilter.withoutOffer
+                              ? withoutOfferCount
+                              : null,
                           selected: _offerFilter == _OfferFilter.withoutOffer,
-                          onTap: () => setState(
-                            () => _offerFilter = _OfferFilter.withoutOffer,
-                          ),
+                          onTap: () => ref
+                              .read(shopOfferFilterModeProvider.notifier)
+                              .state = 'without_offer',
                         ),
                       ],
                       totalCount: productsState.hasMore ? null : items.length,
                       filteredCount: filtered.length,
-                      hasActiveCustomization:
-                          _offerFilter != _OfferFilter.all ||
-                          _search.trim().isNotEmpty,
-                      onClearAll: () => setState(() {
-                        _offerFilter = _OfferFilter.all;
+                      hasActiveCustomization: hasActiveFilter,
+                      onClearAll: () {
+                        ref.read(shopOfferFilterModeProvider.notifier).state =
+                            null;
                         ref.read(shopOfferSearchProvider.notifier).state = ref
                             .read(shopOfferSearchProvider)
                             .copyWith(search: '');
-                      }),
+                      },
                       showCountWhenUnfiltered: !productsState.hasMore,
                     ),
                     Expanded(
@@ -1007,6 +1014,7 @@ class _ShopOffersScreenState extends ConsumerState<ShopOffersScreen> {
                                   .refresh,
                               child: AppPaginationScrollListener(
                                 hasMore: productsState.hasMore,
+                    loadMoreError: productsState.loadMoreError,
                                 isLoadingMore: productsState.isLoadingMore,
                                 onLoadMore: ref
                                     .read(shopOfferProductsProvider.notifier)

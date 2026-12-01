@@ -2,12 +2,14 @@ import '../../../core/pagination/product_cursor.dart';
 import '../../../core/network/catalog_retry.dart';
 import '../../../core/network/read_fallback.dart';
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../config/supabase_config.dart';
+import '../../../core/cache/app_memory_cache.dart';
 import '../../../core/filtering/filter_models.dart';
 import '../../../core/network/network_guard.dart';
 import '../../../core/offline/local_database.dart';
@@ -33,6 +35,34 @@ class AdminRepository {
 
   final SupabaseClient _client;
   final LocalDatabase _localDb = LocalDatabase.instance;
+  final AppMemoryCache _cache = AppMemoryCache.instance;
+  DateTime? _adminRpcUnavailableUntil;
+
+  void invalidateCatalogCache() {
+    _cache.invalidatePrefix('admin:feed:');
+  }
+
+  bool _isMissingRpcError(Object error) {
+    if (error is PostgrestException &&
+        (error.code == 'PGRST202' || error.code == '42883')) {
+      return true;
+    }
+    final text = error.toString().toLowerCase();
+    return text.contains('pgrst202') ||
+        text.contains('42883') ||
+        text.contains('could not find the function') ||
+        (text.contains('get_admin_products_page') &&
+            text.contains('does not exist'));
+  }
+
+  String _sortKeyForRpc(ProductSortOption sort) {
+    return switch (sort) {
+      ProductSortOption.priceAsc => 'price_asc',
+      ProductSortOption.priceDesc => 'price_desc',
+      ProductSortOption.nameAsc => 'name_asc',
+      _ => 'newest',
+    };
+  }
 
   Future<String?> _resolveUserId() async {
     final uid = _client.auth.currentUser?.id;
@@ -382,15 +412,103 @@ class AdminRepository {
     int offset = 0,
     Map<String, dynamic>? cursor,
     String? status,
+    String? shopId,
+    String? categoryId,
     double? minPrice,
     double? maxPrice,
     String? search,
     ProductSortOption sort = ProductSortOption.newest,
+    bool forceRefresh = false,
   }) async {
     return retryCatalogRead(() async {
       final readFallback = ReadFallback();
+      final trimmedSearch = search?.trim();
+      final hasSearch = trimmedSearch != null && trimmedSearch.isNotEmpty;
+      final canTryRpc =
+          (offset == 0 || cursor != null) &&
+          (_adminRpcUnavailableUntil == null ||
+              DateTime.now().isAfter(_adminRpcUnavailableUntil!));
+
+      if (canTryRpc) {
+        final params = <String, dynamic>{
+          'p_status': (status != null && status.isNotEmpty) ? status : null,
+          'p_shop_id': (shopId != null && shopId.isNotEmpty) ? shopId : null,
+          'p_category_id': (categoryId != null && categoryId.isNotEmpty)
+              ? categoryId
+              : null,
+          'p_min_price': minPrice,
+          'p_max_price': maxPrice,
+          'p_search': hasSearch ? trimmedSearch : null,
+          'p_sort': _sortKeyForRpc(sort),
+          'p_limit': limit,
+          'p_cursor': cursor,
+        };
+        final cacheKey =
+            'admin:feed:v1:${_client.auth.currentUser?.id ?? 'anon'}:'
+            '${jsonEncode(params)}';
+        try {
+          final page = await _cache.fetchCached<PaginatedPage<AdminProduct>>(
+            cacheKey,
+            ttl: const Duration(minutes: 3),
+            forceRefresh: forceRefresh,
+            loader: () async {
+              final raw = await _client.rpc(
+                'get_admin_products_page',
+                params: params,
+              );
+              if (raw is! List) {
+                throw const FormatException('Invalid admin products response');
+              }
+              final rows = raw.cast<Map<String, dynamic>>();
+              final allFetched = rows
+                  .map(
+                    (row) =>
+                        AdminProduct.fromMap(Map<String, dynamic>.from(row)),
+                  )
+                  .toList();
+              final nextCursor =
+                  rows.length == limit &&
+                      rows.isNotEmpty &&
+                      rows.last['cursor'] is Map
+                  ? Map<String, dynamic>.from(rows.last['cursor'] as Map)
+                  : null;
+              return PaginatedPage<AdminProduct>(
+                items: allFetched,
+                rawCount: rows.length,
+                nextCursor: nextCursor,
+              );
+            },
+          );
+          return page;
+        } catch (e) {
+          if (_isMissingRpcError(e)) {
+            _adminRpcUnavailableUntil = DateTime.now().add(
+              const Duration(minutes: 10),
+            );
+          } else {
+            readFallback.capture(e);
+            if (_isNetworkError(e)) {
+              NetworkMonitorService.instance.reportNetworkFailure();
+            } else if (!_isStatementTimeoutError(e)) {
+              rethrow;
+            }
+            return readFallback.require(
+              await _localDb.getAdminProductsPage(
+                limit: limit,
+                offset: offset,
+                status: status,
+                minPrice: minPrice,
+                maxPrice: maxPrice,
+                search: search,
+                sort: sort,
+              ),
+            );
+          }
+        }
+      }
+
+      // Rolling-deployment fallback when migration 052 is not yet applied.
       try {
-        final hasSearch = search != null && search.trim().isNotEmpty;
         var query = _client
             .from('products')
             .select(
@@ -403,10 +521,15 @@ class AdminRepository {
         if (status != null && status.isNotEmpty) {
           query = query.eq('status', status);
         }
+        if (shopId != null && shopId.isNotEmpty) {
+          query = query.eq('shop_id', shopId);
+        }
+        if (categoryId != null && categoryId.isNotEmpty) {
+          query = query.eq('category_id', categoryId);
+        }
 
         if (hasSearch) {
-          final tokens = search
-              .trim()
+          final tokens = trimmedSearch
               .split(RegExp(r'\s+'))
               .map((t) => t.replaceAll(RegExp(r'[%_,()"]'), '').trim())
               .where((t) => t.length >= 2)
@@ -465,7 +588,7 @@ class AdminRepository {
             ? filterAdminProducts(
                 allFetched,
                 AdminProductFilterState(
-                  search: search,
+                  search: trimmedSearch,
                   status: status,
                   minPrice: minPrice,
                   maxPrice: maxPrice,

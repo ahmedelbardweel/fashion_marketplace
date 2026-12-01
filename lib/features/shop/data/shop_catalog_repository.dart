@@ -2,6 +2,7 @@ import '../../../core/pagination/product_cursor.dart';
 import '../../../core/network/catalog_retry.dart';
 import '../../../core/network/read_fallback.dart';
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -33,6 +34,34 @@ class ShopCatalogRepository {
 
   static const _productDetailSelect =
       'id, shop_id, category_id, name, description, details, price, original_price, discount_amount, discount_percent, offer_title, offer_starts_at, offer_ends_at, status, created_at, updated_at, categories(name), product_variants(id, product_id, color, size, stock, is_active), product_images(id, product_id, file_path, kind, sort_order)';
+
+  DateTime? _shopRpcUnavailableUntil;
+
+  void invalidateCatalogCache() {
+    _cache.invalidatePrefix('shop:feed:');
+  }
+
+  bool _isMissingRpcError(Object error) {
+    if (error is PostgrestException &&
+        (error.code == 'PGRST202' || error.code == '42883')) {
+      return true;
+    }
+    final text = error.toString().toLowerCase();
+    return text.contains('pgrst202') ||
+        text.contains('42883') ||
+        text.contains('could not find the function') ||
+        (text.contains('get_shop_products_page') &&
+            text.contains('does not exist'));
+  }
+
+  String _sortKeyForRpc(ProductSortOption sort) {
+    return switch (sort) {
+      ProductSortOption.priceAsc => 'price_asc',
+      ProductSortOption.priceDesc => 'price_desc',
+      ProductSortOption.nameAsc => 'name_asc',
+      _ => 'newest',
+    };
+  }
 
   bool _isStatementTimeoutError(Object error) {
     final msg = error.toString().toLowerCase();
@@ -348,17 +377,120 @@ class ShopCatalogRepository {
     double? minPrice,
     double? maxPrice,
     String? search,
+    String? offerFilter,
     ProductSortOption sort = ProductSortOption.newest,
+    bool forceRefresh = false,
   }) async {
     return retryCatalogRead(() async {
       final readFallback = ReadFallback();
+      final trimmedSearch = search?.trim();
+      final hasSearch = trimmedSearch != null && trimmedSearch.isNotEmpty;
+      final canTryRpc =
+          (offset == 0 || cursor != null) &&
+          (_shopRpcUnavailableUntil == null ||
+              DateTime.now().isAfter(_shopRpcUnavailableUntil!));
+
+      if (canTryRpc) {
+        final params = <String, dynamic>{
+          'p_status': (status != null && status.isNotEmpty) ? status : null,
+          'p_category_id': (categoryId != null && categoryId.isNotEmpty)
+              ? categoryId
+              : null,
+          'p_min_price': minPrice,
+          'p_max_price': maxPrice,
+          'p_search': hasSearch ? trimmedSearch : null,
+          'p_offer_filter': offerFilter,
+          'p_sort': _sortKeyForRpc(sort),
+          'p_limit': limit,
+          'p_cursor': cursor,
+        };
+        final cacheKey =
+            'shop:feed:v1:${_client.auth.currentUser?.id ?? 'anon'}:'
+            '${jsonEncode(params)}';
+        try {
+          final page = await _cache.fetchCached<PaginatedPage<ShopProduct>>(
+            cacheKey,
+            ttl: const Duration(minutes: 3),
+            forceRefresh: forceRefresh,
+            loader: () async {
+              final raw = await _client.rpc(
+                'get_shop_products_page',
+                params: params,
+              );
+              if (raw is! List) {
+                throw const FormatException('Invalid shop products response');
+              }
+              final rows = raw.cast<Map<String, dynamic>>();
+              final allFetched = rows
+                  .map(
+                    (row) => ShopProduct.fromMap(Map<String, dynamic>.from(row)),
+                  )
+                  .toList();
+              if (offset == 0 &&
+                  allFetched.any(
+                    (p) =>
+                        p.isOfferExpired ||
+                        (p.hasOffer &&
+                            p.originalPrice != null &&
+                            p.price >= p.originalPrice!),
+                  )) {
+                unawaited(syncExpiredOffersSilently());
+              }
+              if (offset == 0 && allFetched.isNotEmpty) {
+                unawaited(_localDb.saveShopProducts(allFetched));
+              }
+              final nextCursor =
+                  rows.length == limit &&
+                      rows.isNotEmpty &&
+                      rows.last['cursor'] is Map
+                  ? Map<String, dynamic>.from(rows.last['cursor'] as Map)
+                  : null;
+              return PaginatedPage<ShopProduct>(
+                items: allFetched,
+                rawCount: rows.length,
+                nextCursor: nextCursor,
+              );
+            },
+          );
+          return page;
+        } catch (e) {
+          if (_isMissingRpcError(e) && cursor == null) {
+            _shopRpcUnavailableUntil = DateTime.now().add(
+              const Duration(minutes: 10),
+            );
+          } else {
+            readFallback.capture(e);
+            if (_isNetworkError(e)) {
+              NetworkMonitorService.instance.reportNetworkFailure();
+            } else if (!_isStatementTimeoutError(e)) {
+              rethrow;
+            }
+            final fallbackShopId = await _resolveCurrentShopId();
+            if (fallbackShopId == null) readFallback.fail();
+            return readFallback.require(
+              await _localDb.getShopProductsPage(
+                shopId: fallbackShopId,
+                limit: limit,
+                offset: offset,
+                status: status,
+                categoryId: categoryId,
+                minPrice: minPrice,
+                maxPrice: maxPrice,
+                search: search,
+                sort: sort,
+              ),
+            );
+          }
+        }
+      }
+
+      // Rolling-deployment fallback when migration 052 is not yet applied.
       final shopId = await _resolveCurrentShopId();
       if (shopId == null) {
         return const PaginatedPage<ShopProduct>(items: [], rawCount: 0);
       }
 
       try {
-        final hasSearch = search != null && search.trim().isNotEmpty;
         var query = _client
             .from('products')
             .select(_productListSelect)
@@ -377,10 +509,14 @@ class ShopCatalogRepository {
         if (maxPrice != null) {
           query = query.lte('price', maxPrice);
         }
+        if (offerFilter == 'with_offer') {
+          query = query.gt('discount_percent', 0);
+        } else if (offerFilter == 'without_offer') {
+          query = query.eq('discount_percent', 0);
+        }
 
         if (hasSearch) {
-          final tokens = search
-              .trim()
+          final tokens = trimmedSearch
               .split(RegExp(r'\s+'))
               .map((t) => t.replaceAll(RegExp(r'[%_,()"]'), '').trim())
               .where((t) => t.length >= 2)
@@ -453,7 +589,7 @@ class ShopCatalogRepository {
             ? filterShopProducts(
                 allFetched,
                 ShopProductFilterState(
-                  search: search,
+                  search: trimmedSearch,
                   status: status,
                   categoryId: categoryId,
                   minPrice: minPrice,

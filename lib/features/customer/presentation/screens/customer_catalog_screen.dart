@@ -223,6 +223,7 @@ class _CustomerCatalogScreenState extends ConsumerState<CustomerCatalogScreen> {
                   onRefresh: handleRefresh,
                   child: AppPaginationScrollListener(
                     hasMore: productsState.hasMore,
+                    loadMoreError: productsState.loadMoreError,
                     isLoadingMore: productsState.isLoadingMore,
                     onLoadMore: ref
                         .read(catalogProductsProvider.notifier)

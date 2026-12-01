@@ -706,6 +706,7 @@ class _ShopProductsScreenState extends ConsumerState<ShopProductsScreen> {
                                   .refresh,
                               child: AppPaginationScrollListener(
                                 hasMore: productsState.hasMore,
+                    loadMoreError: productsState.loadMoreError,
                                 isLoadingMore: productsState.isLoadingMore,
                                 onLoadMore: ref
                                     .read(

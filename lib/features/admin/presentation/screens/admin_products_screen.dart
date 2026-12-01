@@ -256,6 +256,7 @@ class _AdminProductsScreenState extends ConsumerState<AdminProductsScreen> {
                             .refresh,
                         child: AppPaginationScrollListener(
                           hasMore: productsState.hasMore,
+                    loadMoreError: productsState.loadMoreError,
                           isLoadingMore: productsState.isLoadingMore,
                           onLoadMore: ref
                               .read(adminProductsPaginatedProvider.notifier)

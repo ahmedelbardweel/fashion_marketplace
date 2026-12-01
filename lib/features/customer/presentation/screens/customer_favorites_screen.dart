@@ -223,6 +223,7 @@ class _CustomerFavoritesScreenState
                         )
                       : AppPaginationScrollListener(
                           hasMore: favoritesState.hasMore,
+                    loadMoreError: favoritesState.loadMoreError,
                           isLoadingMore: favoritesState.isLoadingMore,
                           onLoadMore: ref
                               .read(customerFavoritesPaginatedProvider.notifier)
