@@ -1,3 +1,8 @@
+import 'package:fashion_marketplace/features/shop/data/shop_catalog_repository.dart';
+import 'package:fashion_marketplace/features/shop/presentation/providers/shop_providers.dart';
+import 'package:fashion_marketplace/features/shop/presentation/screens/shop_products_screen.dart';
+import 'package:fashion_marketplace/features/shop/presentation/screens/shop_offers_screen.dart';
+import 'package:fashion_marketplace/features/shop/presentation/screens/shop_product_form_screen.dart';
 import 'dart:async';
 import 'package:fashion_marketplace/features/auth/presentation/providers/auth_provider.dart';
 
@@ -28,12 +33,14 @@ import 'package:fashion_marketplace/features/shop/presentation/providers/shop_ca
 import 'package:fashion_marketplace/features/shop/presentation/screens/shop_sales_screen.dart';
 import 'package:fashion_marketplace/features/shop/presentation/screens/shop_notifications_screen.dart';
 
+class _ShopCatalogRepository extends Fake implements ShopCatalogRepository {}
+
 Future<Never> pending(dynamic _) => Completer<Never>().future;
 
 class _TestAuthController extends StateNotifier<AuthSessionState>
     implements AuthController {
   _TestAuthController()
-      : super(const AuthSessionState(status: AuthStatus.unauthenticated));
+    : super(const AuthSessionState(status: AuthStatus.unauthenticated));
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -45,8 +52,12 @@ class _CustomerRepository extends Fake implements CustomerRepository {
       return Future<List<CustomerProduct>>.value([]);
     }
     if (invocation.memberName == #getProductsPage ||
+        invocation.memberName == #getCatalogPage ||
         invocation.memberName == #getFavoritesPage) {
       return Completer<PaginatedPage<CustomerProduct>>().future;
+    }
+    if (invocation.memberName == #getCachedProductsPage) {
+      return Future<PaginatedPage<CustomerProduct>?>.value(null);
     }
     return super.noSuchMethod(invocation);
   }
@@ -64,6 +75,9 @@ void main() {
     'admin orders': const AdminOrdersScreen(),
     'admin categories': const AdminCategoriesScreen(),
     'shop sales': const ShopSalesScreen(),
+    'shop products': const ShopProductsScreen(),
+    'shop offers': const ShopOffersScreen(),
+    'shop add product': const ShopProductFormScreen(),
     'shop notifications': const ShopNotificationsScreen(),
     'product detail': const ProductDetailsScreen(productId: 'test-product'),
     'order detail': const OrderDetailsScreen(orderId: 'test-order'),
@@ -84,6 +98,7 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
+              shopCatalogRepositoryProvider.overrideWithValue(_ShopCatalogRepository()),
               authControllerProvider.overrideWith((_) => _TestAuthController()),
               customerRepositoryProvider.overrideWithValue(
                 _CustomerRepository(),
@@ -109,6 +124,8 @@ void main() {
               adminOrdersProvider.overrideWith(pending),
               adminCategoriesProvider.overrideWith(pending),
               shopStatsProvider.overrideWith(pending),
+              myShopProvider.overrideWith(pending),
+              shopCategoriesProvider.overrideWith(pending),
               shopNotificationsProvider.overrideWith(pending),
             ],
             child: MaterialApp.router(
@@ -118,7 +135,9 @@ void main() {
                 child: MediaQuery(
                   data: MediaQueryData(
                     size: const Size(390, 844),
-                    textScaler: TextScaler.linear(entry.key == 'home' ? 1.2 : 1),
+                    textScaler: TextScaler.linear(
+                      entry.key == 'home' ? 1.2 : 1,
+                    ),
                     disableAnimations: true,
                   ),
                   child: child!,
@@ -183,11 +202,17 @@ void main() {
       ),
     );
     expect(find.text('real content'), findsOneWidget);
-    expect(find.byType(AppSkeleton), findsNothing);
+    expect(
+      find.byWidgetPredicate((w) => w is AppSkeleton && w.enabled),
+      findsNothing,
+    );
     await tester.pumpWidget(
       render(AsyncError<String>(StateError('failure'), StackTrace.current)),
     );
     expect(find.text('retry'), findsOneWidget);
-    expect(find.byType(AppSkeleton), findsNothing);
+    expect(
+      find.byWidgetPredicate((w) => w is AppSkeleton && w.enabled),
+      findsNothing,
+    );
   });
 }

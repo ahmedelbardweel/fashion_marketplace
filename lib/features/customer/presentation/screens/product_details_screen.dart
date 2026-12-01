@@ -599,9 +599,13 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                               ),
                             ],
                             const SizedBox(height: AppSpacing.sm),
-                            if (reviewsAsync.isLoading && !reviewsAsync.hasValue)
-                              const LinearProgressIndicator()
-                            else if (reviewsAsync.hasError && !reviewsAsync.hasValue)
+                            if (reviewsAsync.isLoading &&
+                                !reviewsAsync.hasValue)
+                              const AppSkeleton(
+                                child: SizedBox(height: 64, child: Card()),
+                              )
+                            else if (reviewsAsync.hasError &&
+                                !reviewsAsync.hasValue)
                               AppEmpty(
                                 icon: AppIcons.reviews,
                                 message: AppErrorMapper.message(
@@ -610,7 +614,9 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                                       'تعذر تحميل التقييمات حالياً. حاول مرة أخرى.',
                                 ),
                                 actionLabel: 'إعادة المحاولة'.tr,
-                                onAction: () => ref.invalidate(productReviewsProvider(widget.productId)),
+                                onAction: () => ref.invalidate(
+                                  productReviewsProvider(widget.productId),
+                                ),
                               )
                             else if (currentReviews.isEmpty)
                               AppEmpty(
@@ -1040,7 +1046,10 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                                 ],
 
                                 // Brand / Shop Row + Rating Pill
-                                Row(
+                                Wrap(
+                                  spacing: 12,
+                                  runSpacing: 8,
+                                  alignment: WrapAlignment.spaceBetween,
                                   children: [
                                     InkWell(
                                       onTap: AppHaptics.action(
@@ -1088,7 +1097,6 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                                         ),
                                       ),
                                     ),
-                                    const Spacer(),
                                     InkWell(
                                       onTap: AppHaptics.action(
                                         () => _openFullReviewsBottomSheet(
@@ -2057,7 +2065,8 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
           icon: AppIcons.error,
           title: 'تعذر تحميل تفاصيل المنتج'.tr,
           actionLabel: 'إعادة المحاولة'.tr,
-          onAction: () => ref.invalidate(customerProductDetailsProvider(widget.productId)),
+          onAction: () =>
+              ref.invalidate(customerProductDetailsProvider(widget.productId)),
           message: AppErrorMapper.message(
             err,
             fallback: 'تعذر تحميل تفاصيل المنتج حالياً. حاول مرة أخرى.',

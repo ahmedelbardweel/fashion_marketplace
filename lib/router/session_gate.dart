@@ -13,12 +13,18 @@ class SessionGate {
     this.user,
     this.shop,
     this.shopLoading = false,
+    this.shopError,
   });
 
   final AuthStatus status;
   final AppUser? user;
   final Shop? shop;
   final bool shopLoading;
+  final Object? shopError;
+  bool get awaitingShop =>
+      user?.role == UserRole.shop &&
+      shop == null &&
+      (shopLoading || shopError != null);
 
   String? destination() {
     if (status != AuthStatus.authenticated || user == null) return null;
@@ -32,7 +38,7 @@ class SessionGate {
         }
         return AppRoutes.customerHome;
       case UserRole.shop:
-        if (shopLoading && shop == null) return null;
+        if (awaitingShop) return null;
         return shopDestination(shop);
     }
   }
@@ -65,18 +71,17 @@ final sessionGateProvider = Provider<SessionGate>((ref) {
   final auth = ref.watch(authControllerProvider);
 
   if (!auth.isAuthenticated || auth.user?.role != UserRole.shop) {
-    return SessionGate(
-      status: auth.status,
-      user: auth.user,
-    );
+    return SessionGate(status: auth.status, user: auth.user);
   }
 
   final shopAsync = ref.watch(myShopProvider);
-  final hasShopValue = shopAsync.hasValue;
+  final cachedShop = shopAsync.valueOrNull;
+  final ownedShop = cachedShop?.ownerId == auth.user?.id ? cachedShop : null;
   return SessionGate(
     status: auth.status,
     user: auth.user,
-    shop: shopAsync.asData?.value,
-    shopLoading: shopAsync.isLoading && !hasShopValue,
+    shop: ownedShop,
+    shopLoading: shopAsync.isLoading && ownedShop == null,
+    shopError: shopAsync.error,
   );
 });

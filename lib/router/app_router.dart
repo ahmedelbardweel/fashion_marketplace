@@ -36,6 +36,7 @@ import '../features/customer/presentation/screens/customer_complete_profile_scre
 import '../features/customer/presentation/screens/customer_dashboard_screen.dart';
 import '../features/customer/presentation/screens/customer_favorites_screen.dart';
 import '../features/customer/presentation/screens/customer_notifications_screen.dart';
+import '../features/customer/presentation/screens/customer_offers_screen.dart';
 import '../features/customer/presentation/screens/customer_orders_screen.dart';
 import '../features/customer/presentation/screens/customer_profile_screen.dart';
 import '../features/customer/presentation/screens/customer_shops_screen.dart';
@@ -59,6 +60,7 @@ import '../features/shop/presentation/screens/shop_profile_screen.dart';
 import '../features/shop/presentation/screens/shop_sales_screen.dart';
 import 'routes.dart';
 import 'session_gate.dart';
+import 'shop_sign_in_gate.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -95,104 +97,13 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       final auth = ref.read(authControllerProvider);
       final location = state.matchedLocation;
 
-      if (location.contains('login-callback')) {
-        return AppRoutes.splash;
-      }
-
-      final isSplash = location == AppRoutes.splash;
-      final isSplashDone = ref.read(splashCompletedProvider);
-      if (!isSplashDone) {
-        return isSplash ? null : AppRoutes.splash;
-      }
-
-      final isOnboarding = location == AppRoutes.onboarding;
-      final onboardingDone = ref.read(onboardingCompletedProvider);
-
-      final isAuthRoute =
-          location == AppRoutes.login ||
-          location == AppRoutes.register ||
-          location == AppRoutes.registerCustomer ||
-          location == AppRoutes.registerShop ||
-          location == AppRoutes.verifyEmail;
-
-      if (auth.status == AuthStatus.unknown) {
-        return isSplash ? null : AppRoutes.splash;
-      }
-
-      if (auth.status == AuthStatus.unauthenticated) {
-        if (isOnboarding) return null;
-        if (isSplash) {
-          return onboardingDone ? AppRoutes.login : AppRoutes.onboarding;
-        }
-        if (isAuthRoute) return null;
-        return onboardingDone ? AppRoutes.login : AppRoutes.onboarding;
-      }
-
-      if (isOnboarding) return null;
-
-      final user = auth.user;
-      if (user == null) return AppRoutes.login;
-
-      final onShopRoute = location.startsWith(AppRoutes.shopRoot);
-      if (user.role == UserRole.shop && gate.shopLoading) {
-        if (isSplash || onShopRoute) return null;
-      }
-
-      final destination = gate.destination();
-      if (destination == null) {
-        if (isSplash || onShopRoute) return null;
-        return AppRoutes.splash;
-      }
-
-      if (isSplash || isAuthRoute) return destination;
-
-      final goingAdmin = location.startsWith(AppRoutes.adminRoot);
-      final goingShop = location.startsWith(AppRoutes.shopRoot);
-      final goingCustomer = location.startsWith(AppRoutes.customerRoot);
-
-      switch (user.role) {
-        case UserRole.admin:
-          if (goingShop || goingCustomer) return destination;
-          return null;
-        case UserRole.customer:
-          if (goingAdmin || goingShop) return destination;
-          if (!user.profileCompleted &&
-              location != AppRoutes.customerCompleteProfile) {
-            return AppRoutes.customerCompleteProfile;
-          }
-          if (user.profileCompleted &&
-              location == AppRoutes.customerCompleteProfile) {
-            return AppRoutes.customerHome;
-          }
-          return null;
-        case UserRole.shop:
-          if (goingAdmin || goingCustomer) return destination;
-          final shopStatus = gate.shop?.visibleStatus;
-          final rawStatus = gate.shop?.status;
-
-          if (shopStatus == ShopStatus.approved) {
-            if (location == AppRoutes.shopStatus ||
-                location == AppRoutes.shopCompleteProfile) {
-              return AppRoutes.shopHome;
-            }
-            return goingShop ? null : destination;
-          }
-
-          if (rawStatus == null ||
-              rawStatus == ShopStatus.draft ||
-              shopStatus == ShopStatus.draft) {
-            return location == AppRoutes.shopCompleteProfile
-                ? null
-                : AppRoutes.shopCompleteProfile;
-          }
-
-          if (location == AppRoutes.shopStatus) return null;
-          if (location == AppRoutes.shopCompleteProfile &&
-              gate.canShopEditProfile) {
-            return null;
-          }
-          return AppRoutes.shopStatus;
-      }
+      return sessionRedirect(
+        gate: gate,
+        auth: auth,
+        location: location,
+        isSplashDone: ref.read(splashCompletedProvider),
+        onboardingDone: ref.read(onboardingCompletedProvider),
+      );
     },
     routes: [
       GoRoute(
@@ -219,25 +130,30 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: AppRoutes.login,
-        builder: (context, state) => const LoginScreen(),
+        builder: (context, state) => const ShopSignInGate(child: LoginScreen()),
       ),
       GoRoute(
         path: AppRoutes.register,
-        builder: (context, state) => const RegisterChoiceScreen(),
+        builder: (context, state) =>
+            const ShopSignInGate(child: RegisterChoiceScreen()),
       ),
       GoRoute(
         path: AppRoutes.registerCustomer,
-        builder: (context, state) => const RegisterCustomerScreen(),
+        builder: (context, state) =>
+            const ShopSignInGate(child: RegisterCustomerScreen()),
       ),
       GoRoute(
         path: AppRoutes.registerShop,
-        builder: (context, state) => const RegisterShopScreen(),
+        builder: (context, state) =>
+            const ShopSignInGate(child: RegisterShopScreen()),
       ),
       GoRoute(
         path: AppRoutes.verifyEmail,
-        builder: (context, state) => VerifyEmailOtpScreen(
-          email: state.uri.queryParameters['email'] ?? '',
-          isLogin: state.uri.queryParameters['mode'] == 'login',
+        builder: (context, state) => ShopSignInGate(
+          child: VerifyEmailOtpScreen(
+            email: state.uri.queryParameters['email'] ?? '',
+            isLogin: state.uri.queryParameters['mode'] == 'login',
+          ),
         ),
       ),
       GoRoute(
@@ -378,6 +294,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const CustomerCatalogScreen(),
       ),
       GoRoute(
+        path: AppRoutes.customerOffers,
+        builder: (context, state) => const CustomerOffersScreen(),
+      ),
+      GoRoute(
         path: AppRoutes.customerShops,
         builder: (context, state) => const CustomerShopsScreen(),
       ),
@@ -441,3 +361,106 @@ final goRouterProvider = Provider<GoRouter>((ref) {
     ],
   );
 });
+
+String? sessionRedirect({
+  required SessionGate gate,
+  required AuthSessionState auth,
+  required String location,
+  required bool isSplashDone,
+  required bool onboardingDone,
+}) {
+  if (location.contains('login-callback')) {
+    return isSplashDone
+        ? gate.destination() ?? AppRoutes.login
+        : AppRoutes.splash;
+  }
+
+  final isSplash = location == AppRoutes.splash;
+  if (!isSplashDone) {
+    return isSplash ? null : AppRoutes.splash;
+  }
+
+  final isOnboarding = location == AppRoutes.onboarding;
+
+  final isAuthRoute =
+      location == AppRoutes.login ||
+      location == AppRoutes.register ||
+      location == AppRoutes.registerCustomer ||
+      location == AppRoutes.registerShop ||
+      location == AppRoutes.verifyEmail;
+
+  if (auth.status == AuthStatus.unknown) {
+    return isSplash ? null : AppRoutes.splash;
+  }
+
+  if (auth.status == AuthStatus.unauthenticated) {
+    if (isOnboarding) return null;
+    if (isSplash) {
+      return onboardingDone ? AppRoutes.login : AppRoutes.onboarding;
+    }
+    if (isAuthRoute) return null;
+    return onboardingDone ? AppRoutes.login : AppRoutes.onboarding;
+  }
+
+  if (isOnboarding) return null;
+
+  final user = auth.user;
+  if (user == null) return AppRoutes.login;
+
+  final destination = gate.destination();
+  if (destination == null) {
+    // Finish resolving the shop on the current authentication screen.
+    // Loading/error is not evidence that the shop needs a profile.
+    return isAuthRoute ? null : AppRoutes.login;
+  }
+
+  if (isSplash || isAuthRoute) return destination;
+
+  final goingAdmin = location.startsWith(AppRoutes.adminRoot);
+  final goingShop = location.startsWith(AppRoutes.shopRoot);
+  final goingCustomer = location.startsWith(AppRoutes.customerRoot);
+
+  switch (user.role) {
+    case UserRole.admin:
+      if (goingShop || goingCustomer) return destination;
+      return null;
+    case UserRole.customer:
+      if (goingAdmin || goingShop) return destination;
+      if (!user.profileCompleted &&
+          location != AppRoutes.customerCompleteProfile) {
+        return AppRoutes.customerCompleteProfile;
+      }
+      if (user.profileCompleted &&
+          location == AppRoutes.customerCompleteProfile) {
+        return AppRoutes.customerHome;
+      }
+      return null;
+    case UserRole.shop:
+      if (goingAdmin || goingCustomer) return destination;
+      final shopStatus = gate.shop?.visibleStatus;
+      final rawStatus = gate.shop?.status;
+
+      if (shopStatus == ShopStatus.approved) {
+        if (location == AppRoutes.shopStatus ||
+            location == AppRoutes.shopCompleteProfile) {
+          return AppRoutes.shopHome;
+        }
+        return goingShop ? null : destination;
+      }
+
+      if (rawStatus == null ||
+          rawStatus == ShopStatus.draft ||
+          shopStatus == ShopStatus.draft) {
+        return location == AppRoutes.shopCompleteProfile
+            ? null
+            : AppRoutes.shopCompleteProfile;
+      }
+
+      if (location == AppRoutes.shopStatus) return null;
+      if (location == AppRoutes.shopCompleteProfile &&
+          gate.canShopEditProfile) {
+        return null;
+      }
+      return AppRoutes.shopStatus;
+  }
+}

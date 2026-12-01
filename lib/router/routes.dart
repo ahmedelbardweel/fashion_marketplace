@@ -54,6 +54,7 @@ class AppRoutes {
   static const customerHome = '/customer/home';
   static const customerCompleteProfile = '/customer/complete-profile';
   static const customerCatalog = '/customer/catalog';
+  static const customerOffers = '/customer/offers';
   static const customerShops = '/customer/shops';
   static const customerShopProfile = '/customer/shops/:shopId';
   static const customerProductDetails = '/customer/products/:productId';

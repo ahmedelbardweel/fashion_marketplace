@@ -48,7 +48,7 @@ class _CustomerFavoritesScreenState
 
     return CustomerScaffold(
       title: 'المفضلة'.tr,
-      currentNavIndex: 2,
+      currentNavIndex: 3,
       showBack: false,
       body: AppRefreshIndicator(
         onRefresh: () =>

@@ -513,6 +513,25 @@ class CustomerRepository {
     });
   }
 
+  Future<CustomerShop?> getCachedShopDetails(String shopId) async {
+    return _cache.getAny<CustomerShop?>('customer:shop:$shopId') ??
+        _cache
+            .getAny<List<CustomerShop>>(_kShopsKey)
+            ?.where((s) => s.id == shopId)
+            .firstOrNull ??
+        await _localDb.getCustomerShopById(shopId);
+  }
+
+  Future<CustomerProduct?> getCachedProductDetails(String productId) async {
+    final cached =
+        _cache.getAny<CustomerProduct?>('customer:product:$productId') ??
+        await _localDb.getCustomerProductById(
+          productId,
+          customerId: await _resolveUserId(),
+        );
+    return cached != null && !cached.isSummaryOnly ? cached : null;
+  }
+
   // Fetch Single Shop Details (Memory TTL + SQLite fallback)
   Future<CustomerShop?> getShopDetails(
     String shopId, {
@@ -645,6 +664,137 @@ class CustomerRepository {
   }
 
   DateTime? _catalogRpcUnavailableUntil;
+  DateTime? _offersRpcUnavailableUntil;
+
+  /// Active offers feed (server-side filtering + keyset cursor, migration 051).
+  /// Falls back to a direct discounted-products query only if the RPC is not
+  /// yet deployed (rolling deployment).
+  Future<PaginatedPage<CustomerProduct>> getOffersPage({
+    String? categoryId,
+    String? search,
+    required int limit,
+    required int offset,
+    Map<String, dynamic>? cursor,
+    bool forceRefresh = false,
+  }) async {
+    List<String>? categoryIds;
+    if (categoryId != null && categoryId.isNotEmpty) {
+      categoryIds = categoryBranchIds(await getCategories(), categoryId).toList();
+      if (categoryIds.isEmpty) categoryIds = [categoryId];
+    }
+    final trimmedSearch = search?.trim();
+    final canTryRpc =
+        (offset == 0 || cursor != null) &&
+        (_offersRpcUnavailableUntil == null ||
+            DateTime.now().isAfter(_offersRpcUnavailableUntil!));
+
+    if (canTryRpc) {
+      try {
+        final page = await CatalogFeedService(_client).fetch(
+          rpc: 'get_offers_page',
+          filters: {
+            'p_category_ids': categoryIds,
+            'p_search': (trimmedSearch == null || trimmedSearch.isEmpty)
+                ? null
+                : trimmedSearch,
+          },
+          limit: limit,
+          cursor: cursor,
+          forceRefresh: forceRefresh,
+        );
+        if (offset == 0 && page.items.isNotEmpty) {
+          unawaited(
+            _localDb
+                .saveCustomerProducts(page.items, isLiteSummary: true)
+                .catchError((Object _) {}),
+          );
+        }
+        return page;
+      } catch (error) {
+        if (!_isMissingRpcError(error) || cursor != null) rethrow;
+        _offersRpcUnavailableUntil = DateTime.now().add(
+          const Duration(minutes: 10),
+        );
+      }
+    }
+
+    // Fallback when migration 051 is not yet applied on the server.
+    return retryCatalogRead(() async {
+      var query = _client
+          .from('products')
+          .select('''
+            id, shop_id, category_id, name, price, original_price, discount_amount, discount_percent, offer_title, offer_starts_at, offer_ends_at, status,
+            shops:shop_id(name),
+            categories:category_id(name),
+            variants:product_variants(id, product_id, color, size, stock, is_active),
+            images:product_images(id, product_id, file_path, kind, sort_order)
+          ''')
+          .eq('status', 'published')
+          .gt('discount_percent', 0);
+
+      if (categoryIds != null && categoryIds.isNotEmpty) {
+        query = query.inFilter('category_id', categoryIds);
+      }
+      if (trimmedSearch != null && trimmedSearch.isNotEmpty) {
+        final safe = trimmedSearch.replaceAll(RegExp(r'[%_,()"]'), '').trim();
+        if (safe.isNotEmpty) {
+          query = query.ilike('name', '%$safe%');
+        }
+      }
+
+      final from = offset < 0 ? 0 : offset;
+      final to = from + limit - 1;
+      final rawRows =
+          await query
+                  .order('discount_percent', ascending: false)
+                  .order('created_at', ascending: false)
+                  .order('id', ascending: false)
+                  .range(from, to)
+              as List;
+
+      final favIds = await _getUserFavoriteIds();
+      final items = _mapProductRows(
+        rawRows,
+        favIds,
+      ).where((p) => p.hasOffer).toList();
+
+      if (offset == 0 && items.isNotEmpty) {
+        unawaited(
+          _localDb
+              .saveCustomerProducts(items, isLiteSummary: true)
+              .catchError((Object _) {}),
+        );
+      }
+
+      return PaginatedPage<CustomerProduct>(
+        items: items,
+        rawCount: rawRows.length,
+      );
+    });
+  }
+
+  /// Stale-While-Revalidate hydration for the offers tab from encrypted SQLite.
+  Future<PaginatedPage<CustomerProduct>?> getCachedOffersPage({
+    String? categoryId,
+    String? search,
+    int limit = kProductPageSize,
+  }) async {
+    if (search != null && search.trim().isNotEmpty) return null;
+    final userId = await _resolveUserId();
+    final local = await _localDb.getCustomerProductsPage(
+      customerId: userId,
+      categoryId: categoryId,
+      limit: 200,
+    );
+    final offers = local.items.where((p) => p.hasOffer).toList()
+      ..sort((a, b) => b.discountPercent.compareTo(a.discountPercent));
+    if (offers.isEmpty) return null;
+    final firstPage = offers.take(limit).toList();
+    return PaginatedPage<CustomerProduct>(
+      items: firstPage,
+      rawCount: firstPage.length,
+    );
+  }
 
   Future<PaginatedPage<CustomerProduct>> getCatalogPage({
     required ProductFilter filter,
@@ -1245,35 +1395,20 @@ class CustomerRepository {
           ttl: _detailsTtl,
           forceRefresh: forceRefresh,
           loader: () async {
-            final results = await Future.wait<dynamic>([
-              _client
-                  .from('products')
-                  .select('''
+            final row = await _client
+                .from('products')
+                .select('''
                 id, shop_id, category_id, name, description, details, price, original_price, discount_amount, discount_percent, offer_title, offer_starts_at, offer_ends_at, status,
-                shops:shop_id(name),
-                categories:category_id(name),
-                variants:product_variants(*),
-                images:product_images(*)
+                catalog_rating_avg, catalog_rating_count,
+                shops:shop_id(name), categories:category_id(name),
+                variants:product_variants(*), images:product_images(*)
               ''')
-                  .eq('id', productId)
-                  .single(),
-              _getUserFavoriteIds()
-                  .timeout(
-                    const Duration(milliseconds: 500),
-                    onTimeout: () => <String>{},
-                  )
-                  .catchError((Object _) => <String>{}),
-              getProductReviews(productId)
-                  .timeout(
-                    const Duration(milliseconds: 500),
-                    onTimeout: () => <ProductReview>[],
-                  )
-                  .catchError((Object _) => <ProductReview>[]),
-            ]);
-
-            final row = results[0] as Map<String, dynamic>;
-            final favoriteIds = results[1] as Set<String>;
-            final reviews = results[2] as List<ProductReview>;
+                .eq('id', productId)
+                .single();
+            final favoriteIds = userId == null
+                ? <String>{}
+                : (_cache.getAny<Set<String>>('customer:favorites:$userId') ??
+                      <String>{});
             NetworkMonitorService.instance.reportNetworkSuccess();
 
             final map = asStringMap(row);
@@ -1295,19 +1430,13 @@ class CustomerRepository {
                 .map((img) => ProductImage.fromMap(asStringMap(img)))
                 .toList();
 
-            double ratingAvg = 5.0;
-            if (reviews.isNotEmpty) {
-              final sum = reviews.fold(0, (s, r) => s + r.rating);
-              ratingAvg = sum / reviews.length;
-            }
-
             final product = CustomerProduct.fromMap(
               map,
               variants: variantsList,
               images: imagesList,
               isFavorite: favoriteIds.contains(productId),
-              ratingAvg: ratingAvg,
-              ratingCount: reviews.length,
+              ratingAvg: (row['catalog_rating_avg'] as num?)?.toDouble() ?? 5.0,
+              ratingCount: (row['catalog_rating_count'] as num?)?.toInt() ?? 0,
             );
             unawaited(_localDb.saveCustomerProducts([product]));
             return product;

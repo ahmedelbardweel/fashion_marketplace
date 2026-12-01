@@ -18,6 +18,8 @@ alter table public.products
       coalesce(name, '') || ' ' || coalesce(description, '') || ' ' || coalesce(details::text, ''))
   ) stored;
 
+drop trigger if exists protect_catalog_ratings on public.products;
+
 update public.products p set catalog_rating_avg = r.avg, catalog_rating_count = r.cnt
 from (select product_id, round(avg(rating)::numeric, 2) avg, count(*)::int cnt
       from public.product_reviews group by product_id) r
@@ -36,6 +38,7 @@ begin
   end if;
   return new;
 end $$;
+drop trigger if exists protect_catalog_ratings on public.products;
 create trigger protect_catalog_ratings before insert or update of catalog_rating_avg, catalog_rating_count
 on public.products for each row execute function public.protect_catalog_ratings();
 
@@ -58,6 +61,7 @@ begin
   return null;
 end $$;
 revoke all on function public.refresh_catalog_ratings() from public;
+drop trigger if exists refresh_catalog_ratings on public.product_reviews;
 create trigger refresh_catalog_ratings after insert or update or delete
 on public.product_reviews for each row execute function public.refresh_catalog_ratings();
 

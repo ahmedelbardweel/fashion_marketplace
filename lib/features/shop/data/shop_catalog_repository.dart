@@ -361,7 +361,7 @@ class ShopCatalogRepository {
         final hasSearch = search != null && search.trim().isNotEmpty;
         var query = _client
             .from('products')
-            .select(hasSearch ? _productDetailSelect : _productListSelect)
+            .select(_productListSelect)
             .eq('shop_id', shopId)
             .neq('status', 'deleted');
 
@@ -393,13 +393,19 @@ class ShopCatalogRepository {
           }
         }
 
-        query = applyProductCursor(query, cursor,
-          field: switch(sort) {
-            ProductSortOption.priceAsc || ProductSortOption.priceDesc => 'price',
+        query = applyProductCursor(
+          query,
+          cursor,
+          field: switch (sort) {
+            ProductSortOption.priceAsc ||
+            ProductSortOption.priceDesc => 'price',
             ProductSortOption.nameAsc => 'name',
             _ => 'updated_at',
           },
-          ascending: sort == ProductSortOption.priceAsc || sort == ProductSortOption.nameAsc);
+          ascending:
+              sort == ProductSortOption.priceAsc ||
+              sort == ProductSortOption.nameAsc,
+        );
         final orderedQuery = switch (sort) {
           ProductSortOption.priceAsc =>
             query
@@ -419,7 +425,9 @@ class ShopCatalogRepository {
         final effectiveLimit = limit;
         final from = cursor != null ? 0 : (offset < 0 ? 0 : offset);
         final to = from + effectiveLimit - 1;
-        final rawRows = await orderedQuery.order('id', ascending: false).range(from, to) as List;
+        final rawRows =
+            await orderedQuery.order('id', ascending: false).range(from, to)
+                as List;
 
         final allFetched = rawRows
             .map(
@@ -454,14 +462,6 @@ class ShopCatalogRepository {
                 ),
               )
             : allFetched;
-
-        if (items.isEmpty && offset == 0 && allFetched.isNotEmpty) {
-          return PaginatedPage<ShopProduct>(
-            items: allFetched.take(limit).toList(),
-            rawCount: 0,
-            isSimilarFallback: true,
-          );
-        }
 
         return PaginatedPage<ShopProduct>(
           items: items,

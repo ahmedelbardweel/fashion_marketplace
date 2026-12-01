@@ -155,9 +155,10 @@ class CustomerBottomNav extends StatelessWidget {
 
   int _indexFor(String location) {
     if (currentIndex != null) return currentIndex!;
-    if (location.startsWith(AppRoutes.customerProfile)) return 4;
-    if (location.startsWith(AppRoutes.customerOrders)) return 3;
-    if (location.startsWith(AppRoutes.customerFavorites)) return 2;
+    if (location.startsWith(AppRoutes.customerProfile)) return 5;
+    if (location.startsWith(AppRoutes.customerOrders)) return 4;
+    if (location.startsWith(AppRoutes.customerFavorites)) return 3;
+    if (location.startsWith(AppRoutes.customerOffers)) return 2;
     if (location.startsWith(AppRoutes.customerCatalog) ||
         location.startsWith('/customer/products')) {
       return 1;
@@ -208,13 +209,25 @@ class CustomerBottomNav extends StatelessWidget {
                   ),
                 ),
                 _CustomerNavItem(
+                  label: 'العروض'.tr,
+                  icon: AppIcons.offers,
+                  activeIcon: AppIcons.offersActive,
+                  selected: current == 2,
+                  onTap: () => AppRefreshIndicator.handleBottomNavTap(
+                    targetRoute: AppRoutes.customerOffers,
+                    selected: current == 2,
+                    currentLocation: location,
+                    onNavigate: () => context.go(AppRoutes.customerOffers),
+                  ),
+                ),
+                _CustomerNavItem(
                   label: 'المفضلة'.tr,
                   icon: AppIcons.heart,
                   activeIcon: AppIcons.heartFilled,
-                  selected: current == 2,
+                  selected: current == 3,
                   onTap: () => AppRefreshIndicator.handleBottomNavTap(
                     targetRoute: AppRoutes.customerFavorites,
-                    selected: current == 2,
+                    selected: current == 3,
                     currentLocation: location,
                     onNavigate: () => context.go(AppRoutes.customerFavorites),
                   ),
@@ -223,10 +236,10 @@ class CustomerBottomNav extends StatelessWidget {
                   label: 'طلباتي'.tr,
                   icon: AppIcons.orders,
                   activeIcon: AppIcons.ordersActive,
-                  selected: current == 3,
+                  selected: current == 4,
                   onTap: () => AppRefreshIndicator.handleBottomNavTap(
                     targetRoute: AppRoutes.customerOrders,
-                    selected: current == 3,
+                    selected: current == 4,
                     currentLocation: location,
                     onNavigate: () => context.go(AppRoutes.customerOrders),
                   ),
@@ -235,10 +248,10 @@ class CustomerBottomNav extends StatelessWidget {
                   label: 'حسابي'.tr,
                   icon: AppIcons.user,
                   activeIcon: AppIcons.userActive,
-                  selected: current == 4,
+                  selected: current == 5,
                   onTap: () => AppRefreshIndicator.handleBottomNavTap(
                     targetRoute: AppRoutes.customerProfile,
-                    selected: current == 4,
+                    selected: current == 5,
                     currentLocation: location,
                     onNavigate: () => context.go(AppRoutes.customerProfile),
                   ),
@@ -276,11 +289,11 @@ class _CustomerNavItem extends StatelessWidget {
           child: AnimatedContainer(
             duration: AppMotion.fast,
             constraints: const BoxConstraints(
-              minWidth: BottomNavDesign.indicatorWidth,
+              minWidth: 48,
               minHeight: BottomNavDesign.indicatorHeight,
             ),
             padding: const EdgeInsets.symmetric(
-              horizontal: 10,
+              horizontal: 4,
               vertical: 6,
             ),
             decoration: BoxDecoration(
@@ -303,18 +316,21 @@ class _CustomerNavItem extends StatelessWidget {
                       : BottomNavDesign.unselectedIcon,
                 ),
                 const SizedBox(height: 2),
-                Text(
-                  AppLang.tr(label),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: BottomNavDesign.labelSize,
-                    color: selected
-                        ? BottomNavDesign.selectedLabel
-                        : BottomNavDesign.unselectedLabel,
-                    fontWeight: selected
-                        ? BottomNavDesign.selectedWeight
-                        : BottomNavDesign.unselectedWeight,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    AppLang.tr(label),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: BottomNavDesign.labelSize,
+                      color: selected
+                          ? BottomNavDesign.selectedLabel
+                          : BottomNavDesign.unselectedLabel,
+                      fontWeight: selected
+                          ? BottomNavDesign.selectedWeight
+                          : BottomNavDesign.unselectedWeight,
+                    ),
                   ),
                 ),
               ],

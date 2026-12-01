@@ -1635,6 +1635,12 @@ class AppLang {
     'تعذر رفع الملف': 'Failed to upload file',
     // --- Shop Offers ---
     'العروض': 'Offers',
+    'ابحث في العروض...': 'Search offers...',
+    'تعذر تحميل العروض حالياً. حاول مرة أخرى.':
+        'Unable to load offers right now. Please try again.',
+    'لا توجد عروض حالياً': 'No offers right now',
+    'تابعنا قريباً لعروض وخصومات جديدة.':
+        'Check back soon for new deals and discounts.',
     'إعداد عرض المنتج': 'Set Product Offer',
     'تأكيد نسبة العرض': 'Confirm Discount Percentage',
     'السعر الأساسي': 'Base Price',

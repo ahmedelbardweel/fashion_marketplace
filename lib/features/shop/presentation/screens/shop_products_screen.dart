@@ -413,7 +413,7 @@ class _ShopProductsScreenState extends ConsumerState<ShopProductsScreen> {
   Widget build(BuildContext context) {
     final shopState = ref.watch(myShopProvider);
     final shop = shopState.valueOrNull;
-    final awaitingShop = shopState.isLoading && !shopState.hasValue;
+    final awaitingShop = shopState.isLoading && shop == null;
     final filter = ref.watch(shopProductFilterProvider);
     final productsState = awaitingShop
         ? const PaginatedListState<ShopProduct>(isInitialLoading: true)
@@ -425,11 +425,15 @@ class _ShopProductsScreenState extends ConsumerState<ShopProductsScreen> {
     return ShopScaffold(
       title: 'المنتجات'.tr,
       showBack: false,
-      body: shopState.hasError && !shopState.hasValue
-          ? AppEmpty(icon: AppIcons.error,
-              message: ref.read(shopRepositoryProvider).mapError(shopState.error!),
+      body: shopState.hasError && shop == null
+          ? AppEmpty(
+              icon: AppIcons.error,
+              message: ref
+                  .read(shopRepositoryProvider)
+                  .mapError(shopState.error!),
               actionLabel: 'إعادة المحاولة'.tr,
-              onAction: () => ref.invalidate(myShopProvider))
+              onAction: () => ref.invalidate(myShopProvider),
+            )
           : !approved && !awaitingShop
           ? ListView(
               padding: AppSpacing.page,

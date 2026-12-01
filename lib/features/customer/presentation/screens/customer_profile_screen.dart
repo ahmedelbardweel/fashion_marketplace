@@ -401,7 +401,7 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
 
     return CustomerScaffold(
       title: 'حسابي'.tr,
-      currentNavIndex: 4,
+      currentNavIndex: 5,
       showBack: false,
       body: AppRefreshIndicator(
         onRefresh: () async {

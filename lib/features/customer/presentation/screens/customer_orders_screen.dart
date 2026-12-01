@@ -43,12 +43,12 @@ class _CustomerOrdersScreenState extends ConsumerState<CustomerOrdersScreen> {
 
     return CustomerScaffold(
       title: 'طلباتي'.tr,
-      currentNavIndex: 3,
+      currentNavIndex: 4,
       showBack: false,
       body: AppRefreshIndicator(
         onRefresh: () => ref.refresh(customerOrdersProvider.future),
         child: ordersAsync.skeletonWhen(
-              onRetry: () => ref.invalidate(customerOrdersProvider),
+          onRetry: () => ref.invalidate(customerOrdersProvider),
           placeholder: LoadingFixtures.orders,
           data: (orders) {
             if (orders.isEmpty) {
@@ -98,7 +98,9 @@ class _CustomerOrdersScreenState extends ConsumerState<CustomerOrdersScreen> {
                       options: kOrderSortChoices,
                     );
                     if (selected != null && mounted) {
-                      setState(() => _filter = _filter.copyWith(sort: selected));
+                      setState(
+                        () => _filter = _filter.copyWith(sort: selected),
+                      );
                     }
                   },
                   onOpenAdvancedFilter: () async {
@@ -184,14 +186,16 @@ class _CustomerOrdersScreenState extends ConsumerState<CustomerOrdersScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
+                                  Wrap(
+                                    alignment: WrapAlignment.spaceBetween,
+                                    spacing: 12,
+                                    runSpacing: 8,
                                     children: [
                                       Text(
                                         'طلب #$shortId'.tr,
                                         style: TextStyle(
-                                          fontSize: OrdersDesign.orderNumberSize,
+                                          fontSize:
+                                              OrdersDesign.orderNumberSize,
                                           fontWeight:
                                               OrdersDesign.orderNumberWeight,
                                           color: AppColors.text,

@@ -150,15 +150,13 @@ class _ShopOffersScreenState extends ConsumerState<ShopOffersScreen> {
     var startMode = product.isOfferScheduled && product.offerStartsAt != null
         ? _OfferStartMode.scheduled
         : _OfferStartMode.now;
-    var customStart =
-        product.isOfferScheduled && product.offerStartsAt != null
+    var customStart = product.isOfferScheduled && product.offerStartsAt != null
         ? product.offerStartsAt!
         : DateTime.now().add(const Duration(hours: 1));
     var durationPreset = hasExisting && product.offerEndsAt != null
         ? _OfferDurationPreset.custom
         : _OfferDurationPreset.oneWeek;
-    var customEnd =
-        hasExisting && product.offerEndsAt != null
+    var customEnd = hasExisting && product.offerEndsAt != null
         ? product.offerEndsAt!
         : DateTime.now().add(const Duration(days: 7));
 
@@ -382,9 +380,9 @@ class _ShopOffersScreenState extends ConsumerState<ShopOffersScreen> {
                   // 2) Start Time Mode
                   Text(
                     'وقت بداية العرض'.tr,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: AppFont.bold,
-                    ),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.titleSmall?.copyWith(fontWeight: AppFont.bold),
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   Wrap(
@@ -460,9 +458,9 @@ class _ShopOffersScreenState extends ConsumerState<ShopOffersScreen> {
                   // 3) Offer Duration / Expiry
                   Text(
                     'مدة العرض'.tr,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: AppFont.bold,
-                    ),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.titleSmall?.copyWith(fontWeight: AppFont.bold),
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   Wrap(
@@ -482,9 +480,7 @@ class _ShopOffersScreenState extends ConsumerState<ShopOffersScreen> {
                               sheetContext: sheetCtx,
                               initial: customEnd.isAfter(minEnd)
                                   ? customEnd
-                                  : effectiveStart.add(
-                                      const Duration(days: 7),
-                                    ),
+                                  : effectiveStart.add(const Duration(days: 7)),
                               firstDate: effectiveStart,
                             );
                             if (!sheetCtx.mounted) return;
@@ -572,9 +568,9 @@ class _ShopOffersScreenState extends ConsumerState<ShopOffersScreen> {
                   // 4) Optional Offer Label / Title
                   Text(
                     'عنوان العرض (اختياري)'.tr,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: AppFont.bold,
-                    ),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.titleSmall?.copyWith(fontWeight: AppFont.bold),
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   Wrap(
@@ -628,8 +624,7 @@ class _ShopOffersScreenState extends ConsumerState<ShopOffersScreen> {
                               return;
                             }
                             final checkNow = DateTime.now();
-                            final checkStart =
-                                startMode == _OfferStartMode.now
+                            final checkStart = startMode == _OfferStartMode.now
                                 ? checkNow
                                 : customStart;
                             final checkEnd =
@@ -832,23 +827,28 @@ class _ShopOffersScreenState extends ConsumerState<ShopOffersScreen> {
 
   @override
   Widget build(BuildContext context) {
+    _search = ref.watch(shopOfferSearchProvider).search;
     final shopState = ref.watch(myShopProvider);
     final shop = shopState.valueOrNull;
-    final awaitingShop = shopState.isLoading && !shopState.hasValue;
+    final awaitingShop = shopState.isLoading && shop == null;
     final productsState = awaitingShop
         ? const PaginatedListState<ShopProduct>(isInitialLoading: true)
-        : ref.watch(shopProductsPaginatedProvider);
+        : ref.watch(shopOfferProductsProvider);
     final busy = ref.watch(shopCatalogActionProvider).isLoading;
     final approved = shop?.visibleStatus == ShopStatus.approved;
 
     return ShopScaffold(
       title: 'العروض'.tr,
       showBack: false,
-      body: shopState.hasError && !shopState.hasValue
-          ? AppEmpty(icon: AppIcons.error,
-              message: ref.read(shopRepositoryProvider).mapError(shopState.error!),
+      body: shopState.hasError && shop == null
+          ? AppEmpty(
+              icon: AppIcons.error,
+              message: ref
+                  .read(shopRepositoryProvider)
+                  .mapError(shopState.error!),
               actionLabel: 'إعادة المحاولة'.tr,
-              onAction: () => ref.invalidate(myShopProvider))
+              onAction: () => ref.invalidate(myShopProvider),
+            )
           : !approved && !awaitingShop
           ? ListView(
               padding: AppSpacing.page,
@@ -876,7 +876,7 @@ class _ShopOffersScreenState extends ConsumerState<ShopOffersScreen> {
                     tone: BadgeTone.error,
                     actionLabel: 'إعادة المحاولة',
                     onAction: ref
-                        .read(shopProductsPaginatedProvider.notifier)
+                        .read(shopOfferProductsProvider.notifier)
                         .refresh,
                   ),
                 ],
@@ -887,7 +887,7 @@ class _ShopOffersScreenState extends ConsumerState<ShopOffersScreen> {
                     !productsState.hasMore) {
                   return ShopCenteredEmptyView(
                     onRefresh: ref
-                        .read(shopProductsPaginatedProvider.notifier)
+                        .read(shopOfferProductsProvider.notifier)
                         .refresh,
                     title: 'لا توجد منتجات لعمل عروض عليها بعد',
                     message:
@@ -899,7 +899,7 @@ class _ShopOffersScreenState extends ConsumerState<ShopOffersScreen> {
                     .where((p) => p.hasAnyOfferConfig)
                     .length;
                 final withoutOfferCount = items.length - withOfferCount;
-                final q = _search.trim().toLowerCase();
+
                 final filtered = items.where((item) {
                   if (_offerFilter == _OfferFilter.withOffer &&
                       !item.hasAnyOfferConfig) {
@@ -907,9 +907,6 @@ class _ShopOffersScreenState extends ConsumerState<ShopOffersScreen> {
                   }
                   if (_offerFilter == _OfferFilter.withoutOffer &&
                       item.hasAnyOfferConfig) {
-                    return false;
-                  }
-                  if (q.isNotEmpty && !item.name.toLowerCase().contains(q)) {
                     return false;
                   }
                   return true;
@@ -920,12 +917,15 @@ class _ShopOffersScreenState extends ConsumerState<ShopOffersScreen> {
                     AppFilterToolbar(
                       searchValue: _search,
                       searchHint: 'ابحث باسم المنتج لإضافة عرض...',
-                      onSearchChanged: (val) => setState(() => _search = val),
+                      onSearchChanged: (val) =>
+                          ref.read(shopOfferSearchProvider.notifier).state = ref
+                              .read(shopOfferSearchProvider)
+                              .copyWith(search: val),
                       quickOptions: [
                         AppQuickFilterOption(
                           id: 'shop_offers_all',
                           label: 'الكل',
-                          count: items.length,
+                          count: productsState.hasMore ? null : items.length,
                           selected: _offerFilter == _OfferFilter.all,
                           onTap: () =>
                               setState(() => _offerFilter = _OfferFilter.all),
@@ -933,7 +933,7 @@ class _ShopOffersScreenState extends ConsumerState<ShopOffersScreen> {
                         AppQuickFilterOption(
                           id: 'shop_offers_active',
                           label: 'عليها عرض',
-                          count: withOfferCount,
+                          count: productsState.hasMore ? null : withOfferCount,
                           selected: _offerFilter == _OfferFilter.withOffer,
                           onTap: () => setState(
                             () => _offerFilter = _OfferFilter.withOffer,
@@ -942,36 +942,42 @@ class _ShopOffersScreenState extends ConsumerState<ShopOffersScreen> {
                         AppQuickFilterOption(
                           id: 'shop_offers_none',
                           label: 'بدون عرض',
-                          count: withoutOfferCount,
+                          count: productsState.hasMore
+                              ? null
+                              : withoutOfferCount,
                           selected: _offerFilter == _OfferFilter.withoutOffer,
                           onTap: () => setState(
                             () => _offerFilter = _OfferFilter.withoutOffer,
                           ),
                         ),
                       ],
-                      totalCount: items.length,
+                      totalCount: productsState.hasMore ? null : items.length,
                       filteredCount: filtered.length,
                       hasActiveCustomization:
                           _offerFilter != _OfferFilter.all ||
                           _search.trim().isNotEmpty,
                       onClearAll: () => setState(() {
                         _offerFilter = _OfferFilter.all;
-                        _search = '';
+                        ref.read(shopOfferSearchProvider.notifier).state = ref
+                            .read(shopOfferSearchProvider)
+                            .copyWith(search: '');
                       }),
-                      showCountWhenUnfiltered: true,
+                      showCountWhenUnfiltered: !productsState.hasMore,
                     ),
                     Expanded(
                       child: filtered.isEmpty && !productsState.isInitialLoading
                           ? AppRefreshIndicator(
                               onRefresh: ref
-                                  .read(shopProductsPaginatedProvider.notifier)
+                                  .read(shopOfferProductsProvider.notifier)
                                   .refresh,
                               child: ListView(
                                 physics: const AlwaysScrollableScrollPhysics(),
                                 padding: AppSpacing.page,
                                 children: [
                                   ShopEmptyState(
-                                    title: _offerFilter == _OfferFilter.withOffer
+                                    title: productsState.hasMore
+                                        ? 'حمّل المزيد للبحث عن عروض أخرى'
+                                        : _offerFilter == _OfferFilter.withOffer
                                         ? 'لا توجد عروض مفعّلة حالياً'
                                         : 'لا توجد نتائج مطابقة',
                                     message:
@@ -987,8 +993,7 @@ class _ShopOffersScreenState extends ConsumerState<ShopOffersScreen> {
                                           productsState.loadMoreError,
                                       onLoadMore: ref
                                           .read(
-                                            shopProductsPaginatedProvider
-                                                .notifier,
+                                            shopOfferProductsProvider.notifier,
                                           )
                                           .loadMore,
                                       useProductGridSkeleton: true,
@@ -998,15 +1003,13 @@ class _ShopOffersScreenState extends ConsumerState<ShopOffersScreen> {
                             )
                           : AppRefreshIndicator(
                               onRefresh: ref
-                                  .read(shopProductsPaginatedProvider.notifier)
+                                  .read(shopOfferProductsProvider.notifier)
                                   .refresh,
                               child: AppPaginationScrollListener(
                                 hasMore: productsState.hasMore,
                                 isLoadingMore: productsState.isLoadingMore,
                                 onLoadMore: ref
-                                    .read(
-                                      shopProductsPaginatedProvider.notifier,
-                                    )
+                                    .read(shopOfferProductsProvider.notifier)
                                     .loadMore,
                                 child: CustomScrollView(
                                   physics:
@@ -1060,7 +1063,7 @@ class _ShopOffersScreenState extends ConsumerState<ShopOffersScreen> {
                                               productsState.loadMoreError,
                                           onLoadMore: ref
                                               .read(
-                                                shopProductsPaginatedProvider
+                                                shopOfferProductsProvider
                                                     .notifier,
                                               )
                                               .loadMore,

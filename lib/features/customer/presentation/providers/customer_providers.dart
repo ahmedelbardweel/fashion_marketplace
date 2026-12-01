@@ -136,7 +136,15 @@ final customerShopDetailsProvider = FutureProvider.autoDispose
       ref.watch(authControllerProvider.select((state) => state.user?.id));
       ref.recoverReadOnReconnect();
       ref.cacheFor(const Duration(minutes: 5));
-      return ref.watch(customerRepositoryProvider).getShopDetails(shopId);
+      final repo = ref.watch(customerRepositoryProvider);
+      var active = true;
+      ref.onDispose(() => active = false);
+      final cached = await repo
+          .getCachedShopDetails(shopId)
+          .timeout(const Duration(milliseconds: 100), onTimeout: () => null);
+      if (!active) return cached;
+      if (cached != null) ref.state = AsyncData<CustomerShop?>(cached);
+      return repo.getShopDetails(shopId, forceRefresh: true);
     });
 
 // Current Filter State Provider (Catalog)
@@ -477,7 +485,15 @@ final customerProductDetailsProvider = FutureProvider.autoDispose
       ref.watch(authControllerProvider.select((state) => state.user?.id));
       ref.recoverReadOnReconnect();
       ref.cacheFor(const Duration(minutes: 2));
-      return ref.watch(customerRepositoryProvider).getProductDetails(productId);
+      final repo = ref.watch(customerRepositoryProvider);
+      var active = true;
+      ref.onDispose(() => active = false);
+      final cached = await repo
+          .getCachedProductDetails(productId)
+          .timeout(const Duration(milliseconds: 100), onTimeout: () => null);
+      if (!active) return cached;
+      if (cached != null) ref.state = AsyncData<CustomerProduct?>(cached);
+      return repo.getProductDetails(productId, forceRefresh: true);
     });
 
 // Product Reviews Provider (coalesced with getProductDetails & kept warm)
@@ -532,7 +548,146 @@ void syncFavoriteAcrossProductLists(
         .read(customerFavoritesPaginatedProvider.notifier)
         .applyFavoriteChange(product, isFavorite);
   }
+  if (ref.exists(offersProductsProvider)) {
+    ref
+        .read(offersProductsProvider.notifier)
+        .updateWhere(
+          (item) => item.id == product.id,
+          (item) => item.copyWith(isFavorite: isFavorite),
+        );
+  }
 }
+
+/// Filters for the customer offers tab (category + search only; ordering is
+/// always "biggest discount first" on the server).
+class OffersFilter {
+  const OffersFilter({this.categoryId, this.search = ''});
+
+  final String? categoryId;
+  final String search;
+
+  bool get hasActiveFilters =>
+      (categoryId?.isNotEmpty ?? false) || search.trim().isNotEmpty;
+
+  OffersFilter copyWith({
+    String? categoryId,
+    bool clearCategory = false,
+    String? search,
+  }) => OffersFilter(
+    categoryId: clearCategory ? null : (categoryId ?? this.categoryId),
+    search: search ?? this.search,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is OffersFilter &&
+      other.categoryId == categoryId &&
+      other.search == search;
+
+  @override
+  int get hashCode => Object.hash(categoryId, search);
+}
+
+final offersFilterProvider = StateProvider<OffersFilter>(
+  (ref) => const OffersFilter(),
+);
+
+/// Paginated offers controller: SQLite hydration, keyset cursor pages,
+/// debounced search, prefetch and retry inherited from [PaginatedListNotifier].
+class PaginatedOffersNotifier extends PaginatedListNotifier<CustomerProduct> {
+  PaginatedOffersNotifier({
+    required CustomerRepository repository,
+    OffersFilter initialFilter = const OffersFilter(),
+  }) : _repository = repository,
+       _filter = initialFilter,
+       super(
+         fetcher: _createFetcher(repository, initialFilter),
+         initialCacheLoader: (limit) => repository.getCachedOffersPage(
+           categoryId: initialFilter.categoryId,
+           search: initialFilter.search,
+           limit: limit,
+         ),
+         itemId: (item) => item.id,
+       );
+
+  final CustomerRepository _repository;
+  OffersFilter _filter;
+  Timer? _searchDebounce;
+
+  static PageFetcher<CustomerProduct> _createFetcher(
+    CustomerRepository repository,
+    OffersFilter filter, {
+    bool forceRefresh = false,
+  }) => cursorPageFetcher(
+    (offset, limit, cursor) => repository.getOffersPage(
+      categoryId: filter.categoryId,
+      search: filter.search,
+      offset: offset,
+      limit: limit,
+      cursor: cursor,
+      forceRefresh: forceRefresh && offset == 0,
+    ),
+  );
+
+  void updateFilter(OffersFilter next) {
+    if (next == _filter) return;
+    final searchChanged = next.search != _filter.search;
+    _filter = next;
+    _searchDebounce?.cancel();
+    if (searchChanged && next.search.trim().isNotEmpty) {
+      _searchDebounce = Timer(const Duration(milliseconds: 350), () {
+        if (mounted) _reset();
+      });
+    } else {
+      _reset();
+    }
+  }
+
+  void _reset() {
+    final active = _filter;
+    resetWithFetcher(
+      _createFetcher(_repository, active),
+      nextCacheLoader: (limit) => _repository.getCachedOffersPage(
+        categoryId: active.categoryId,
+        search: active.search,
+        limit: limit,
+      ),
+    );
+  }
+
+  @override
+  Future<void> refresh() {
+    _repository.invalidateCatalogCache();
+    return resetWithFetcher(
+      _createFetcher(_repository, _filter, forceRefresh: true),
+      preserveItemsWhileLoading: true,
+    );
+  }
+
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    super.dispose();
+  }
+}
+
+final offersProductsProvider =
+    StateNotifierProvider.autoDispose<
+      PaginatedOffersNotifier,
+      PaginatedListState<CustomerProduct>
+    >((ref) {
+      ref.cacheFor(const Duration(minutes: 5));
+      final notifier = PaginatedOffersNotifier(
+        repository: ref.watch(customerRepositoryProvider),
+        initialFilter: ref.read(offersFilterProvider),
+      );
+      ref.listen<OffersFilter>(
+        offersFilterProvider,
+        (previous, next) => notifier.updateFilter(next),
+      );
+      ref.recoverReadOnReconnect(reload: notifier.recoverConnection);
+      return notifier;
+    });
 
 // Cart State Notifier (Backed by Supabase public.cart_items)
 class CartNotifier extends StateNotifier<List<CartItem>> {

@@ -19,6 +19,7 @@ class CatalogFeedService {
     Map<String, dynamic>? cursor,
     bool forceRefresh = false,
     String? excludeProductId,
+    String rpc = 'get_catalog_page',
   }) async {
     final params = {
       ...filters,
@@ -26,7 +27,7 @@ class CatalogFeedService {
       'p_cursor': cursor,
     };
     final key =
-        'customer:feed:v2:${client.auth.currentUser?.id ?? 'anon'}:'
+        'customer:feed:v2:$rpc:${client.auth.currentUser?.id ?? 'anon'}:'
         '${jsonEncode(params)}:exclude:${excludeProductId ?? ''}';
     return AppMemoryCache.instance.fetchCached(
       key,
@@ -39,7 +40,7 @@ class CatalogFeedService {
             arguments: {'limit': limit, 'hasCursor': cursor != null},
           );
         try {
-          final raw = await client.rpc('get_catalog_page', params: params);
+          final raw = await client.rpc(rpc, params: params);
           if (raw is! List) {
             throw const FormatException('Invalid catalog response');
           }

@@ -66,6 +66,7 @@ void main() {
     required Repo repo,
     required Storage storage,
     required Future<Uint8List> Function(Uint8List) remove,
+    Future<ShopProduct?> Function()? loadProduct,
     double width = 390,
     double scale = 1,
   }) async {
@@ -88,7 +89,9 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          shopProductProvider('p').overrideWith((ref) async => product),
+          shopProductProvider('p').overrideWith(
+            (ref) async => loadProduct == null ? product : await loadProduct(),
+          ),
           shopCategoriesProvider.overrideWith(
             (ref) async => [
               const CatalogCategory(id: 'cat', name: 'فساتين', isActive: true),
@@ -104,8 +107,9 @@ void main() {
         child: MaterialApp.router(
           routerConfig: router,
           builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: TextScaler.linear(scale)),
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(scale)),
             child: Directionality(
               textDirection: TextDirection.rtl,
               child: child!,
@@ -116,6 +120,36 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'editor keeps unsaved input when background product reload fails',
+    (tester) async {
+      var fail = false;
+      await host(
+        tester,
+        repo: Repo(),
+        storage: Storage(),
+        remove: (b) async => b,
+        loadProduct: () async {
+          if (fail) throw Exception('offline');
+          return product;
+        },
+      );
+      final name = find.descendant(
+        of: find.widgetWithText(AppTextField, 'اسم المنتج *'),
+        matching: find.byType(TextFormField),
+      );
+      await tester.enterText(name, 'اسم معدل');
+      final context = tester.element(find.byType(ShopProductFormScreen));
+      final container = ProviderScope.containerOf(context);
+      fail = true;
+      container.invalidate(shopProductProvider('p'));
+      await tester.pumpAndSettle();
+      expect(find.text('اسم معدل'), findsOneWidget);
+      expect(find.text('تعذر فتح المنتج'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'narrow editor retains details and saves a new category with the draft',
@@ -156,6 +190,7 @@ void main() {
             .progress[1],
         initialProgress,
       );
+      await tester.ensureVisible(find.text('الأساسيات'));
       await tester.tap(find.text('الأساسيات'));
       await tester.pumpAndSettle();
       final catField = find.text('فساتين');

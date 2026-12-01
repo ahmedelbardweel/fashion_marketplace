@@ -27,8 +27,12 @@ final shopStorageRepositoryProvider = Provider<ShopStorageRepository>((ref) {
 });
 
 bool _isShop(Ref ref) {
-  final auth = ref.watch(authControllerProvider);
-  return auth.isAuthenticated && auth.user?.role == UserRole.shop;
+  final auth = ref.watch(
+    authControllerProvider.select(
+      (s) => (s.isAuthenticated, s.user?.id, s.user?.role),
+    ),
+  );
+  return auth.$1 && auth.$3 == UserRole.shop;
 }
 
 final shopStatsProvider = FutureProvider.autoDispose<ShopStats>((ref) async {
@@ -218,6 +222,32 @@ final shopProductsPaginatedProvider =
       return notifier;
     });
 
+// Offers have an independent search and pagination lifecycle.
+final shopOfferSearchProvider = StateProvider<ShopProductFilterState>(
+  (ref) => ShopProductFilterState.empty,
+);
+
+final shopOfferProductsProvider =
+    StateNotifierProvider.autoDispose<
+      PaginatedShopProductsNotifier,
+      PaginatedListState<ShopProduct>
+    >((ref) {
+      final isShop = _isShop(ref);
+      final repository = ref.watch(shopCatalogRepositoryProvider);
+      final initialFilter = ref.read(shopOfferSearchProvider);
+      final notifier = PaginatedShopProductsNotifier(
+        repository: repository,
+        isShop: isShop,
+        initialFilter: initialFilter,
+      );
+      ref.listen<ShopProductFilterState>(
+        shopOfferSearchProvider,
+        (previous, next) => notifier.updateFilter(next),
+      );
+      ref.recoverReadOnReconnect(reload: notifier.recoverConnection);
+      return notifier;
+    });
+
 final shopProductProvider = FutureProvider.autoDispose
     .family<ShopProduct?, String>((ref, id) async {
       ref.watch(authControllerProvider.select((state) => state.user?.id));
@@ -325,6 +355,9 @@ class ShopCatalogActionController extends StateNotifier<AsyncValue<void>> {
     state = const AsyncValue.loading();
     try {
       final product = await _repo.saveProductForm(data);
+      if (_ref.exists(shopOfferProductsProvider)) {
+        _ref.read(shopOfferProductsProvider.notifier).refresh();
+      }
       if (_ref.exists(shopProductsPaginatedProvider)) {
         _ref.read(shopProductsPaginatedProvider.notifier).refresh();
       }
@@ -345,6 +378,9 @@ class ShopCatalogActionController extends StateNotifier<AsyncValue<void>> {
   }) {
     return _run(() async {
       await _repo.setProductStatus(productId: productId, status: status);
+      if (_ref.exists(shopOfferProductsProvider)) {
+        _ref.read(shopOfferProductsProvider.notifier).refresh();
+      }
       if (_ref.exists(shopProductsPaginatedProvider)) {
         _ref.read(shopProductsPaginatedProvider.notifier).refresh();
       }
@@ -368,6 +404,9 @@ class ShopCatalogActionController extends StateNotifier<AsyncValue<void>> {
         endsAt: endsAt,
         offerTitle: offerTitle,
       );
+      if (_ref.exists(shopOfferProductsProvider)) {
+        _ref.read(shopOfferProductsProvider.notifier).refresh();
+      }
       if (_ref.exists(shopProductsPaginatedProvider)) {
         _ref.read(shopProductsPaginatedProvider.notifier).refresh();
       }

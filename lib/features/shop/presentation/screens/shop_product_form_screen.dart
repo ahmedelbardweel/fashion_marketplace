@@ -299,8 +299,8 @@ class _ShopProductFormScreenState extends ConsumerState<ShopProductFormScreen> {
     String? selectedDeptId = initialCat == null
         ? (roots.isNotEmpty ? roots.first.id : null)
         : (initialCat.parentId != null && byId.containsKey(initialCat.parentId))
-              ? initialCat.parentId
-              : initialCat.id;
+        ? initialCat.parentId
+        : initialCat.id;
 
     final result = await AppBottomSheet.show<({String? categoryId, String? newCategory})>(
       context: context,
@@ -319,8 +319,9 @@ class _ShopProductFormScreenState extends ConsumerState<ShopProductFormScreen> {
                 full.tr.toLowerCase().contains(query);
           }).toList();
 
-          final activeDept =
-              selectedDeptId != null ? byId[selectedDeptId] : null;
+          final activeDept = selectedDeptId != null
+              ? byId[selectedDeptId]
+              : null;
           final deptChildren = selectedDeptId != null
               ? (childrenByParent[selectedDeptId] ?? const <CatalogCategory>[])
               : const <CatalogCategory>[];
@@ -460,9 +461,7 @@ class _ShopProductFormScreenState extends ConsumerState<ShopProductFormScreen> {
                                 Align(
                                   alignment: AlignmentDirectional.centerStart,
                                   child: ChoiceChip(
-                                    label: Text(
-                                      '$_newCategory (${'جديد'.tr})',
-                                    ),
+                                    label: Text('$_newCategory (${'جديد'.tr})'),
                                     selected: true,
                                     onSelected: (_) =>
                                         Navigator.of(sheetCtx).pop((
@@ -558,10 +557,11 @@ class _ShopProductFormScreenState extends ConsumerState<ShopProductFormScreen> {
                                                 _newCategory == null &&
                                                 _categoryId == activeDept.id,
                                             onSelected: AppHaptics.change(
-                                              (_) => Navigator.of(sheetCtx).pop((
-                                                categoryId: activeDept.id,
-                                                newCategory: null,
-                                              )),
+                                              (_) =>
+                                                  Navigator.of(sheetCtx).pop((
+                                                    categoryId: activeDept.id,
+                                                    newCategory: null,
+                                                  )),
                                             ),
                                           ),
                                           for (final sub in deptChildren)
@@ -1208,6 +1208,8 @@ class _ShopProductFormScreenState extends ConsumerState<ShopProductFormScreen> {
         ),
         const SizedBox(height: AppSpacing.sm),
         categories.when(
+          skipError: categories.hasValue,
+          skipLoadingOnReload: true,
           loading: () => AppSkeleton(
             child: AppCard(child: Text('جاري تحميل التصنيفات'.tr)),
           ),
@@ -1699,7 +1701,11 @@ class _ShopProductFormScreenState extends ConsumerState<ShopProductFormScreen> {
           if (mounted) _seed();
         });
       }
-      if (product.hasError || (product.hasValue && product.value == null)) {
+      if (!_seeded &&
+          ((product.hasError && !product.hasValue) ||
+              (!product.isLoading &&
+                  product.hasValue &&
+                  product.value == null))) {
         return ShopScaffold(
           title: 'تعديل منتج'.tr,
           showBottomNav: false,
