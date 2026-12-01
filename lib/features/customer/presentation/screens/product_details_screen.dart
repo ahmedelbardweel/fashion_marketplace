@@ -604,7 +604,11 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                             else if (reviewsAsync.hasError && !reviewsAsync.hasValue)
                               AppEmpty(
                                 icon: AppIcons.reviews,
-                                message: mapErrorToFailure(reviewsAsync.error!).message,
+                                message: AppErrorMapper.message(
+                                  reviewsAsync.error!,
+                                  fallback:
+                                      'تعذر تحميل التقييمات حالياً. حاول مرة أخرى.',
+                                ),
                                 actionLabel: 'إعادة المحاولة'.tr,
                                 onAction: () => ref.invalidate(productReviewsProvider(widget.productId)),
                               )
