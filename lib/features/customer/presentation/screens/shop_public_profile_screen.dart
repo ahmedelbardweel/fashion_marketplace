@@ -68,7 +68,7 @@ class _ShopPublicProfileScreenState
         ].whereType<String>().where((s) => s.trim().isNotEmpty).join(' · ');
 
         return CustomerScaffold(
-          title: shop.name,
+          title: shop.localizedName,
           body: AppRefreshIndicator(
             onRefresh: () async {
               ref.read(customerRepositoryProvider).invalidateCatalogCache(
@@ -162,7 +162,7 @@ class _ShopPublicProfileScreenState
                   child: Column(
                     children: [
                       Text(
-                        shop.name,
+                        shop.localizedName,
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: ShopProfileDesign.nameSize,
@@ -198,7 +198,7 @@ class _ShopPublicProfileScreenState
                           shop.description!.trim().isNotEmpty) ...[
                         const SizedBox(height: AppSpacing.sm),
                         Text(
-                          shop.description!,
+                          shop.localizedDescription!,
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 13,

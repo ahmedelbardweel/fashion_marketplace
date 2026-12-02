@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../config/supabase_config.dart';
 import '../../../core/banners/banner_style_config.dart';
 import '../../../core/cache/app_memory_cache.dart';
+import '../../../core/l10n/auto_translate_service.dart';
 import '../../../core/filtering/filter_models.dart';
 import '../../../core/network/network_guard.dart';
 import '../../../core/offline/local_database.dart';
@@ -139,12 +140,80 @@ class ShopCatalogRepository {
     return resolved;
   }
 
+  Future<void> _saveTranslationSafe(
+    String entity,
+    String id,
+    Map<String, String?> fields,
+  ) async {
+    final clean = <String, String>{};
+    fields.forEach((key, value) {
+      final trimmed = value?.trim();
+      if (trimmed != null && trimmed.isNotEmpty) {
+        clean[key] = trimmed;
+      }
+    });
+    if (clean.isEmpty) return;
+    try {
+      await _client.rpc(
+        'save_entity_translation',
+        params: {'p_entity': entity, 'p_id': id, 'p_fields': clean},
+      );
+    } catch (_) {
+      // Safe fallback when migration 057 is not applied yet or offline
+    }
+  }
+
   Future<ShopProduct> saveProductForm(Map<String, dynamic> data) async {
+    final enriched = Map<String, dynamic>.from(data);
+    final details = Map<String, dynamic>.from(
+      enriched['details'] as Map? ?? const <String, dynamic>{},
+    );
+    if (NetworkMonitorService.instance.isOnline) {
+      final translated = await AutoTranslateService.instance.translateFields({
+        'name_en': (
+          ar: enriched['name']?.toString(),
+          existingEn: enriched['name_en']?.toString(),
+          titleCase: true,
+        ),
+        'description_en': (
+          ar: enriched['description']?.toString(),
+          existingEn:
+              enriched['description_en']?.toString() ??
+              details['description_en']?.toString(),
+          titleCase: false,
+        ),
+        'new_category_name_en': (
+          ar: enriched['new_category_name']?.toString(),
+          existingEn: enriched['new_category_name_en']?.toString(),
+          titleCase: true,
+        ),
+        'material_en': (
+          ar: details['material']?.toString(),
+          existingEn: details['material_en']?.toString(),
+          titleCase: true,
+        ),
+      });
+      if (translated['name_en'] != null) {
+        enriched['name_en'] = translated['name_en'];
+      }
+      if (translated['description_en'] != null) {
+        enriched['description_en'] = translated['description_en'];
+        details['description_en'] = translated['description_en'];
+      }
+      if (translated['new_category_name_en'] != null) {
+        enriched['new_category_name_en'] = translated['new_category_name_en'];
+      }
+      if (translated['material_en'] != null) {
+        details['material_en'] = translated['material_en'];
+      }
+      enriched['details'] = details;
+    }
+
     if (NetworkMonitorService.instance.isOnline) {
       try {
         final result = await _client.rpc(
           'shop_save_product_form',
-          params: {'p_data': data},
+          params: {'p_data': enriched},
         );
         final product = ShopProduct.fromMap(asStringMap(result));
         await _localDb.saveShopProducts([product]);
@@ -209,6 +278,15 @@ class ShopCatalogRepository {
       },
     );
     final product = ShopProduct.fromMap(asStringMap(result));
+    if (trimmedTitle != null && trimmedTitle.isNotEmpty) {
+      final offerTitleEn = await AutoTranslateService.instance
+          .translateToEnglish(trimmedTitle, titleCase: true);
+      if (offerTitleEn != null) {
+        await _saveTranslationSafe('products', productId, {
+          'offer_title_en': offerTitleEn,
+        });
+      }
+    }
     await _localDb.saveShopProducts([product]);
     return product;
   }
@@ -270,6 +348,22 @@ class ShopCatalogRepository {
     final cleanImage = imagePath?.trim();
     final cleanCta = ctaLabel?.trim();
     final cleanTargetId = targetId?.trim();
+    final effectiveCta = (cleanCta == null || cleanCta.isEmpty)
+        ? 'تصفح المحل'
+        : cleanCta;
+    final translated = await AutoTranslateService.instance.translateFields({
+      'title_en': (ar: title.trim(), existingEn: null, titleCase: true),
+      'subtitle_en': (ar: cleanSubtitle, existingEn: null, titleCase: false),
+      'cta_label_en': (ar: effectiveCta, existingEn: null, titleCase: true),
+      'badge_text_en': (
+        ar: styleConfig.badgeText,
+        existingEn: styleConfig.badgeTextEn,
+        titleCase: true,
+      ),
+    });
+    final enrichedStyle = translated['badge_text_en'] != null
+        ? styleConfig.copyWith(badgeTextEn: translated['badge_text_en'])
+        : styleConfig;
     final baseParams = <String, dynamic>{
       'p_title': title.trim(),
       'p_subtitle': (cleanSubtitle == null || cleanSubtitle.isEmpty)
@@ -279,9 +373,7 @@ class ShopCatalogRepository {
           ? null
           : cleanImage,
       'p_is_active': isActive,
-      'p_cta_label': (cleanCta == null || cleanCta.isEmpty)
-          ? 'تصفح المحل'
-          : cleanCta,
+      'p_cta_label': effectiveCta,
       'p_id': id,
     };
     dynamic result;
@@ -290,7 +382,7 @@ class ShopCatalogRepository {
         'shop_upsert_banner',
         params: {
           ...baseParams,
-          'p_style_config': styleConfig.toMap(),
+          'p_style_config': enrichedStyle.toMap(),
           'p_target_type': targetType.key,
           'p_target_id': (cleanTargetId == null || cleanTargetId.isEmpty)
               ? null
@@ -309,6 +401,7 @@ class ShopCatalogRepository {
       result = await _client.rpc('shop_upsert_banner', params: baseParams);
     }
     final banner = AdminBanner.fromMap(asStringMap(result));
+    await _saveTranslationSafe('banners', banner.id, translated);
     unawaited(_localDb.saveBanners([banner]));
     return banner;
   }
@@ -981,6 +1074,11 @@ class ShopCatalogRepository {
       },
     );
     final created = AdminNotification.fromMap(asStringMap(data));
+    final translated = await AutoTranslateService.instance.translateFields({
+      'title_en': (ar: title.trim(), existingEn: null, titleCase: true),
+      'body_en': (ar: body.trim(), existingEn: null, titleCase: false),
+    });
+    await _saveTranslationSafe('notifications', created.id, translated);
     try {
       await _client.functions.invoke(
         'send-push-notification',
@@ -1201,6 +1299,15 @@ class ShopCatalogRepository {
           },
         );
         final shop = Shop.fromMap(asStringMap(data), forOwner: true);
+        final translated = await AutoTranslateService.instance.translateFields({
+          'name_en': (ar: shopName.trim(), existingEn: null, titleCase: true),
+          'description_en': (
+            ar: description.trim(),
+            existingEn: null,
+            titleCase: false,
+          ),
+        });
+        await _saveTranslationSafe('shops', shop.id, translated);
         await _localDb.saveFullShop(shop);
         return shop;
       } catch (e, st) {

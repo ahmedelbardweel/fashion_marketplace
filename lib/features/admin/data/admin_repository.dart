@@ -11,6 +11,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../config/supabase_config.dart';
 import '../../../core/banners/banner_style_config.dart';
 import '../../../core/cache/app_memory_cache.dart';
+import '../../../core/l10n/auto_translate_service.dart';
 import '../../../core/filtering/filter_models.dart';
 import '../../../core/network/network_guard.dart';
 import '../../../core/offline/local_database.dart';
@@ -362,6 +363,29 @@ class AdminRepository {
     });
   }
 
+  Future<void> _saveTranslationSafe(
+    String entity,
+    String id,
+    Map<String, String?> fields,
+  ) async {
+    final clean = <String, String>{};
+    fields.forEach((key, value) {
+      final trimmed = value?.trim();
+      if (trimmed != null && trimmed.isNotEmpty) {
+        clean[key] = trimmed;
+      }
+    });
+    if (clean.isEmpty) return;
+    try {
+      await _client.rpc(
+        'save_entity_translation',
+        params: {'p_entity': entity, 'p_id': id, 'p_fields': clean},
+      );
+    } catch (_) {
+      // Safe fallback when migration 057 is not applied yet or offline
+    }
+  }
+
   Future<CatalogCategory> upsertCategory({
     required String name,
     String? description,
@@ -382,6 +406,11 @@ class AdminRepository {
       },
     );
     final cat = CatalogCategory.fromMap(asStringMap(data));
+    final translated = await AutoTranslateService.instance.translateFields({
+      'name_en': (ar: name.trim(), existingEn: null, titleCase: true),
+      'description_en': (ar: description, existingEn: null, titleCase: false),
+    });
+    await _saveTranslationSafe('categories', cat.id, translated);
     await _localDb.saveCategories([cat]);
     return cat;
   }
@@ -814,11 +843,17 @@ class AdminRepository {
     int sortOrder = 0,
     String? id,
   }) async {
+    final resolvedNameEn = (nameEn?.trim().isNotEmpty ?? false)
+        ? nameEn!.trim()
+        : await AutoTranslateService.instance.translateToEnglish(
+            name.trim(),
+            titleCase: true,
+          );
     final data = await _client.rpc(
       'admin_upsert_region',
       params: {
         'p_name': name.trim(),
-        'p_name_en': (nameEn?.trim().isEmpty ?? true) ? null : nameEn!.trim(),
+        'p_name_en': resolvedNameEn,
         'p_parent_id': (parentId?.trim().isEmpty ?? true) ? null : parentId,
         'p_delivery_fee': deliveryFee,
         'p_estimated_delivery': estimatedDelivery.trim().isEmpty
@@ -1042,6 +1077,19 @@ class AdminRepository {
     final cleanImage = imagePath?.trim();
     final cleanCta = ctaLabel?.trim();
     final cleanTargetId = targetId?.trim();
+    final translated = await AutoTranslateService.instance.translateFields({
+      'title_en': (ar: title.trim(), existingEn: null, titleCase: true),
+      'subtitle_en': (ar: subtitle, existingEn: null, titleCase: false),
+      'cta_label_en': (ar: cleanCta, existingEn: null, titleCase: true),
+      'badge_text_en': (
+        ar: styleConfig.badgeText,
+        existingEn: styleConfig.badgeTextEn,
+        titleCase: true,
+      ),
+    });
+    final enrichedStyle = translated['badge_text_en'] != null
+        ? styleConfig.copyWith(badgeTextEn: translated['badge_text_en'])
+        : styleConfig;
     final baseParams = <String, dynamic>{
       'p_title': title.trim(),
       'p_subtitle': subtitle,
@@ -1059,7 +1107,7 @@ class AdminRepository {
         'admin_upsert_banner',
         params: {
           ...baseParams,
-          'p_style_config': styleConfig.toMap(),
+          'p_style_config': enrichedStyle.toMap(),
           'p_target_type': targetType.key,
           'p_target_id': (cleanTargetId == null || cleanTargetId.isEmpty)
               ? null
@@ -1078,6 +1126,7 @@ class AdminRepository {
       data = await _client.rpc('admin_upsert_banner', params: baseParams);
     }
     final created = AdminBanner.fromMap(asStringMap(data));
+    await _saveTranslationSafe('banners', created.id, translated);
     await _localDb.saveBanners([created]);
     return created;
   }
@@ -1139,6 +1188,11 @@ class AdminRepository {
       },
     );
     final created = AdminNotification.fromMap(asStringMap(data));
+    final translated = await AutoTranslateService.instance.translateFields({
+      'title_en': (ar: title.trim(), existingEn: null, titleCase: true),
+      'body_en': (ar: body.trim(), existingEn: null, titleCase: false),
+    });
+    await _saveTranslationSafe('notifications', created.id, translated);
     await _localDb.saveNotifications([created]);
     try {
       await _client.functions.invoke(
@@ -1499,13 +1553,19 @@ class AdminRepository {
     int sortOrder = 0,
   }) async {
     await NetworkGuard.ensureOnline();
+    final resolvedNameEn = (nameEn?.trim().isNotEmpty ?? false)
+        ? nameEn!.trim()
+        : await AutoTranslateService.instance.translateToEnglish(
+            name.trim(),
+            titleCase: true,
+          );
     final data = await _client.rpc(
       'admin_upsert_payment_method',
       params: {
         'p_name': name.trim(),
         'p_account_number': accountNumber.trim(),
         'p_type': type,
-        'p_name_en': (nameEn?.trim().isEmpty ?? true) ? null : nameEn!.trim(),
+        'p_name_en': resolvedNameEn,
         'p_iban': (iban?.trim().isEmpty ?? true) ? null : iban!.trim(),
         'p_account_holder': (accountHolder?.trim().isEmpty ?? true)
             ? null
@@ -1570,12 +1630,18 @@ class AdminRepository {
     int sortOrder = 0,
   }) async {
     await NetworkGuard.ensureOnline();
+    final resolvedNameEn = (nameEn?.trim().isNotEmpty ?? false)
+        ? nameEn!.trim()
+        : await AutoTranslateService.instance.translateToEnglish(
+            name.trim(),
+            titleCase: true,
+          );
     final data = await _client.rpc(
       'admin_upsert_subscription_plan',
       params: {
         'p_id': id,
         'p_name': name.trim(),
-        'p_name_en': (nameEn?.trim().isEmpty ?? true) ? null : nameEn!.trim(),
+        'p_name_en': resolvedNameEn,
         'p_description': (description?.trim().isEmpty ?? true)
             ? null
             : description!.trim(),
@@ -1708,6 +1774,217 @@ class AdminRepository {
       },
     );
     return ShopPayoutRecord.fromMap(asStringMap(data));
+  }
+
+  /// Batch-translates existing Arabic marketplace content missing English fields
+  /// and saves them permanently in Supabase via `save_entity_translation`.
+  Future<({int translated, int skipped})> backfillMissingTranslations({
+    void Function(int done, int total)? onProgress,
+  }) async {
+    await NetworkGuard.ensureOnline();
+
+    final tasks = <Future<bool> Function()>[];
+
+    // 1) Categories
+    final cats = await _client
+        .from('categories')
+        .select('id, name, name_en, description, description_en')
+        .isFilter('name_en', null)
+        .limit(100);
+    for (final raw in (cats as List)) {
+      final row = asStringMap(raw);
+      final id = row['id']?.toString();
+      if (id == null || id.isEmpty) continue;
+      tasks.add(() async {
+        final fields = await AutoTranslateService.instance.translateFields({
+          'name_en': (
+            ar: row['name']?.toString(),
+            existingEn: row['name_en']?.toString(),
+            titleCase: true,
+          ),
+          'description_en': (
+            ar: row['description']?.toString(),
+            existingEn: row['description_en']?.toString(),
+            titleCase: false,
+          ),
+        });
+        if (fields.values.every((v) => v == null || v.trim().isEmpty)) {
+          return false;
+        }
+        await _saveTranslationSafe('categories', id, fields);
+        return true;
+      });
+    }
+
+    // 2) Shops
+    final shops = await _client
+        .from('shops')
+        .select('id, name, name_en, description, description_en')
+        .isFilter('name_en', null)
+        .limit(100);
+    for (final raw in (shops as List)) {
+      final row = asStringMap(raw);
+      final id = row['id']?.toString();
+      if (id == null || id.isEmpty) continue;
+      tasks.add(() async {
+        final fields = await AutoTranslateService.instance.translateFields({
+          'name_en': (
+            ar: row['name']?.toString(),
+            existingEn: row['name_en']?.toString(),
+            titleCase: true,
+          ),
+          'description_en': (
+            ar: row['description']?.toString(),
+            existingEn: row['description_en']?.toString(),
+            titleCase: false,
+          ),
+        });
+        if (fields.values.every((v) => v == null || v.trim().isEmpty)) {
+          return false;
+        }
+        await _saveTranslationSafe('shops', id, fields);
+        return true;
+      });
+    }
+
+    // 3) Banners
+    final banners = await _client
+        .from('banners')
+        .select('id, title, title_en, subtitle, subtitle_en, cta_label, cta_label_en, style_config')
+        .isFilter('title_en', null)
+        .limit(80);
+    for (final raw in (banners as List)) {
+      final row = asStringMap(raw);
+      final id = row['id']?.toString();
+      if (id == null || id.isEmpty) continue;
+      final styleCfg = BannerStyleConfig.fromMap(row['style_config']);
+      tasks.add(() async {
+        final fields = await AutoTranslateService.instance.translateFields({
+          'title_en': (
+            ar: row['title']?.toString(),
+            existingEn: row['title_en']?.toString(),
+            titleCase: true,
+          ),
+          'subtitle_en': (
+            ar: row['subtitle']?.toString(),
+            existingEn: row['subtitle_en']?.toString(),
+            titleCase: false,
+          ),
+          'cta_label_en': (
+            ar: row['cta_label']?.toString(),
+            existingEn: row['cta_label_en']?.toString(),
+            titleCase: true,
+          ),
+          'badge_text_en': (
+            ar: styleCfg.badgeText,
+            existingEn: styleCfg.badgeTextEn,
+            titleCase: true,
+          ),
+        });
+        if (fields.values.every((v) => v == null || v.trim().isEmpty)) {
+          return false;
+        }
+        await _saveTranslationSafe('banners', id, fields);
+        return true;
+      });
+    }
+
+    // 4) Products
+    final products = await _client
+        .from('products')
+        .select('id, name, name_en, description, description_en, offer_title, offer_title_en')
+        .neq('status', 'deleted')
+        .isFilter('name_en', null)
+        .limit(150);
+    for (final raw in (products as List)) {
+      final row = asStringMap(raw);
+      final id = row['id']?.toString();
+      if (id == null || id.isEmpty) continue;
+      tasks.add(() async {
+        final fields = await AutoTranslateService.instance.translateFields({
+          'name_en': (
+            ar: row['name']?.toString(),
+            existingEn: row['name_en']?.toString(),
+            titleCase: true,
+          ),
+          'description_en': (
+            ar: row['description']?.toString(),
+            existingEn: row['description_en']?.toString(),
+            titleCase: false,
+          ),
+          'offer_title_en': (
+            ar: row['offer_title']?.toString(),
+            existingEn: row['offer_title_en']?.toString(),
+            titleCase: true,
+          ),
+        });
+        if (fields.values.every((v) => v == null || v.trim().isEmpty)) {
+          return false;
+        }
+        await _saveTranslationSafe('products', id, fields);
+        return true;
+      });
+    }
+
+    // 5) Notifications
+    final notifications = await _client
+        .from('notifications')
+        .select('id, title, title_en, body, body_en')
+        .isFilter('title_en', null)
+        .order('created_at', ascending: false)
+        .limit(60);
+    for (final raw in (notifications as List)) {
+      final row = asStringMap(raw);
+      final id = row['id']?.toString();
+      if (id == null || id.isEmpty) continue;
+      tasks.add(() async {
+        final fields = await AutoTranslateService.instance.translateFields({
+          'title_en': (
+            ar: row['title']?.toString(),
+            existingEn: row['title_en']?.toString(),
+            titleCase: true,
+          ),
+          'body_en': (
+            ar: row['body']?.toString(),
+            existingEn: row['body_en']?.toString(),
+            titleCase: false,
+          ),
+        });
+        if (fields.values.every((v) => v == null || v.trim().isEmpty)) {
+          return false;
+        }
+        await _saveTranslationSafe('notifications', id, fields);
+        return true;
+      });
+    }
+
+    final total = tasks.length;
+    var done = 0;
+    var translated = 0;
+    var skipped = 0;
+    onProgress?.call(0, total);
+
+    // Run in gentle batches of 4 so we stay fast yet polite to the translator
+    const batchSize = 4;
+    for (var i = 0; i < tasks.length; i += batchSize) {
+      final slice = tasks.sublist(
+        i,
+        (i + batchSize > tasks.length) ? tasks.length : i + batchSize,
+      );
+      final batchResults = await Future.wait(slice.map((fn) => fn()));
+      for (final ok in batchResults) {
+        done++;
+        if (ok) {
+          translated++;
+        } else {
+          skipped++;
+        }
+      }
+      onProgress?.call(done, total);
+    }
+
+    invalidateCatalogCache();
+    return (translated: translated, skipped: skipped);
   }
 
   bool _isNetworkError(Object error) => AppErrorMapper.isNetworkError(error);

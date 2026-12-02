@@ -1,19 +1,25 @@
+import '../../../../core/l10n/auto_translate_service.dart';
+
 class ShopProduct {
   const ShopProduct({
     required this.id,
     required this.shopId,
     required this.name,
+    this.nameEn,
     required this.price,
     required this.status,
     this.originalPrice,
     this.discountAmount = 0,
     this.discountPercent = 0,
     this.offerTitle,
+    this.offerTitleEn,
     this.offerStartsAt,
     this.offerEndsAt,
     this.description,
+    this.descriptionEn,
     this.categoryId,
     this.categoryName,
+    this.categoryNameEn,
     this.variants = const [],
     this.images = const [],
     this.details = const {},
@@ -36,6 +42,31 @@ class ShopProduct {
   final List<ProductVariant> variants;
   final List<ProductImage> images;
   final Map<String, dynamic> details;
+  final String? nameEn;
+  final String? descriptionEn;
+  final String? offerTitleEn;
+  final String? categoryNameEn;
+
+  String get localizedName =>
+      AutoTranslateService.localizedText(ar: name, en: nameEn);
+
+  String? get localizedDescription => description == null
+      ? null
+      : AutoTranslateService.localizedText(
+          ar: description!,
+          en: descriptionEn,
+        );
+
+  String? get localizedCategoryName => categoryName == null
+      ? null
+      : AutoTranslateService.localizedText(
+          ar: categoryName!,
+          en: categoryNameEn,
+        );
+
+  String? get localizedOfferTitle => offerTitle == null
+      ? null
+      : AutoTranslateService.localizedText(ar: offerTitle!, en: offerTitleEn);
 
   double get basePrice =>
       (originalPrice != null && originalPrice! > 0) ? originalPrice! : price;
@@ -184,6 +215,14 @@ class ShopProduct {
       categoryId: map['category_id'] as String?,
       details: detailsMap,
       categoryName: category is Map ? category['name'] as String? : null,
+      categoryNameEn: category is Map ? category['name_en'] as String? : null,
+      nameEn: map['name_en'] as String?,
+      descriptionEn:
+          (map['description_en'] as String?) ??
+          (detailsMap['description_en'] as String?),
+      offerTitleEn:
+          (map['offer_title_en'] as String?)?.trim() ??
+          (detailsMap['offer_title_en'] as String?)?.trim(),
       variants: variantsRaw is List
           ? variantsRaw
                 .map(

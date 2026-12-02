@@ -3389,6 +3389,18 @@ class AppLang {
     'إضافة ظل خفيف للنص': 'Add Subtle Text Shadow',
     'يزيد وضوح الكتابة فوق الصور الفاتحة أو المزدحمة.':
         'Improves text readability over bright or busy images.',
+    'الترجمة التلقائية للمحتوى القديم': 'Auto-Translate Existing Content',
+    'ترجمة المنتجات والتصنيفات والمتاجر والبنرات إلى الإنجليزية وحفظها':
+        'Translate products, categories, shops, and banners to English and save them',
+    'يقوم هذا الإجراء بترجمة المنتجات والتصنيفات والمتاجر والبنرات والإشعارات القديمة التي لا تحتوي على ترجمة إنجليزية بعد، وحفظها نهائياً في قاعدة البيانات.':
+        'This action translates existing products, categories, shops, banners, and notifications missing English text and saves them permanently to the database.',
+    'جاري الترجمة...': 'Translating...',
+    'جاري فحص المحتوى...': 'Scanning content...',
+    'بدء الترجمة التلقائية': 'Start Auto-Translation',
+    'جميع العناصر مترجمة بالفعل ولا يوجد محتوى ناقص.':
+        'All items are already translated — nothing missing.',
+    'تمت ترجمة وحفظ': 'Translated and saved',
+    'عنصر بنجاح': 'items successfully',
   };
 }
 

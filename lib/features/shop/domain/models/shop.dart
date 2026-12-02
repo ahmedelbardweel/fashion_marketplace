@@ -1,3 +1,5 @@
+import '../../../../core/l10n/auto_translate_service.dart';
+
 enum ShopStatus {
   draft,
   pending,
@@ -58,10 +60,12 @@ class Shop {
     required this.id,
     required this.ownerId,
     required this.name,
+    this.nameEn,
     required this.status,
     required this.visibleStatus,
     this.deliveryFee = 0,
     this.description,
+    this.descriptionEn,
     this.city,
     this.address,
     this.commercialRegister,
@@ -89,8 +93,10 @@ class Shop {
   final String id;
   final String ownerId;
   final String name;
+  final String? nameEn;
   final double deliveryFee;
   final String? description;
+  final String? descriptionEn;
   final String? city;
   final String? address;
   final String? commercialRegister;
@@ -117,6 +123,16 @@ class Shop {
   final String? subscriptionPaymentAccountNumber;
 
   bool get isApprovedVisible => visibleStatus == ShopStatus.approved;
+
+  String get localizedName =>
+      AutoTranslateService.localizedText(ar: name, en: nameEn);
+
+  String? get localizedDescription => description == null
+      ? null
+      : AutoTranslateService.localizedText(
+          ar: description!,
+          en: descriptionEn,
+        );
 
   bool get isSubscriptionActive =>
       subscriptionStatus == 'active' &&
@@ -181,8 +197,10 @@ class Shop {
       id: map['id'] as String,
       ownerId: map['owner_id'] as String,
       name: map['name'] as String? ?? '',
+      nameEn: map['name_en'] as String?,
       deliveryFee: (map['delivery_fee'] as num?)?.toDouble() ?? 0.0,
       description: map['description'] as String?,
+      descriptionEn: map['description_en'] as String?,
       city: map['city'] as String?,
       address: map['address'] as String?,
       commercialRegister: map['commercial_register'] as String?,

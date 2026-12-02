@@ -424,6 +424,143 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
     showAppSnackBar(context, 'تم تحديث الإعداد'.tr);
   }
 
+  Future<void> _openBackfillTranslationsSheet() async {
+    var running = false;
+    var done = 0;
+    var total = 0;
+    String? summary;
+    String? errorMsg;
+
+    await AppBottomSheet.show<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      child: StatefulBuilder(
+        builder: (sheetCtx, setSheetState) {
+          Future<void> runBackfill() async {
+            setSheetState(() {
+              running = true;
+              done = 0;
+              total = 0;
+              summary = null;
+              errorMsg = null;
+            });
+            try {
+              final res = await ref
+                  .read(adminRepositoryProvider)
+                  .backfillMissingTranslations(
+                    onProgress: (d, t) {
+                      if (!sheetCtx.mounted) return;
+                      setSheetState(() {
+                        done = d;
+                        total = t;
+                      });
+                    },
+                  );
+              if (!sheetCtx.mounted) return;
+              ref.invalidate(adminCategoriesProvider);
+              ref.invalidate(adminBannersProvider);
+              ref.invalidate(adminManagedShopsProvider);
+              ref.invalidate(adminNotificationsProvider);
+              setSheetState(() {
+                running = false;
+                summary = res.translated == 0
+                    ? 'جميع العناصر مترجمة بالفعل ولا يوجد محتوى ناقص.'.tr
+                    : '${'تمت ترجمة وحفظ'.tr} ${res.translated} ${'عنصر بنجاح'.tr}';
+              });
+            } catch (e) {
+              if (!sheetCtx.mounted) return;
+              setSheetState(() {
+                running = false;
+                errorMsg = ref.read(adminRepositoryProvider).mapError(e);
+              });
+            }
+          }
+
+          final progress = total > 0 ? (done / total).clamp(0.0, 1.0) : null;
+
+          return AppBottomSheetScaffold(
+            title: 'الترجمة التلقائية للمحتوى القديم'.tr,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'يقوم هذا الإجراء بترجمة المنتجات والتصنيفات والمتاجر والبنرات والإشعارات القديمة التي لا تحتوي على ترجمة إنجليزية بعد، وحفظها نهائياً في قاعدة البيانات.'
+                      .tr,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                    height: 1.5,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                if (running) ...[
+                  LinearProgressIndicator(
+                    value: progress,
+                    color: AppColors.primary,
+                    backgroundColor: AppColors.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(AppRadii.pill),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    total > 0
+                        ? '${'جاري الترجمة...'.tr} ($done / $total)'
+                        : 'جاري فحص المحتوى...'.tr,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: AppFont.semiBold,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+                if (summary != null) ...[
+                  Container(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    decoration: BoxDecoration(
+                      color: AppColors.primarySoft,
+                      borderRadius: BorderRadius.circular(AppRadii.md),
+                      border: Border.all(color: AppColors.primaryBorder),
+                    ),
+                    child: Text(
+                      summary!,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: AppFont.bold,
+                        color: AppColors.primaryDark,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+                if (errorMsg != null) ...[
+                  Container(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    decoration: BoxDecoration(
+                      color: AppColors.errorSoft,
+                      borderRadius: BorderRadius.circular(AppRadii.md),
+                    ),
+                    child: Text(
+                      errorMsg!,
+                      style: TextStyle(fontSize: 12.5, color: AppColors.error),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+                AppButton(
+                  label: running ? 'جاري الترجمة...'.tr : 'بدء الترجمة التلقائية'.tr,
+                  isLoading: running,
+                  onPressed: running ? null : runBackfill,
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authControllerProvider).user;
@@ -621,6 +758,14 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
                       title: 'التحكم في تكلفة التجربة الافتراضية',
                       subtitle: tryonSubtitle,
                       onTap: _openTryonControlsSheet,
+                    ),
+                    const Divider(height: 1),
+                    AdminProfileMenuRow(
+                      icon: Icons.translate_rounded,
+                      title: 'الترجمة التلقائية للمحتوى القديم',
+                      subtitle:
+                          'ترجمة المنتجات والتصنيفات والمتاجر والبنرات إلى الإنجليزية وحفظها',
+                      onTap: _openBackfillTranslationsSheet,
                     ),
                     const Divider(height: 1),
                     AdminProfileMenuRow(

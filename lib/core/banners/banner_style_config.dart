@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/auto_translate_service.dart';
 import '../theme/app_design.dart';
 
 enum BannerLayoutStyle {
@@ -269,6 +270,7 @@ class BannerStyleConfig {
     this.overlayStrength = BannerOverlayStrength.medium,
     this.imageFocus = BannerImageFocus.center,
     this.badgeText,
+    this.badgeTextEn,
     this.showBadge = true,
     this.ctaStyle = BannerCtaStyle.solidWhite,
     this.showCta = true,
@@ -287,6 +289,7 @@ class BannerStyleConfig {
   final BannerOverlayStrength overlayStrength;
   final BannerImageFocus imageFocus;
   final String? badgeText;
+  final String? badgeTextEn;
   final bool showBadge;
   final BannerCtaStyle ctaStyle;
   final bool showCta;
@@ -297,10 +300,17 @@ class BannerStyleConfig {
   final BannerTextColorPreset textColor;
   final bool textShadow;
 
+  String? get localizedBadgeText {
+    final ar = badgeText?.trim();
+    if (ar == null || ar.isEmpty) return null;
+    return AutoTranslateService.localizedText(ar: ar, en: badgeTextEn);
+  }
+
   factory BannerStyleConfig.fromMap(dynamic raw) {
     if (raw is! Map) return defaults;
     final map = Map<String, dynamic>.from(raw);
     final rawBadge = (map['badge_text'] as String?)?.trim();
+    final rawBadgeEn = (map['badge_text_en'] as String?)?.trim();
     return BannerStyleConfig(
       layout: BannerLayoutStyle.fromKey(map['layout'] as String?),
       colorPreset: BannerColorPreset.fromKey(map['color_preset'] as String?),
@@ -309,6 +319,9 @@ class BannerStyleConfig {
       ),
       imageFocus: BannerImageFocus.fromKey(map['image_focus'] as String?),
       badgeText: (rawBadge == null || rawBadge.isEmpty) ? null : rawBadge,
+      badgeTextEn: (rawBadgeEn == null || rawBadgeEn.isEmpty)
+          ? null
+          : rawBadgeEn,
       showBadge: map['show_badge'] as bool? ?? true,
       ctaStyle: BannerCtaStyle.fromKey(map['cta_style'] as String?),
       showCta: map['show_cta'] as bool? ?? true,
@@ -330,6 +343,8 @@ class BannerStyleConfig {
     'image_focus': imageFocus.key,
     if (badgeText != null && badgeText!.trim().isNotEmpty)
       'badge_text': badgeText!.trim(),
+    if (badgeTextEn != null && badgeTextEn!.trim().isNotEmpty)
+      'badge_text_en': badgeTextEn!.trim(),
     'show_badge': showBadge,
     'cta_style': ctaStyle.key,
     'show_cta': showCta,
@@ -348,6 +363,8 @@ class BannerStyleConfig {
     BannerImageFocus? imageFocus,
     String? badgeText,
     bool clearBadgeText = false,
+    String? badgeTextEn,
+    bool clearBadgeTextEn = false,
     bool? showBadge,
     BannerCtaStyle? ctaStyle,
     bool? showCta,
@@ -364,6 +381,9 @@ class BannerStyleConfig {
       overlayStrength: overlayStrength ?? this.overlayStrength,
       imageFocus: imageFocus ?? this.imageFocus,
       badgeText: clearBadgeText ? null : (badgeText ?? this.badgeText),
+      badgeTextEn: clearBadgeTextEn
+          ? null
+          : (badgeTextEn ?? this.badgeTextEn),
       showBadge: showBadge ?? this.showBadge,
       ctaStyle: ctaStyle ?? this.ctaStyle,
       showCta: showCta ?? this.showCta,

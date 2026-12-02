@@ -156,7 +156,7 @@ class NotificationItemCard extends StatelessWidget {
                     ],
                     Expanded(
                       child: Text(
-                        notification.title,
+                        notification.localizedTitle,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -185,7 +185,7 @@ class NotificationItemCard extends StatelessWidget {
                 if (notification.body.trim().isNotEmpty) ...[
                   const SizedBox(height: 4),
                   Text(
-                    notification.body,
+                    notification.localizedBody,
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(

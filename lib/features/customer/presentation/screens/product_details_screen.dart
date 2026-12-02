@@ -893,7 +893,7 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
         if (product.categoryName != null &&
             product.categoryName!.trim().isNotEmpty) {
           specFields.add(
-            MapEntry('التصنيف'.tr, product.categoryName!.trim().tr),
+            MapEntry('التصنيف'.tr, product.localizedCategoryName!.trim()),
           );
         }
         for (final field in {
@@ -1079,7 +1079,7 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                                             ),
                                             const SizedBox(width: 5),
                                             Text(
-                                              product.shopName,
+                                              product.localizedShopName,
                                               style: TextStyle(
                                                 fontSize: ProductDetailsDesign
                                                     .shopNameSize,
@@ -1162,7 +1162,7 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
 
                                 // Product Title
                                 Text(
-                                  product.name,
+                                  product.localizedName,
                                   style: TextStyle(
                                     fontSize: ProductDetailsDesign.titleSize,
                                     fontWeight:
@@ -1265,7 +1265,7 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                                             ),
                                           ),
                                           child: Text(
-                                            product.categoryName!.trim().tr,
+                                            product.localizedCategoryName!.trim(),
                                             style: TextStyle(
                                               fontSize: 11.5,
                                               fontWeight: AppFont.semiBold,
@@ -1426,16 +1426,10 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                                     false)
                                   Builder(
                                     builder: (_) {
-                                      final descEn = product
-                                          .details['description_en']
-                                          ?.toString()
-                                          .trim();
                                       final rawDesc =
-                                          (AppLang.isEn &&
-                                              descEn != null &&
-                                              descEn.isNotEmpty)
-                                          ? descEn
-                                          : product.description!.trim().tr;
+                                          (product.localizedDescription ??
+                                                  product.description!)
+                                              .trim();
                                       final isArabicDesc = RegExp(
                                         r'[\u0600-\u06FF]',
                                       ).hasMatch(rawDesc);
@@ -1572,7 +1566,7 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                                               ),
                                               const SizedBox(height: 2),
                                               Text(
-                                                product.shopName,
+                                                product.localizedShopName,
                                                 style: TextStyle(
                                                   fontSize: 15,
                                                   fontWeight: AppFont.bold,

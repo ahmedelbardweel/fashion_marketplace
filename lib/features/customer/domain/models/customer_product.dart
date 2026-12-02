@@ -1,3 +1,5 @@
+import '../../../../core/l10n/auto_translate_service.dart';
+
 class ProductVariant {
   const ProductVariant({
     required this.id,
@@ -92,15 +94,20 @@ class CustomerProduct {
     required this.id,
     required this.shopId,
     required this.shopName,
+    this.shopNameEn,
     this.categoryId,
     this.categoryName,
+    this.categoryNameEn,
     required this.name,
+    this.nameEn,
     this.description,
+    this.descriptionEn,
     required this.price,
     this.originalPrice,
     this.discountAmount = 0,
     this.discountPercent = 0,
     this.offerTitle,
+    this.offerTitleEn,
     this.offerStartsAt,
     this.offerEndsAt,
     required this.status,
@@ -180,14 +187,20 @@ class CustomerProduct {
       id: pid,
       shopId: map['shop_id']?.toString() ?? '',
       shopName: map['shop_name']?.toString() ?? 'متجر أزياء',
+      shopNameEn: map['shop_name_en']?.toString(),
       categoryId: map['category_id']?.toString(),
       categoryName: map['category_name']?.toString(),
+      categoryNameEn: map['category_name_en']?.toString(),
       name: map['name']?.toString() ?? '',
+      nameEn: map['name_en']?.toString(),
       price: parsedPrice,
       originalPrice: parsedOriginal,
       discountAmount: parsedDiscountAmount,
       discountPercent: parsedDiscountPercent,
       offerTitle: parsedOfferTitle?.isEmpty ?? true ? null : parsedOfferTitle,
+      offerTitleEn: (map['offer_title_en'] as String?)?.trim().isEmpty == true
+          ? null
+          : (map['offer_title_en'] as String?)?.trim(),
       offerStartsAt: parsedOfferStartsAt,
       offerEndsAt: parsedOfferEndsAt,
       status: map['status']?.toString() ?? 'published',
@@ -273,16 +286,25 @@ class CustomerProduct {
       id: map['id']?.toString() ?? '',
       shopId: map['shop_id']?.toString() ?? '',
       shopName: map['shop_name']?.toString() ?? 'متجر أزياء',
+      shopNameEn: map['shop_name_en']?.toString(),
       categoryId: map['category_id']?.toString(),
       categoryName: map['category_name']?.toString(),
+      categoryNameEn: map['category_name_en']?.toString(),
       name: map['name']?.toString() ?? '',
+      nameEn: map['name_en']?.toString(),
       description: map['description']?.toString(),
+      descriptionEn:
+          map['description_en']?.toString() ??
+          detailsMap['description_en']?.toString(),
       details: detailsMap,
       price: parsedPrice,
       originalPrice: parsedOriginal,
       discountAmount: parsedDiscountAmount,
       discountPercent: parsedDiscountPercent,
       offerTitle: parsedOfferTitle?.isEmpty ?? true ? null : parsedOfferTitle,
+      offerTitleEn:
+          (map['offer_title_en'] as String?)?.trim() ??
+          (detailsMap['offer_title_en'] as String?)?.trim(),
       offerStartsAt: parsedOfferStartsAt,
       offerEndsAt: parsedOfferEndsAt,
       status: map['status']?.toString() ?? 'published',
@@ -302,15 +324,44 @@ class CustomerProduct {
   final String id;
   final String shopId;
   final String shopName;
+  final String? shopNameEn;
   final String? categoryId;
   final String? categoryName;
+  final String? categoryNameEn;
   final String name;
+  final String? nameEn;
   final String? description;
+  final String? descriptionEn;
   final double price;
   final double? originalPrice;
   final double discountAmount;
   final int discountPercent;
   final String? offerTitle;
+  final String? offerTitleEn;
+
+  String get localizedName =>
+      AutoTranslateService.localizedText(ar: name, en: nameEn);
+
+  String? get localizedDescription => description == null
+      ? null
+      : AutoTranslateService.localizedText(
+          ar: description!,
+          en: descriptionEn,
+        );
+
+  String get localizedShopName =>
+      AutoTranslateService.localizedText(ar: shopName, en: shopNameEn);
+
+  String? get localizedCategoryName => categoryName == null
+      ? null
+      : AutoTranslateService.localizedText(
+          ar: categoryName!,
+          en: categoryNameEn,
+        );
+
+  String? get localizedOfferTitle => offerTitle == null
+      ? null
+      : AutoTranslateService.localizedText(ar: offerTitle!, en: offerTitleEn);
   final DateTime? offerStartsAt;
   final DateTime? offerEndsAt;
   final String status;
@@ -449,16 +500,21 @@ class CustomerProduct {
       id: id,
       shopId: shopId,
       shopName: shopName,
+      shopNameEn: shopNameEn,
       categoryId: categoryId,
       categoryName: categoryName,
+      categoryNameEn: categoryNameEn,
       name: name,
+      nameEn: nameEn,
       description: description,
+      descriptionEn: descriptionEn,
       details: details,
       price: price,
       originalPrice: originalPrice,
       discountAmount: discountAmount,
       discountPercent: discountPercent,
       offerTitle: offerTitle,
+      offerTitleEn: offerTitleEn,
       offerStartsAt: offerStartsAt,
       offerEndsAt: offerEndsAt,
       status: status,

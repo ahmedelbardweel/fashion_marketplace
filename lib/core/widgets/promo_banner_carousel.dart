@@ -166,18 +166,19 @@ class PromoBannerSlideCard extends StatelessWidget {
     final gradientColors = cfg.colorPreset.gradientColors();
 
     final badgeLabel =
-        (cfg.badgeText != null && cfg.badgeText!.trim().isNotEmpty)
-        ? cfg.badgeText!.trim()
+        (cfg.localizedBadgeText != null && cfg.localizedBadgeText!.isNotEmpty)
+        ? cfg.localizedBadgeText!
         : (fallbackBadgeLabel != null && fallbackBadgeLabel!.trim().isNotEmpty)
-        ? fallbackBadgeLabel!.trim()
+        ? fallbackBadgeLabel!.trim().tr
         : (banner.isShopBanner && banner.isAutoOffer
-              ? 'عروض المحل'
-              : 'عرض خاص');
+              ? 'عروض المحل'.tr
+              : 'عرض خاص'.tr);
 
     final ctaText =
-        (banner.ctaLabel != null && banner.ctaLabel!.trim().isNotEmpty)
-        ? banner.ctaLabel!.trim()
-        : (banner.isShopBanner ? 'تصفح المحل' : 'تسوق الآن');
+        (banner.localizedCtaLabel != null &&
+            banner.localizedCtaLabel!.trim().isNotEmpty)
+        ? banner.localizedCtaLabel!.trim()
+        : (banner.isShopBanner ? 'تصفح المحل'.tr : 'تسوق الآن'.tr);
 
     final Color ctaBg;
     final Color ctaFg;
@@ -330,7 +331,7 @@ class PromoBannerSlideCard extends StatelessWidget {
                                 ),
                               ),
                               child: Text(
-                                badgeLabel.tr,
+                                badgeLabel,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -344,7 +345,7 @@ class PromoBannerSlideCard extends StatelessWidget {
                           ],
                           Flexible(
                             child: Text(
-                              banner.title.tr,
+                              banner.localizedTitle,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               textAlign: isCentered
@@ -371,12 +372,12 @@ class PromoBannerSlideCard extends StatelessWidget {
                               ),
                             ),
                           ),
-                          if (banner.subtitle != null &&
-                              banner.subtitle!.trim().isNotEmpty) ...[
+                          if (banner.localizedSubtitle != null &&
+                              banner.localizedSubtitle!.trim().isNotEmpty) ...[
                             const SizedBox(height: 4),
                             Flexible(
                               child: Text(
-                                banner.subtitle!.tr,
+                                banner.localizedSubtitle!,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 textAlign: isCentered
@@ -424,7 +425,7 @@ class PromoBannerSlideCard extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              ctaText.tr,
+                              ctaText,
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: AppFont.bold,

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../../../core/banners/banner_style_config.dart';
+import '../../../../core/l10n/auto_translate_service.dart';
 import '../../../../core/notifications/notification_models.dart';
 import '../../../../core/theme/app_design.dart';
 
@@ -9,23 +10,39 @@ class CatalogCategory {
     required this.id,
     required this.name,
     required this.isActive,
+    this.nameEn,
     this.description,
+    this.descriptionEn,
     this.parentId,
     this.iconKey,
   });
 
   final String id;
   final String name;
+  final String? nameEn;
   final String? description;
+  final String? descriptionEn;
   final bool isActive;
   final String? parentId;
   final String? iconKey;
+
+  String get localizedName =>
+      AutoTranslateService.localizedText(ar: name, en: nameEn);
+
+  String? get localizedDescription => description == null
+      ? null
+      : AutoTranslateService.localizedText(
+          ar: description!,
+          en: descriptionEn,
+        );
 
   factory CatalogCategory.fromMap(Map<String, dynamic> map) {
     return CatalogCategory(
       id: map['id'] as String,
       name: map['name'] as String? ?? '',
+      nameEn: map['name_en'] as String?,
       description: map['description'] as String?,
+      descriptionEn: map['description_en'] as String?,
       isActive: map['is_active'] as bool? ?? true,
       parentId: map['parent_id'] as String?,
       iconKey: map['icon_key'] as String?,
@@ -88,34 +105,69 @@ class AdminProduct {
     required this.name,
     required this.price,
     required this.status,
+    this.nameEn,
     this.description,
+    this.descriptionEn,
     this.shopId,
     this.shopName,
+    this.shopNameEn,
     this.shopCity,
     this.categoryName,
+    this.categoryNameEn,
     this.originalPrice,
     this.discountAmount = 0,
     this.discountPercent = 0,
     this.offerTitle,
+    this.offerTitleEn,
     this.offerEndsAt,
     this.coverImage,
   });
 
   final String id;
   final String name;
+  final String? nameEn;
   final String? description;
+  final String? descriptionEn;
   final double price;
   final String status;
   final String? shopId;
   final String? shopName;
+  final String? shopNameEn;
   final String? shopCity;
   final String? categoryName;
+  final String? categoryNameEn;
   final double? originalPrice;
   final double discountAmount;
   final int discountPercent;
   final String? offerTitle;
+  final String? offerTitleEn;
   final DateTime? offerEndsAt;
   final String? coverImage;
+
+  String get localizedName =>
+      AutoTranslateService.localizedText(ar: name, en: nameEn);
+
+  String? get localizedDescription => description == null
+      ? null
+      : AutoTranslateService.localizedText(
+          ar: description!,
+          en: descriptionEn,
+        );
+
+  String? get localizedShopName => shopName == null
+      ? null
+      : AutoTranslateService.localizedText(ar: shopName!, en: shopNameEn);
+
+  String? get localizedCategoryName => categoryName == null
+      ? null
+      : AutoTranslateService.localizedText(
+          ar: categoryName!,
+          en: categoryNameEn,
+        );
+
+  String? get localizedOfferTitle => offerTitle == null
+      ? null
+      : AutoTranslateService.localizedText(ar: offerTitle!, en: offerTitleEn);
 
   bool get isOfferExpired =>
       discountPercent > 0 &&
@@ -161,13 +213,19 @@ class AdminProduct {
     return AdminProduct(
       id: map['id'] as String,
       name: map['name'] as String? ?? '',
+      nameEn: map['name_en'] as String?,
       description: map['description'] as String?,
+      descriptionEn:
+          (map['description_en'] as String?) ??
+          (details['description_en'] as String?),
       price: (map['price'] as num?)?.toDouble() ?? 0,
       status: map['status'] as String? ?? 'draft',
       shopId: map['shop_id'] as String?,
       shopName: shop is Map ? shop['name'] as String? : null,
+      shopNameEn: shop is Map ? shop['name_en'] as String? : null,
       shopCity: shop is Map ? shop['city'] as String? : null,
       categoryName: category is Map ? category['name'] as String? : null,
+      categoryNameEn: category is Map ? category['name_en'] as String? : null,
       originalPrice:
           (map['original_price'] as num?)?.toDouble() ??
           (details['original_price'] as num?)?.toDouble(),
@@ -182,6 +240,9 @@ class AdminProduct {
       offerTitle:
           (map['offer_title'] as String?) ??
           (details['offer_title'] as String?),
+      offerTitleEn:
+          (map['offer_title_en'] as String?) ??
+          (details['offer_title_en'] as String?),
       offerEndsAt: DateTime.tryParse(
         (map['offer_ends_at'] ?? details['offer_ends_at'])?.toString() ?? '',
       )?.toLocal(),
@@ -338,12 +399,15 @@ class AdminBanner {
     required this.id,
     required this.title,
     required this.isActive,
+    this.titleEn,
     this.subtitle,
+    this.subtitleEn,
     this.imagePath,
     this.sortOrder = 0,
     this.shopId,
     this.isAutoOffer = false,
     this.ctaLabel,
+    this.ctaLabelEn,
     this.styleConfig = BannerStyleConfig.defaults,
     this.targetType = BannerTargetType.defaultAction,
     this.targetId,
@@ -354,19 +418,37 @@ class AdminBanner {
 
   final String id;
   final String title;
+  final String? titleEn;
   final String? subtitle;
+  final String? subtitleEn;
   final String? imagePath;
   final bool isActive;
   final int sortOrder;
   final String? shopId;
   final bool isAutoOffer;
   final String? ctaLabel;
+  final String? ctaLabelEn;
   final BannerStyleConfig styleConfig;
   final BannerTargetType targetType;
   final String? targetId;
   final BannerAudienceStyle audienceStyle;
   final DateTime? startsAt;
   final DateTime? endsAt;
+
+  String get localizedTitle =>
+      AutoTranslateService.localizedText(ar: title, en: titleEn);
+
+  String? get localizedSubtitle {
+    final s = subtitle?.trim();
+    if (s == null || s.isEmpty) return null;
+    return AutoTranslateService.localizedText(ar: s, en: subtitleEn);
+  }
+
+  String? get localizedCtaLabel {
+    final c = ctaLabel?.trim();
+    if (c == null || c.isEmpty) return null;
+    return AutoTranslateService.localizedText(ar: c, en: ctaLabelEn);
+  }
 
   bool get isShopBanner => shopId != null && shopId!.trim().isNotEmpty;
 
@@ -400,13 +482,16 @@ class AdminBanner {
     return AdminBanner(
       id: map['id'] as String,
       title: map['title'] as String? ?? '',
+      titleEn: map['title_en'] as String?,
       subtitle: map['subtitle'] as String?,
+      subtitleEn: map['subtitle_en'] as String?,
       imagePath: map['image_path'] as String?,
       isActive: map['is_active'] as bool? ?? true,
       sortOrder: (map['sort_order'] as num?)?.toInt() ?? 0,
       shopId: map['shop_id'] as String?,
       isAutoOffer: map['is_auto_offer'] as bool? ?? false,
       ctaLabel: map['cta_label'] as String?,
+      ctaLabelEn: map['cta_label_en'] as String?,
       styleConfig: BannerStyleConfig.fromMap(map['style_config']),
       targetType: BannerTargetType.fromKey(map['target_type'] as String?),
       targetId: (map['target_id'] as String?)?.trim().isEmpty == true
@@ -428,6 +513,8 @@ class AdminNotification {
     required this.body,
     required this.audience,
     required this.createdAt,
+    this.titleEn,
+    this.bodyEn,
     this.shopId,
     this.createdBy,
     this.targetUserId,
@@ -439,7 +526,9 @@ class AdminNotification {
 
   final String id;
   final String title;
+  final String? titleEn;
   final String body;
+  final String? bodyEn;
   final String audience;
   final DateTime createdAt;
   final String? shopId;
@@ -449,6 +538,12 @@ class AdminNotification {
   final String targetScope;
   final String? targetRegion;
   final Map<String, dynamic> metadata;
+
+  String get localizedTitle =>
+      AutoTranslateService.localizedText(ar: title, en: titleEn);
+
+  String get localizedBody =>
+      AutoTranslateService.localizedText(ar: body, en: bodyEn);
 
   bool get isSentByShop => senderRole == 'shop';
 
@@ -600,7 +695,9 @@ class AdminNotification {
     return AdminNotification(
       id: map['id'] as String,
       title: map['title'] as String? ?? '',
+      titleEn: map['title_en'] as String?,
       body: map['body'] as String? ?? '',
+      bodyEn: map['body_en'] as String?,
       audience: map['audience'] as String? ?? 'all',
       createdAt:
           DateTime.tryParse(map['created_at'] as String? ?? '')?.toLocal() ??

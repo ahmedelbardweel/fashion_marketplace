@@ -61,7 +61,7 @@ class CategoryDepartmentGrid extends StatelessWidget {
 
   Widget _tile(BuildContext context, CatalogCategory category) {
     final isSkeleton = AppSkeleton.isActive(context);
-    final label = category.name.tr;
+    final label = category.localizedName;
     final labelStyle = TextStyle(
       fontSize: HomeDesign.departmentLabelSize,
       fontWeight: FontWeight.w700,

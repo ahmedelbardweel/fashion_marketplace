@@ -669,7 +669,7 @@ class _ApprovedShopsStrip extends StatelessWidget {
 
   Widget _buildTile(BuildContext context, CustomerShop shop, bool isSkeleton) {
     final hasLogo = shop.logoPath != null && shop.logoPath!.trim().isNotEmpty;
-    final label = shop.name.trim();
+    final label = shop.localizedName.trim();
     final labelStyle = TextStyle(
       fontSize: HomeDesign.departmentLabelSize,
       fontWeight: FontWeight.w700,

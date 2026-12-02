@@ -48,6 +48,7 @@ dependencies:
   synchronized: ^3.3.0
   image: ^4.2.0
   speech_to_text: ^7.0.0
+  translator: ^1.0.4+1
 
 dev_dependencies:
   flutter_test:
