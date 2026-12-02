@@ -39,6 +39,7 @@ class CustomerRepository {
 
   static DateTime? _feedLiteRpcCooldownUntil;
   static DateTime? _homeBootstrapRpcCooldownUntil;
+  static DateTime? _visualRpcCooldownUntil;
 
   static bool get _isFeedLiteRpcAvailable =>
       _feedLiteRpcCooldownUntil == null ||
@@ -872,6 +873,59 @@ class CustomerRepository {
     );
   }
 
+  Future<PaginatedPage<CustomerProduct>> getVisualSearchPage({
+    required VisualSearchQuery visualQuery,
+    required ProductFilter filter,
+    String? shopId,
+    int limit = 24,
+  }) async {
+    List<String>? categoryIds;
+    if (filter.categoryId != null) {
+      categoryIds = categoryBranchIds(
+        await getCategories(),
+        filter.categoryId!,
+      ).toList();
+      if (categoryIds.isEmpty) categoryIds = [filter.categoryId!];
+    }
+
+    final garmentKeyword = visualQuery.effectiveKeywords.isNotEmpty
+        ? visualQuery.effectiveKeywords.first
+        : null;
+
+    final raw = await retryCatalogRead(
+      () => _client.rpc(
+        'get_visual_search_page',
+        params: {
+          'p_primary_color': visualQuery.primaryColorName,
+          'p_secondary_colors': visualQuery.secondaryColorNames,
+          'p_garment_keyword': garmentKeyword,
+          'p_pattern': visualQuery.pattern.name,
+          'p_vector': visualQuery.compactVector.length == 40
+              ? visualQuery.compactVector
+              : null,
+          'p_category_ids': categoryIds,
+          'p_shop_id': shopId ?? filter.shopId,
+          'p_min_price': filter.minPrice,
+          'p_max_price': filter.maxPrice,
+          'p_size': filter.size,
+          'p_in_stock_only': filter.inStockOnly,
+          'p_min_rating': filter.minRating,
+          'p_limit': limit.clamp(1, 40),
+        },
+      ),
+    );
+    if (raw is! List) {
+      throw const FormatException('Invalid visual search response');
+    }
+    final rows = raw.cast<Map<String, dynamic>>();
+    final items = rows.map(CustomerProduct.fromLiteFeedMap).toList();
+    return PaginatedPage<CustomerProduct>(
+      items: items,
+      rawCount: items.length,
+      nextCursor: null,
+    );
+  }
+
   Future<PaginatedPage<CustomerProduct>> getCatalogPage({
     required ProductFilter filter,
     String? shopId,
@@ -880,8 +934,40 @@ class CustomerRepository {
     Map<String, dynamic>? cursor,
     bool forceRefresh = false,
   }) async {
-    final visualSearch =
-        ActiveVisualSearchStore.instance.currentQuery.value != null;
+    final activeVisual = ActiveVisualSearchStore.instance.currentQuery.value;
+    final visualSearch = activeVisual != null;
+
+    if (visualSearch) {
+      if (offset > 0) {
+        return const PaginatedPage<CustomerProduct>(items: [], rawCount: 0);
+      }
+      if (_visualRpcCooldownUntil == null ||
+          DateTime.now().isAfter(_visualRpcCooldownUntil!)) {
+        try {
+          final page = await getVisualSearchPage(
+            visualQuery: activeVisual,
+            filter: filter,
+            shopId: shopId,
+            limit: limit < 24 ? 24 : limit,
+          );
+          if (page.items.isNotEmpty) {
+            unawaited(
+              _localDb
+                  .saveCustomerProducts(page.items, isLiteSummary: true)
+                  .catchError((Object _) {}),
+            );
+            return page;
+          }
+        } catch (error) {
+          if (_isMissingRpcError(error)) {
+            _visualRpcCooldownUntil = DateTime.now().add(
+              const Duration(minutes: 10),
+            );
+          }
+        }
+      }
+    }
+
     if (!visualSearch &&
         (offset == 0 || cursor != null) &&
         (_catalogRpcUnavailableUntil == null ||

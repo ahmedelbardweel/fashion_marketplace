@@ -3255,6 +3255,25 @@ class AppLang {
     'اضغط للتحدث مجدداً': 'Tap orb to speak again',
     'تأكيد البحث': 'Confirm search',
     'تبديل لغة الصوت': 'Switch voice language',
+    'تحديد القطعة للبحث': 'Frame Item to Search',
+    'حرّك الإطار لتحديد القطعة المطلوبة بدقة':
+        'Drag the frame to isolate the exact garment',
+    'إعادة الإطار': 'Reset Frame',
+    'جارٍ تحليل القطعة المحددة...': 'Analyzing selected item...',
+    'اللون المكتشف': 'Detected Color',
+    'تعديل اللون': 'Edit Color',
+    'نوع القطعة (اختياري لدقة أعلى)': 'Garment Type (Optional for higher accuracy)',
+    'عزل الخلفية تلقائياً لزيادة دقة المطابقة':
+        'Auto-remove background for sharper matching',
+    'بحث بهذه الصورة': 'Search with This Photo',
+    'تعديل القص': 'Edit Crop',
+    'سادة': 'Plain',
+    'مقلّم': 'Striped',
+    'منقوش': 'Patterned',
+    'تعذر تحليل الصورة، حاول اختيار صورة أخرى.':
+        'Could not analyze the image. Try choosing another photo.',
+    'تعذر إكمال التحليل، حاول مرة أخرى.':
+        'Could not complete analysis. Please try again.',
   };
 }
 

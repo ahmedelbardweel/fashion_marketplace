@@ -15,6 +15,7 @@ import '../../../core/offline/local_database.dart';
 import '../../../core/offline/network_monitor_service.dart';
 import '../../../core/offline/offline_sync_engine.dart';
 import '../../../core/pagination/paginated_state.dart';
+import '../../../core/search/visual_search_service.dart';
 import '../../../core/utils/map_utils.dart';
 import '../../admin/domain/models/catalog_models.dart';
 import '../../admin/domain/models/revenue_models.dart';
@@ -39,6 +40,40 @@ class ShopCatalogRepository {
 
   void invalidateCatalogCache() {
     _cache.invalidatePrefix('shop:feed:');
+  }
+
+  /// Extracts and stores the compact 40-float visual search signature for a
+  /// product cover image on Supabase (best-effort, non-blocking).
+  Future<void> indexProductVisualSignature({
+    required String productId,
+    required Uint8List imageBytes,
+  }) async {
+    if (productId.trim().isEmpty ||
+        productId.startsWith('offline_') ||
+        imageBytes.isEmpty ||
+        !NetworkMonitorService.instance.isOnline) {
+      return;
+    }
+    try {
+      final sig = await VisualSearchService.instance.extractProductSignature(
+        imageBytes,
+      );
+      if (!sig.isValid) return;
+      await _client.rpc(
+        'update_product_visual_signature',
+        params: {
+          'p_product_id': productId,
+          'p_primary_color': sig.primaryColor,
+          'p_secondary_colors': sig.secondaryColors,
+          'p_pattern': sig.pattern.name,
+          'p_signature': sig.vector,
+        },
+      );
+    } catch (e) {
+      debugPrint(
+        '[ShopCatalogRepository.indexProductVisualSignature] Skipped: $e',
+      );
+    }
   }
 
   bool _isMissingRpcError(Object error) {

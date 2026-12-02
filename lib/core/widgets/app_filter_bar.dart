@@ -450,16 +450,17 @@ class _AppFilterToolbarState extends State<AppFilterToolbar> {
     _searchFocusNode.unfocus();
   }
 
-  Future<void> _handleVisualSearch(BuildContext context) async {
-    final visualResult = await showVisualSearchSheet(context);
+  Future<void> _handleVisualSearch(
+    BuildContext context, {
+    VisualSearchQuery? initialQuery,
+  }) async {
+    final visualResult = await showVisualSearchSheet(
+      context,
+      initialQuery: initialQuery,
+    );
     if (!context.mounted || visualResult == null) return;
     ActiveVisualSearchStore.instance.setQuery(visualResult);
-    final parts = <String>[
-      ...visualResult.inferredKeywords,
-      visualResult.primaryColorName,
-    ];
-    final queryText = parts.join(' ').trim();
-    _commitSearch(queryText);
+    _commitSearch(visualResult.searchQueryText);
   }
 
   void _handleVoiceSearch(BuildContext context) {
@@ -640,6 +641,13 @@ class _AppFilterToolbarState extends State<AppFilterToolbar> {
               if (visualQuery == null || widget.searchValue.trim().isEmpty) {
                 return const SizedBox.shrink();
               }
+              final summaryParts = <String>[
+                if (visualQuery.selectedGarmentType != null &&
+                    visualQuery.selectedGarmentType!.isNotEmpty)
+                  visualQuery.selectedGarmentType!.tr,
+                visualQuery.primaryColorName.tr,
+                visualQuery.pattern.labelAr.tr,
+              ];
               return Padding(
                 padding: const EdgeInsets.only(top: AppSpacing.xs),
                 child: Container(
@@ -658,8 +666,8 @@ class _AppFilterToolbarState extends State<AppFilterToolbar> {
                         borderRadius: BorderRadius.circular(AppRadii.xs),
                         child: Image.memory(
                           visualQuery.imageBytes,
-                          width: 30,
-                          height: 30,
+                          width: 32,
+                          height: 32,
                           fit: BoxFit.cover,
                         ),
                       ),
@@ -668,7 +676,7 @@ class _AppFilterToolbarState extends State<AppFilterToolbar> {
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
-                          '${'بحث بالصورة'.tr}: ${visualQuery.allColorNames.join(' / ')}',
+                          '${'بحث بالصورة'.tr}: ${summaryParts.join(' · ')}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -678,6 +686,36 @@ class _AppFilterToolbarState extends State<AppFilterToolbar> {
                           ),
                         ),
                       ),
+                      const SizedBox(width: 6),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(AppRadii.pill),
+                        onTap: AppHaptics.action(
+                          () => _handleVisualSearch(
+                            context,
+                            initialQuery: visualQuery,
+                          ),
+                        ),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.surface,
+                            borderRadius: BorderRadius.circular(AppRadii.pill),
+                            border: Border.all(color: AppColors.primaryBorder),
+                          ),
+                          child: Text(
+                            'تعديل القص'.tr,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: AppFont.bold,
+                              color: AppColors.primaryDark,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
                       InkWell(
                         borderRadius: BorderRadius.circular(AppRadii.pill),
                         onTap: AppHaptics.action(() {

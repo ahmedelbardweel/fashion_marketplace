@@ -1,13 +1,53 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:ui' show Color;
+import 'dart:ui' show Color, Rect;
 
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 
 import '../offline/offline_image_cache_service.dart';
+import '../utils/background_removal_service.dart';
 import 'text_search_engine.dart';
+
+/// Visual fabric/surface pattern detected from gradient energy & orientation.
+enum VisualPatternType {
+  plain('سادة'),
+  striped('مقلّم'),
+  patterned('منقوش');
+
+  const VisualPatternType(this.labelAr);
+  final String labelAr;
+}
+
+/// Quick garment category choices shown in the visual search confirmation sheet.
+const List<String> kVisualGarmentChoices = [
+  'فستان',
+  'جاكيت',
+  'قميص',
+  'تيشيرت',
+  'هودي',
+  'بنطلون',
+  'عباية',
+  'حذاء',
+  'حقيبة',
+  'طقم',
+  'تنورة',
+  'بلوزة',
+];
+
+/// Represents a named fashion color swatch available in the visual color picker.
+class VisualColorOption {
+  const VisualColorOption({
+    required this.nameAr,
+    required this.nameEn,
+    required this.swatch,
+  });
+
+  final String nameAr;
+  final String nameEn;
+  final Color swatch;
+}
 
 /// Represents the visual signature extracted from a camera/gallery photo.
 class VisualSearchQuery {
@@ -24,9 +64,23 @@ class VisualSearchQuery {
     this.edgeDensity = 0.0,
     this.objectAspect = 1.0,
     this.spatialColors = const [],
+    this.originalImageBytes,
+    this.normalizedCropRect,
+    this.pattern = VisualPatternType.plain,
+    this.selectedGarmentType,
+    this.compactVector = const [],
+    this.backgroundRemoved = false,
   });
 
+  /// Cropped/active preview bytes used for display & analysis.
   final Uint8List imageBytes;
+
+  /// Full original photo bytes preserved so users can re-crop another garment.
+  final Uint8List? originalImageBytes;
+
+  /// Normalized (0..1) crop rectangle applied to [originalImageBytes].
+  final Rect? normalizedCropRect;
+
   final String primaryColorName;
   final List<String> secondaryColorNames;
   final Color primarySwatch;
@@ -51,10 +105,87 @@ class VisualSearchQuery {
   /// 3x3 spatial color layout (27 normalized RGB values across garment zones).
   final List<double> spatialColors;
 
+  /// Detected garment pattern (plain, striped, or patterned).
+  final VisualPatternType pattern;
+
+  /// Optional garment type selected or confirmed by the user.
+  final String? selectedGarmentType;
+
+  /// 40-float L2-normalized vector indexed & compared on Supabase RPC.
+  final List<double> compactVector;
+
+  /// Whether automatic foreground cutout succeeded for this query.
+  final bool backgroundRemoved;
+
+  Uint8List get sourceImageBytes => originalImageBytes ?? imageBytes;
+
   List<String> get allColorNames => [
     if (primaryColorName.isNotEmpty) primaryColorName,
     ...secondaryColorNames,
   ];
+
+  /// Effective garment keywords combining explicit user selection + hints.
+  List<String> get effectiveKeywords => [
+    if (selectedGarmentType != null && selectedGarmentType!.trim().isNotEmpty)
+      selectedGarmentType!.trim(),
+    for (final kw in inferredKeywords)
+      if (kw.trim().isNotEmpty && kw.trim() != selectedGarmentType?.trim())
+        kw.trim(),
+  ];
+
+  /// Clean search summary string written into the search bar.
+  String get searchQueryText {
+    final parts = <String>[
+      ...effectiveKeywords,
+      if (primaryColorName.isNotEmpty) primaryColorName,
+    ];
+    return parts.join(' ').trim();
+  }
+
+  VisualSearchQuery copyWith({
+    Uint8List? imageBytes,
+    Uint8List? originalImageBytes,
+    Rect? normalizedCropRect,
+    String? primaryColorName,
+    List<String>? secondaryColorNames,
+    Color? primarySwatch,
+    List<double>? histogram,
+    double? aspectRatio,
+    List<String>? inferredKeywords,
+    List<double>? shapeSignature,
+    List<double>? edgeHistogram,
+    double? edgeDensity,
+    double? objectAspect,
+    List<double>? spatialColors,
+    VisualPatternType? pattern,
+    String? selectedGarmentType,
+    bool clearGarmentType = false,
+    List<double>? compactVector,
+    bool? backgroundRemoved,
+  }) {
+    return VisualSearchQuery(
+      imageBytes: imageBytes ?? this.imageBytes,
+      originalImageBytes: originalImageBytes ?? this.originalImageBytes,
+      normalizedCropRect: normalizedCropRect ?? this.normalizedCropRect,
+      primaryColorName: primaryColorName ?? this.primaryColorName,
+      secondaryColorNames: secondaryColorNames ?? this.secondaryColorNames,
+      primarySwatch: primarySwatch ?? this.primarySwatch,
+      histogram: histogram ?? this.histogram,
+      aspectRatio: aspectRatio ?? this.aspectRatio,
+      inferredKeywords: inferredKeywords ?? this.inferredKeywords,
+      shapeSignature: shapeSignature ?? this.shapeSignature,
+      edgeHistogram: edgeHistogram ?? this.edgeHistogram,
+      edgeDensity: edgeDensity ?? this.edgeDensity,
+      objectAspect: objectAspect ?? this.objectAspect,
+      spatialColors: spatialColors ?? this.spatialColors,
+      pattern: pattern ?? this.pattern,
+      selectedGarmentType: clearGarmentType
+          ? null
+          : (selectedGarmentType ?? this.selectedGarmentType),
+      compactVector: compactVector ?? this.compactVector,
+      backgroundRemoved: backgroundRemoved ?? this.backgroundRemoved,
+    );
+  }
 
   _ImageFeatures get _features => _ImageFeatures(
     colorHistogram: histogram,
@@ -64,7 +195,26 @@ class VisualSearchQuery {
     objectAspect: objectAspect,
     colors: allColorNames,
     spatialColors: spatialColors,
+    pattern: pattern,
+    compactVector: compactVector,
   );
+}
+
+/// Compact server-storable visual signature extracted from a product's cover photo.
+class ProductVisualSignature {
+  const ProductVisualSignature({
+    required this.primaryColor,
+    required this.secondaryColors,
+    required this.pattern,
+    required this.vector,
+  });
+
+  final String primaryColor;
+  final List<String> secondaryColors;
+  final VisualPatternType pattern;
+  final List<double> vector;
+
+  bool get isValid => primaryColor.isNotEmpty && vector.length == 40;
 }
 
 /// Cached visual descriptors of a catalog product image.
@@ -77,6 +227,8 @@ class _ImageFeatures {
     required this.objectAspect,
     required this.colors,
     required this.spatialColors,
+    this.pattern = VisualPatternType.plain,
+    this.compactVector = const [],
   });
 
   factory _ImageFeatures.fromMap(Map<String, dynamic> m) {
@@ -84,6 +236,11 @@ class _ImageFeatures {
         .map((e) => (e as num).toDouble())
         .toList(growable: false);
     final primary = m['primaryColorName'] as String? ?? '';
+    final patternName = m['pattern'] as String? ?? 'plain';
+    final pattern = VisualPatternType.values.firstWhere(
+      (p) => p.name == patternName,
+      orElse: () => VisualPatternType.plain,
+    );
     return _ImageFeatures(
       colorHistogram: doubles('histogram'),
       shape: doubles('shape'),
@@ -95,6 +252,8 @@ class _ImageFeatures {
         ...List<String>.from(m['secondaryColorNames'] as List? ?? const []),
       ],
       spatialColors: doubles('spatialColors'),
+      pattern: pattern,
+      compactVector: doubles('compactVector'),
     );
   }
 
@@ -105,6 +264,8 @@ class _ImageFeatures {
   final double objectAspect;
   final List<String> colors;
   final List<double> spatialColors;
+  final VisualPatternType pattern;
+  final List<double> compactVector;
 }
 
 class _ColorPrototype {
@@ -147,13 +308,33 @@ const List<_ColorPrototype> _kFashionColorPrototypes = [
   _ColorPrototype(nameAr: 'بنفسجي', nameEn: 'purple', r: 147, g: 51, b: 234, swatch: Color(0xFF9333EA)),
 ];
 
-/// High-precision visual search engine that extracts garment colors, HSV
-/// histograms, silhouette and texture descriptors, and computes perceptual
-/// similarity against catalog products.
+/// Public list of fashion colors for user adjustment in the visual search sheet.
+final List<VisualColorOption> kVisualColorPalette = List.unmodifiable([
+  for (final proto in _kFashionColorPrototypes)
+    VisualColorOption(
+      nameAr: proto.nameAr,
+      nameEn: proto.nameEn,
+      swatch: proto.swatch,
+    ),
+]);
+
+/// Precomputed CIE Lab coordinates for each fashion color prototype.
+final List<(double, double, double)> _kPrototypeLabs = [
+  for (final p in _kFashionColorPrototypes)
+    _rgbToLab(p.r.toDouble(), p.g.toDouble(), p.b.toDouble()),
+];
+
+/// High-precision visual search engine that extracts garment colors (CIE Lab),
+/// white-balanced HSV histograms, silhouette, pattern & texture descriptors,
+/// and a compact 40-float vector for server-side catalog matching.
 class VisualSearchService {
   VisualSearchService._();
 
   static final VisualSearchService instance = VisualSearchService._();
+
+  /// True on Android/iOS where the native ONNX background remover is supported.
+  static bool get supportsNativeBackgroundRemoval =>
+      !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
   /// In-memory cache of computed visual descriptors keyed by product image URL.
   final Map<String, _ImageFeatures> _productFeatureCache =
@@ -163,20 +344,84 @@ class VisualSearchService {
   final Map<String, Future<_ImageFeatures?>> _inFlight =
       <String, Future<_ImageFeatures?>>{};
 
+  /// Returns the swatch [Color] for an Arabic fashion color name.
+  static Color swatchForColorName(String nameAr) {
+    for (final p in _kFashionColorPrototypes) {
+      if (p.nameAr == nameAr) return p.swatch;
+    }
+    return _kFashionColorPrototypes.first.swatch;
+  }
+
   /// Returns the cached detected garment colors for a product image URL if already analyzed.
   List<String> getCachedProductImageColors(String? imageUrl) {
     if (imageUrl == null || imageUrl.trim().isEmpty) return const [];
     return _productFeatureCache[imageUrl.trim()]?.colors ?? const [];
   }
 
-  /// Analyzes an image from bytes (in a background isolate) and returns a
-  /// [VisualSearchQuery] containing dominant garment colors & visual descriptors.
+  /// Extracts a compact server-indexable signature from a product cover image.
+  Future<ProductVisualSignature> extractProductSignature(
+    Uint8List bytes,
+  ) async {
+    final query = await analyzeImageBytes(bytes);
+    return ProductVisualSignature(
+      primaryColor: query.primaryColorName,
+      secondaryColors: query.secondaryColorNames,
+      pattern: query.pattern,
+      vector: query.compactVector,
+    );
+  }
+
+  /// Analyzes an image from bytes (in a background isolate) with optional
+  /// garment cropping and ONNX foreground isolation, returning a
+  /// [VisualSearchQuery] containing dominant colors, pattern & visual descriptors.
   Future<VisualSearchQuery> analyzeImageBytes(
     Uint8List bytes, {
     String? fileNameHint,
+    Rect? cropRect,
+    bool removeBackground = false,
+    String? selectedGarmentType,
   }) async {
+    final cropList = cropRect == null
+        ? null
+        : <double>[
+            cropRect.left.clamp(0.0, 0.95),
+            cropRect.top.clamp(0.0, 0.95),
+            cropRect.right.clamp(0.05, 1.0),
+            cropRect.bottom.clamp(0.05, 1.0),
+          ];
+
+    // If user framed a crop box, crop first so ONNX background removal & analysis
+    // focus strictly on the selected garment.
+    var workingBytes = bytes;
+    Uint8List previewBytes = bytes;
+    if (cropList != null) {
+      final cropped = await compute(_cropImageIsolate, {
+        'bytes': bytes,
+        'crop': cropList,
+      });
+      if (cropped != null && cropped.isNotEmpty) {
+        workingBytes = cropped;
+        previewBytes = cropped;
+      }
+    }
+
+    var bgRemoved = false;
+    if (removeBackground && !kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
+      try {
+        final cutout = await BackgroundRemovalService.instance
+            .removeBackground(workingBytes)
+            .timeout(const Duration(seconds: 4));
+        if (cutout.isNotEmpty) {
+          workingBytes = cutout;
+          bgRemoved = true;
+        }
+      } catch (_) {
+        // Gracefully fall back to studio/central foreground segmentation.
+      }
+    }
+
     final rawMap = await compute(_analyzeImageIsolate, {
-      'bytes': bytes,
+      'bytes': workingBytes,
       'hint': fileNameHint ?? '',
     });
 
@@ -184,7 +429,9 @@ class VisualSearchService {
     final features = _ImageFeatures.fromMap(rawMap);
 
     return VisualSearchQuery(
-      imageBytes: bytes,
+      imageBytes: previewBytes,
+      originalImageBytes: bytes,
+      normalizedCropRect: cropRect,
       primaryColorName: primaryName,
       secondaryColorNames: List<String>.from(
         rawMap['secondaryColorNames'] as List? ?? const [],
@@ -200,6 +447,10 @@ class VisualSearchService {
       edgeDensity: features.edgeDensity,
       objectAspect: features.objectAspect,
       spatialColors: features.spatialColors,
+      pattern: features.pattern,
+      selectedGarmentType: selectedGarmentType,
+      compactVector: features.compactVector,
+      backgroundRemoved: bgRemoved,
     );
   }
 
@@ -284,7 +535,7 @@ class VisualSearchService {
     );
   }
 
-  /// Computes cosine similarity (0.0 .. 1.0) between two histograms.
+  /// Computes cosine similarity (0.0 .. 1.0) between two histograms or vectors.
   double compareHistograms(List<double> a, List<double> b) {
     if (a.isEmpty || b.isEmpty || a.length != b.length) return 0.0;
     var dot = 0.0;
@@ -309,7 +560,7 @@ class VisualSearchService {
   }
 
   /// Image-to-image perceptual similarity (0..1) combining color distribution,
-  /// spatial color zones, garment silhouette, texture orientation, and proportions.
+  /// spatial color zones, garment silhouette, texture orientation, pattern, and proportions.
   double _compareFeatures(_ImageFeatures a, _ImageFeatures b) {
     final colorSim = compareHistograms(a.colorHistogram, b.colorHistogram);
     final hasShape = a.shape.isNotEmpty && b.shape.isNotEmpty;
@@ -328,17 +579,19 @@ class VisualSearchService {
       final densitySim = 1.0 - (a.edgeDensity - b.edgeDensity).abs() / maxDensity;
       textureSim = textureSim * 0.6 + densitySim * 0.4;
     }
+    final patternBonus = a.pattern == b.pattern ? 0.04 : 0.0;
     final aspectSim =
         1.0 -
         (math.log(math.max(a.objectAspect, 0.05) / math.max(b.objectAspect, 0.05)))
                 .abs()
                 .clamp(0.0, 1.0);
 
-    return (colorSim * 0.40 +
-            layoutSim * 0.15 +
-            shapeSim * 0.22 +
+    return (colorSim * 0.38 +
+            layoutSim * 0.16 +
+            shapeSim * 0.21 +
             textureSim * 0.13 +
-            aspectSim * 0.10)
+            aspectSim * 0.08 +
+            patternBonus)
         .clamp(0.0, 1.0);
   }
 
@@ -365,22 +618,32 @@ class VisualSearchService {
     final primary = query.primaryColorName;
     if (primary.isNotEmpty) {
       if (prodColors.any((c) => areSearchTermsEquivalent(c, primary))) {
-        meta += 0.6;
+        meta += 0.58;
       } else if (matchesSearchTokens(primary, [searchableText])) {
-        meta += 0.45;
+        meta += 0.44;
       }
     }
     for (final sec in query.secondaryColorNames) {
       if (prodColors.any((c) => areSearchTermsEquivalent(c, sec))) {
-        meta += 0.2;
+        meta += 0.18;
         break;
       }
     }
-    for (final kw in query.inferredKeywords) {
+    final garmentKeywords = query.effectiveKeywords;
+    var garmentMatched = false;
+    for (final kw in garmentKeywords) {
       if (matchesSearchTokens(kw, [searchableText])) {
-        meta += 0.3;
+        meta += 0.34;
+        garmentMatched = true;
         break;
       }
+    }
+    // If the user explicitly selected a garment type and the product doesn't
+    // match it at all, strongly penalize cross-category false positives.
+    if (query.selectedGarmentType != null &&
+        query.selectedGarmentType!.trim().isNotEmpty &&
+        !garmentMatched) {
+      meta *= 0.35;
     }
     meta = meta.clamp(0.0, 1.0);
 
@@ -412,8 +675,13 @@ class VisualSearchService {
         primary.isNotEmpty &&
         bestCached.colors.any((c) => areSearchTermsEquivalent(c, primary));
 
-    final combined =
+    var combined =
         visual * 0.62 + meta * 0.28 + (imageColorsAgree ? 0.1 : 0.0);
+    if (query.selectedGarmentType != null &&
+        query.selectedGarmentType!.trim().isNotEmpty &&
+        !garmentMatched) {
+      combined *= 0.45;
+    }
     return math.max(combined, meta * 0.85).clamp(0.0, 1.0);
   }
 }
@@ -423,6 +691,38 @@ class VisualSearchService {
 // =============================================================================
 
 const int _kGrid = 64;
+
+Uint8List? _cropImageIsolate(Map<String, dynamic> input) {
+  final bytes = input['bytes'] as Uint8List;
+  final crop = (input['crop'] as List).cast<double>();
+  if (crop.length != 4) return null;
+
+  final decoded = img.decodeImage(bytes);
+  if (decoded == null || decoded.width < 4 || decoded.height < 4) return null;
+
+  final x = (crop[0] * decoded.width).round().clamp(0, decoded.width - 2);
+  final y = (crop[1] * decoded.height).round().clamp(0, decoded.height - 2);
+  final r = (crop[2] * decoded.width).round().clamp(x + 2, decoded.width);
+  final b = (crop[3] * decoded.height).round().clamp(y + 2, decoded.height);
+
+  final cropped = img.copyCrop(
+    decoded,
+    x: x,
+    y: y,
+    width: r - x,
+    height: b - y,
+  );
+  // Keep preview crisp yet lightweight for UI & ONNX cutout.
+  final bounded = (cropped.width > 640 || cropped.height > 640)
+      ? img.copyResize(
+          cropped,
+          width: cropped.width >= cropped.height ? 640 : null,
+          height: cropped.height > cropped.width ? 640 : null,
+          interpolation: img.Interpolation.linear,
+        )
+      : cropped;
+  return Uint8List.fromList(img.encodeJpg(bounded, quality: 88));
+}
 
 Map<String, dynamic> _analyzeImageIsolate(Map<String, dynamic> input) {
   final bytes = input['bytes'] as Uint8List;
@@ -441,6 +741,8 @@ Map<String, dynamic> _analyzeImageIsolate(Map<String, dynamic> input) {
       'spatialColors': const <double>[],
       'objectAspect': 1.0,
       'aspectRatio': 1.0,
+      'pattern': VisualPatternType.plain.name,
+      'compactVector': List<double>.filled(40, 0.0),
       'keywords': _extractKeywordsFromHint(hint),
     };
   }
@@ -460,6 +762,7 @@ Map<String, dynamic> _analyzeImageIsolate(Map<String, dynamic> input) {
   final gs = Float64List(n);
   final bs = Float64List(n);
   final alpha = Float64List(n);
+  var transparentCount = 0;
   for (var y = 0; y < _kGrid; y++) {
     for (var x = 0; x < _kGrid; x++) {
       final p = resized.getPixel(x, y);
@@ -468,8 +771,10 @@ Map<String, dynamic> _analyzeImageIsolate(Map<String, dynamic> input) {
       gs[i] = p.g.toDouble();
       bs[i] = p.b.toDouble();
       alpha[i] = resized.hasAlpha ? p.a.toDouble() : 255.0;
+      if (alpha[i] < 40) transparentCount++;
     }
   }
+  final hasAlphaCutout = transparentCount >= n * 0.08;
 
   // ---- Background estimation from the outer border ----
   var borderR = 0.0, borderG = 0.0, borderB = 0.0;
@@ -506,7 +811,43 @@ Map<String, dynamic> _analyzeImageIsolate(Map<String, dynamic> input) {
     borderVar = math.sqrt(borderVar / borderCount);
   }
   // A uniform (studio) border lets us segment the garment reliably.
-  final uniformBackground = borderCount > 0 && borderVar < 38.0;
+  final uniformBackground = !hasAlphaCutout && borderCount > 0 && borderVar < 38.0;
+
+  // ---- Lighting / White-Balance Normalization ----
+  // Corrects warm indoor yellow/cool blue lighting casts without distorting
+  // vivid garments on studio or transparent backgrounds.
+  _applyGentleWhiteBalance(
+    rs: rs,
+    gs: gs,
+    bs: bs,
+    alpha: alpha,
+    hasAlphaCutout: hasAlphaCutout,
+    uniformBackground: uniformBackground,
+    borderR: borderR,
+    borderG: borderG,
+    borderB: borderB,
+  );
+
+  // Recompute border mean after white balance for accurate foreground masking.
+  if (uniformBackground && borderCount > 0) {
+    borderR = 0.0;
+    borderG = 0.0;
+    borderB = 0.0;
+    for (var y = 0; y < _kGrid; y++) {
+      for (var x = 0; x < _kGrid; x++) {
+        if (x < 4 || x >= _kGrid - 4 || y < 4 || y >= _kGrid - 4) {
+          final i = y * _kGrid + x;
+          if (alpha[i] < 40) continue;
+          borderR += rs[i];
+          borderG += gs[i];
+          borderB += bs[i];
+        }
+      }
+    }
+    borderR /= borderCount;
+    borderG /= borderCount;
+    borderB /= borderCount;
+  }
 
   // ---- Foreground mask ----
   final fg = Float64List(n);
@@ -515,6 +856,11 @@ Map<String, dynamic> _analyzeImageIsolate(Map<String, dynamic> input) {
     for (var x = 0; x < _kGrid; x++) {
       final i = y * _kGrid + x;
       if (alpha[i] < 40) continue;
+      if (hasAlphaCutout) {
+        fg[i] = (alpha[i] / 255.0).clamp(0.0, 1.0);
+        if (fg[i] >= 0.75) fgCount++;
+        continue;
+      }
       if (!uniformBackground) {
         // Real-world camera photos have cluttered borders; focus strongly on
         // the central garment oval so walls/tables don't bias colors or box.
@@ -564,7 +910,7 @@ Map<String, dynamic> _analyzeImageIsolate(Map<String, dynamic> input) {
   final cx = (minX + maxX) / 2.0;
   final cy = (minY + maxY) / 2.0;
 
-  // ---- Color naming + 64-bin HSV histogram ----
+  // ---- Perceptual CIE Lab color naming + 64-bin HSV histogram ----
   final colorWeights = <String, double>{
     for (final proto in _kFashionColorPrototypes) proto.nameAr: 0.0,
   };
@@ -583,21 +929,36 @@ Map<String, dynamic> _analyzeImageIsolate(Map<String, dynamic> input) {
       final centerWeight = math.max(0.3, 1.0 - (dx * dx + dy * dy) * 0.6);
       final weight = centerWeight * f;
 
-      final closest = _findClosestColorPrototype(r, g, b);
+      final closest = _findClosestColorPrototypeLab(r, g, b);
       colorWeights[closest.nameAr] = (colorWeights[closest.nameAr] ?? 0.0) + weight;
       histogram[_hsvBin(r, g, b)] += weight;
     }
   }
   _l2Normalize(histogram);
 
-  // ---- Silhouette (8x8) & spatial color layout (3x3x3 RGB) ----
+  // ---- Silhouette (8x8), spatial RGB layout (3x3x3), & 2x2 Lab spatial ----
   final shape = List<double>.filled(64, 0.0);
   final shapeCounts = List<double>.filled(64, 0.0);
   final spatialColors = List<double>.filled(27, 0.0);
   final spatialWeights = List<double>.filled(9, 0.0);
+  final labGrid = List<double>.filled(12, 0.0);
+  final labGridWeights = List<double>.filled(4, 0.0);
+  var fgFillSum = 0.0;
+  var fgFillCount = 0.0;
+  var upperFg = 0.0;
+  var lowerFg = 0.0;
+
   for (var y = minY; y <= maxY; y++) {
     for (var x = minX; x <= maxX; x++) {
       final f = fg[y * _kGrid + x];
+      fgFillSum += f;
+      fgFillCount += 1.0;
+      if (y <= cy) {
+        upperFg += f;
+      } else {
+        lowerFg += f;
+      }
+
       final gx = (((x - minX) / boxW) * 8).floor().clamp(0, 7);
       final gy = (((y - minY) / boxH) * 8).floor().clamp(0, 7);
       final cell = gy * 8 + gx;
@@ -613,6 +974,15 @@ Map<String, dynamic> _analyzeImageIsolate(Map<String, dynamic> input) {
         spatialColors[sCell * 3 + 1] += gs[idx] * f;
         spatialColors[sCell * 3 + 2] += bs[idx] * f;
         spatialWeights[sCell] += f;
+
+        final qx = (((x - minX) / boxW) * 2).floor().clamp(0, 1);
+        final qy = (((y - minY) / boxH) * 2).floor().clamp(0, 1);
+        final qCell = qy * 2 + qx;
+        final (lVal, aVal, bVal) = _rgbToLab(rs[idx], gs[idx], bs[idx]);
+        labGrid[qCell * 3] += (lVal / 100.0) * f;
+        labGrid[qCell * 3 + 1] += ((aVal + 128.0) / 255.0) * f;
+        labGrid[qCell * 3 + 2] += ((bVal + 128.0) / 255.0) * f;
+        labGridWeights[qCell] += f;
       }
     }
   }
@@ -627,10 +997,19 @@ Map<String, dynamic> _analyzeImageIsolate(Map<String, dynamic> input) {
       spatialColors[c * 3 + 2] /= w * 255.0;
     }
   }
+  for (var q = 0; q < 4; q++) {
+    final w = labGridWeights[q];
+    if (w > 1e-6) {
+      labGrid[q * 3] /= w;
+      labGrid[q * 3 + 1] /= w;
+      labGrid[q * 3 + 2] /= w;
+    }
+  }
   _l2Normalize(shape);
   _l2Normalize(spatialColors);
+  _l2Normalize(labGrid);
 
-  // ---- Texture: Sobel gradient orientation histogram on luminance ----
+  // ---- Texture & Pattern: Sobel gradient orientation histogram ----
   final lum = Float64List(n);
   for (var i = 0; i < n; i++) {
     lum[i] = 0.299 * rs[i] + 0.587 * gs[i] + 0.114 * bs[i];
@@ -641,7 +1020,14 @@ Map<String, dynamic> _analyzeImageIsolate(Map<String, dynamic> input) {
   for (var y = math.max(minY, 1); y <= math.min(maxY, _kGrid - 2); y++) {
     for (var x = math.max(minX, 1); x <= math.min(maxX, _kGrid - 2); x++) {
       final i = y * _kGrid + x;
-      if (fg[i] < 1.0) continue;
+      // Measure interior fabric texture only (exclude garment-vs-background border)
+      if (fg[i] < 0.75 ||
+          fg[(y - 1) * _kGrid + x] < 0.75 ||
+          fg[(y + 1) * _kGrid + x] < 0.75 ||
+          fg[y * _kGrid + (x - 1)] < 0.75 ||
+          fg[y * _kGrid + (x + 1)] < 0.75) {
+        continue;
+      }
       double l(int xx, int yy) => lum[yy * _kGrid + xx];
       final gxv = -l(x - 1, y - 1) - 2 * l(x - 1, y) - l(x - 1, y + 1) +
           l(x + 1, y - 1) + 2 * l(x + 1, y) + l(x + 1, y + 1);
@@ -664,6 +1050,23 @@ Map<String, dynamic> _analyzeImageIsolate(Map<String, dynamic> input) {
     }
   }
   final edgeDensity = magCount > 0 ? (magSum / magCount) / 255.0 : 0.0;
+  final pattern = _classifyPattern(edgeDensity, edges);
+
+  // ---- Compact 40-float vector for fast Supabase server-side visual RPC ----
+  final objectAspect = boxH > 0 ? boxW / boxH : 1.0;
+  final fillRatio = fgFillCount > 0 ? (fgFillSum / fgFillCount).clamp(0.0, 1.0) : 0.5;
+  final upperRatio = (upperFg + lowerFg) > 1e-6
+      ? (upperFg / (upperFg + lowerFg)).clamp(0.0, 1.0)
+      : 0.5;
+  final compactVector = _buildCompactVector(
+    histogram64: histogram,
+    labGrid12: labGrid,
+    edges8: edges,
+    edgeDensity: edgeDensity,
+    objectAspect: objectAspect,
+    fillRatio: fillRatio,
+    upperRatio: upperRatio,
+  );
 
   // ---- Dominant colors ----
   final sortedColors = colorWeights.entries.toList()
@@ -696,10 +1099,153 @@ Map<String, dynamic> _analyzeImageIsolate(Map<String, dynamic> input) {
     'edges': edges,
     'edgeDensity': edgeDensity,
     'spatialColors': spatialColors,
-    'objectAspect': boxH > 0 ? boxW / boxH : 1.0,
+    'objectAspect': objectAspect,
     'aspectRatio': aspectRatio,
+    'pattern': pattern.name,
+    'compactVector': compactVector,
     'keywords': _extractKeywordsFromHint(hint),
   };
+}
+
+/// Applies safe, damped lighting normalization so yellow/blue indoor light
+/// casts don't shift white/beige/navy garments into wrong colors.
+void _applyGentleWhiteBalance({
+  required Float64List rs,
+  required Float64List gs,
+  required Float64List bs,
+  required Float64List alpha,
+  required bool hasAlphaCutout,
+  required bool uniformBackground,
+  required double borderR,
+  required double borderG,
+  required double borderB,
+}) {
+  if (hasAlphaCutout) return; // Studio cutout already clean; preserve exact hue.
+
+  var gainR = 1.0;
+  var gainG = 1.0;
+  var gainB = 1.0;
+
+  if (uniformBackground) {
+    // Use bright near-neutral studio wall/paper as white reference.
+    final maxB = math.max(borderR, math.max(borderG, borderB));
+    final minB = math.min(borderR, math.min(borderG, borderB));
+    final sat = maxB > 1.0 ? (maxB - minB) / maxB : 0.0;
+    if (maxB >= 145.0 && sat <= 0.22) {
+      final avg = (borderR + borderG + borderB) / 3.0;
+      if (borderR > 20 && borderG > 20 && borderB > 20) {
+        gainR = (1.0 + ((avg / borderR) - 1.0) * 0.65).clamp(0.84, 1.18);
+        gainG = (1.0 + ((avg / borderG) - 1.0) * 0.65).clamp(0.84, 1.18);
+        gainB = (1.0 + ((avg / borderB) - 1.0) * 0.65).clamp(0.84, 1.18);
+      }
+    }
+  } else {
+    // Cluttered camera photo: very gentle damped Gray-World balance on midtones.
+    var sumR = 0.0, sumG = 0.0, sumB = 0.0;
+    var count = 0;
+    for (var i = 0; i < rs.length; i++) {
+      if (alpha[i] < 40) continue;
+      final lum = 0.299 * rs[i] + 0.587 * gs[i] + 0.114 * bs[i];
+      if (lum < 25 || lum > 240) continue;
+      sumR += rs[i];
+      sumG += gs[i];
+      sumB += bs[i];
+      count++;
+    }
+    if (count > 200) {
+      final meanR = sumR / count;
+      final meanG = sumG / count;
+      final meanB = sumB / count;
+      final gray = (meanR + meanG + meanB) / 3.0;
+      if (meanR > 25 && meanG > 25 && meanB > 25) {
+        gainR = (1.0 + ((gray / meanR) - 1.0) * 0.35).clamp(0.88, 1.14);
+        gainG = (1.0 + ((gray / meanG) - 1.0) * 0.35).clamp(0.88, 1.14);
+        gainB = (1.0 + ((gray / meanB) - 1.0) * 0.35).clamp(0.88, 1.14);
+      }
+    }
+  }
+
+  if ((gainR - 1.0).abs() < 0.015 &&
+      (gainG - 1.0).abs() < 0.015 &&
+      (gainB - 1.0).abs() < 0.015) {
+    return;
+  }
+
+  for (var i = 0; i < rs.length; i++) {
+    if (alpha[i] < 40) continue;
+    rs[i] = (rs[i] * gainR).clamp(0.0, 255.0);
+    gs[i] = (gs[i] * gainG).clamp(0.0, 255.0);
+    bs[i] = (bs[i] * gainB).clamp(0.0, 255.0);
+  }
+}
+
+VisualPatternType _classifyPattern(double edgeDensity, List<double> edges) {
+  if (edgeDensity < 0.15) return VisualPatternType.plain;
+  final axisEnergy = edges.length >= 8
+      ? (edges[0] + edges[4]) // horizontal/vertical dominant stripes
+      : 0.0;
+  final maxBin = edges.isEmpty ? 0.0 : edges.reduce(math.max);
+  if (axisEnergy >= 0.56 || maxBin >= 0.42) {
+    return VisualPatternType.striped;
+  }
+  if (edgeDensity >= 0.19) {
+    return VisualPatternType.patterned;
+  }
+  return VisualPatternType.plain;
+}
+
+List<double> _buildCompactVector({
+  required List<double> histogram64,
+  required List<double> labGrid12,
+  required List<double> edges8,
+  required double edgeDensity,
+  required double objectAspect,
+  required double fillRatio,
+  required double upperRatio,
+}) {
+  // 16 color bins: 4 achromatic + 12 folded chromatic hue buckets
+  final color16 = List<double>.filled(16, 0.0);
+  if (histogram64.length == 64) {
+    for (var i = 0; i < 4; i++) {
+      color16[i] = histogram64[i];
+    }
+    for (var h = 0; h < 15; h++) {
+      final target = 4 + ((h * 12) ~/ 15).clamp(0, 11);
+      final base = 4 + h * 4;
+      color16[target] += histogram64[base] +
+          histogram64[base + 1] +
+          histogram64[base + 2] +
+          histogram64[base + 3];
+    }
+    _l2Normalize(color16);
+  }
+
+  final edgesNorm = List<double>.from(edges8);
+  _l2Normalize(edgesNorm);
+
+  final shapeScalars = <double>[
+    (edgeDensity * 2.0).clamp(0.0, 1.0),
+    (objectAspect / 2.5).clamp(0.0, 1.0),
+    fillRatio,
+    upperRatio,
+  ];
+  _l2Normalize(shapeScalars);
+
+  final out = List<double>.filled(40, 0.0);
+  for (var i = 0; i < 16; i++) {
+    out[i] = color16[i] * 0.62;
+  }
+  for (var i = 0; i < 12; i++) {
+    out[16 + i] = (i < labGrid12.length ? labGrid12[i] : 0.0) * 0.22;
+  }
+  for (var i = 0; i < 8; i++) {
+    out[28 + i] = (i < edgesNorm.length ? edgesNorm[i] : 0.0) * 0.10;
+  }
+  for (var i = 0; i < 4; i++) {
+    out[36 + i] = shapeScalars[i] * 0.06;
+  }
+  _l2Normalize(out);
+  return out;
 }
 
 void _l2Normalize(List<double> v) {
@@ -713,6 +1259,36 @@ void _l2Normalize(List<double> v) {
       v[i] = v[i] / norm;
     }
   }
+}
+
+/// Converts sRGB (0..255) to perceptual CIE Lab (D65 illuminant).
+(double, double, double) _rgbToLab(double r, double g, double b) {
+  double linearize(double c) {
+    final v = c / 255.0;
+    return v <= 0.04045
+        ? v / 12.92
+        : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
+  }
+
+  final lr = linearize(r);
+  final lg = linearize(g);
+  final lb = linearize(b);
+
+  final x = (lr * 0.4124564 + lg * 0.3575761 + lb * 0.1804375) / 0.95047;
+  final y = (lr * 0.2126729 + lg * 0.7151522 + lb * 0.0721750);
+  final z = (lr * 0.0193339 + lg * 0.1191920 + lb * 0.9503041) / 1.08883;
+
+  double f(double t) =>
+      t > 0.008856 ? math.pow(t, 1.0 / 3.0).toDouble() : (7.787 * t) + 16.0 / 116.0;
+
+  final fx = f(x);
+  final fy = f(y);
+  final fz = f(z);
+
+  final l = (116.0 * fy) - 16.0;
+  final a = 500.0 * (fx - fy);
+  final bv = 200.0 * (fy - fz);
+  return (l, a, bv);
 }
 
 /// 64 bins: 4 achromatic (black, dark gray, light gray, white) +
@@ -746,7 +1322,7 @@ int _hsvBin(double r, double g, double b) {
   return 4 + hueBin * 4 + satBin * 2 + valBin;
 }
 
-_ColorPrototype _findClosestColorPrototype(double r, double g, double b) {
+_ColorPrototype _findClosestColorPrototypeLab(double r, double g, double b) {
   final maxC = math.max(r, math.max(g, b));
   final minC = math.min(r, math.min(g, b));
   final delta = maxC - minC;
@@ -754,31 +1330,28 @@ _ColorPrototype _findClosestColorPrototype(double r, double g, double b) {
   final value = maxC / 255.0;
 
   // Handle achromatic (black / white / gray) accurately first
-  if (value < 0.18) {
+  if (value < 0.17) {
     return _kFashionColorPrototypes[0]; // أسود
   }
-  if (saturation < 0.12) {
+  if (saturation < 0.11) {
     if (value > 0.82) return _kFashionColorPrototypes[1]; // أبيض
     return _kFashionColorPrototypes[2]; // رمادي
   }
 
-  // Weighted redmean perceptual color distance for chromatic colors
+  final (l, a, bv) = _rgbToLab(r, g, b);
   _ColorPrototype best = _kFashionColorPrototypes.first;
-  var bestDist = double.infinity;
+  var bestDistSq = double.infinity;
 
-  for (final proto in _kFashionColorPrototypes) {
-    final rmean = (r + proto.r) / 2.0;
-    final dr = r - proto.r;
-    final dg = g - proto.g;
-    final db = b - proto.b;
-    final dist = math.sqrt(
-      ((2.0 + rmean / 256.0) * dr * dr) +
-          (4.0 * dg * dg) +
-          ((2.0 + (255.0 - rmean) / 256.0) * db * db),
-    );
-    if (dist < bestDist) {
-      bestDist = dist;
-      best = proto;
+  for (var i = 0; i < _kFashionColorPrototypes.length; i++) {
+    final (pl, pa, pb) = _kPrototypeLabs[i];
+    final dl = l - pl;
+    final da = a - pa;
+    final db = bv - pb;
+    // Slight chromatic emphasis so dark navy/burgundy don't collapse to black.
+    final distSq = (dl * dl * 0.85) + (da * da * 1.15) + (db * db * 1.15);
+    if (distSq < bestDistSq) {
+      bestDistSq = distSq;
+      best = _kFashionColorPrototypes[i];
     }
   }
   return best;
@@ -798,20 +1371,29 @@ List<String> _extractKeywordsFromHint(String hint) {
     'abaya': 'عباية',
     'suit': 'بدلة',
     'skirt': 'تنورة',
+    'shoe': 'حذاء',
+    'sneaker': 'حذاء',
+    'boot': 'حذاء',
+    'bag': 'حقيبة',
+    'pajama': 'بيجامة',
     'blouse': 'بلوزة',
     'sweater': 'كنزة',
-    'shorts': 'شورت',
-    'shoes': 'حذاء',
-    'sneaker': 'حذاء',
-    'bag': 'حقيبة',
-    'cap': 'قبعة',
-    'scarf': 'حجاب',
+    'قميص': 'قميص',
+    'تيشيرت': 'تيشيرت',
+    'جاكيت': 'جاكيت',
+    'فستان': 'فستان',
+    'بنطلون': 'بنطلون',
+    'جينز': 'جينز',
+    'هودي': 'هودي',
+    'عباية': 'عباية',
+    'حذاء': 'حذاء',
+    'حقيبة': 'حقيبة',
   };
-  final result = <String>[];
+  final found = <String>[];
   for (final entry in dict.entries) {
-    if (hint.contains(entry.key) || hint.contains(entry.value)) {
-      if (!result.contains(entry.value)) result.add(entry.value);
+    if (hint.contains(entry.key) && !found.contains(entry.value)) {
+      found.add(entry.value);
     }
   }
-  return result;
+  return found;
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:fashion_marketplace/core/utils/app_haptics.dart';
@@ -1115,6 +1116,20 @@ class _ShopProductFormScreenState extends ConsumerState<ShopProductFormScreen> {
         isError: true,
       );
       return;
+    }
+    final coverPreview = _images
+        .where((i) => i.preview != null && i.preview!.isNotEmpty)
+        .map((i) => i.preview!)
+        .firstOrNull;
+    if (coverPreview != null) {
+      unawaited(
+        ref
+            .read(shopCatalogRepositoryProvider)
+            .indexProductVisualSignature(
+              productId: result.id,
+              imageBytes: coverPreview,
+            ),
+      );
     }
     setState(() {
       _dirty = false;
