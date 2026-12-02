@@ -3373,6 +3373,22 @@ class AppLang {
         'Add a custom platform banner with tailored layouts, colors, scheduling, and smart targeting.',
     'مثال: تسوق أحدث الأزياء مع توصيل سريع':
         'e.g. Shop the latest fashion with fast delivery',
+    'صغير': 'Small',
+    'كبير': 'Large',
+    'ضخم': 'Extra Large',
+    'عادي': 'Regular',
+    'عريض': 'Bold',
+    'عريض جداً': 'Extra Bold',
+    'كريمي': 'Cream',
+    'النص والخط': 'Text & Font',
+    'حجم العنوان': 'Title Size',
+    'سماكة خط العنوان': 'Title Font Weight',
+    'حجم النص الفرعي': 'Subtitle Size',
+    'لون النص': 'Text Color',
+    'نص فرعي عريض': 'Bold Subtitle',
+    'إضافة ظل خفيف للنص': 'Add Subtle Text Shadow',
+    'يزيد وضوح الكتابة فوق الصور الفاتحة أو المزدحمة.':
+        'Improves text readability over bright or busy images.',
   };
 }
 

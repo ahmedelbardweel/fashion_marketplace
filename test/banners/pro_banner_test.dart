@@ -1,4 +1,4 @@
-import 'package:fashion_marketplace/core/banners/banner_editor_sheet.dart';
+import 'package:fashion_marketplace/core/banners/banner_editor_screen.dart';
 import 'package:fashion_marketplace/core/banners/banner_management_card.dart';
 import 'package:fashion_marketplace/core/banners/banner_style_config.dart';
 import 'package:fashion_marketplace/core/theme/app_design.dart';
@@ -19,9 +19,15 @@ void main() {
       expect(fromNull.showBadge, isTrue);
       expect(fromNull.showCta, isTrue);
       expect(fromNull.badgeText, isNull);
+      expect(fromNull.titleSize, BannerTitleSize.medium);
+      expect(fromNull.subtitleSize, BannerSubtitleSize.medium);
+      expect(fromNull.titleWeight, BannerFontWeightStyle.extraBold);
+      expect(fromNull.subtitleBold, isFalse);
+      expect(fromNull.textColor, BannerTextColorPreset.white);
+      expect(fromNull.textShadow, isFalse);
     });
 
-    test('round-trip preserves all fields', () {
+    test('round-trip preserves all visual and typography fields', () {
       const config = BannerStyleConfig(
         layout: BannerLayoutStyle.centered,
         colorPreset: BannerColorPreset.obsidian,
@@ -31,6 +37,12 @@ void main() {
         showBadge: true,
         ctaStyle: BannerCtaStyle.glass,
         showCta: false,
+        titleSize: BannerTitleSize.xlarge,
+        subtitleSize: BannerSubtitleSize.large,
+        titleWeight: BannerFontWeightStyle.bold,
+        subtitleBold: true,
+        textColor: BannerTextColorPreset.gold,
+        textShadow: true,
       );
       final parsed = BannerStyleConfig.fromMap(config.toMap());
       expect(parsed.layout, BannerLayoutStyle.centered);
@@ -41,6 +53,12 @@ void main() {
       expect(parsed.showBadge, isTrue);
       expect(parsed.ctaStyle, BannerCtaStyle.glass);
       expect(parsed.showCta, isFalse);
+      expect(parsed.titleSize, BannerTitleSize.xlarge);
+      expect(parsed.subtitleSize, BannerSubtitleSize.large);
+      expect(parsed.titleWeight, BannerFontWeightStyle.bold);
+      expect(parsed.subtitleBold, isTrue);
+      expect(parsed.textColor, BannerTextColorPreset.gold);
+      expect(parsed.textShadow, isTrue);
     });
   });
 
@@ -80,6 +98,11 @@ void main() {
           'color_preset': 'sky',
           'badge_text': 'وصل حديثاً',
           'cta_style': 'brand',
+          'title_size': 'large',
+          'title_weight': 'normal',
+          'subtitle_bold': true,
+          'text_color': 'charcoal',
+          'text_shadow': true,
         },
         'target_type': 'product',
         'target_id': 'prod-42',
@@ -91,6 +114,11 @@ void main() {
       expect(banner.styleConfig.colorPreset, BannerColorPreset.sky);
       expect(banner.styleConfig.badgeText, 'وصل حديثاً');
       expect(banner.styleConfig.ctaStyle, BannerCtaStyle.brand);
+      expect(banner.styleConfig.titleSize, BannerTitleSize.large);
+      expect(banner.styleConfig.titleWeight, BannerFontWeightStyle.normal);
+      expect(banner.styleConfig.subtitleBold, isTrue);
+      expect(banner.styleConfig.textColor, BannerTextColorPreset.charcoal);
+      expect(banner.styleConfig.textShadow, isTrue);
       expect(banner.targetType, BannerTargetType.product);
       expect(banner.targetId, 'prod-42');
       expect(banner.audienceStyle, BannerAudienceStyle.men);
@@ -100,19 +128,28 @@ void main() {
     test('filters by active state, schedule window, and brand audience', () {
       final paused = makeBanner(isActive: false);
       expect(
-        paused.isVisibleToCustomer(currentBrandStyle: AppBrandStyle.men, now: now),
+        paused.isVisibleToCustomer(
+          currentBrandStyle: AppBrandStyle.men,
+          now: now,
+        ),
         isFalse,
       );
 
       final future = makeBanner(startsAt: now.add(const Duration(days: 1)));
       expect(
-        future.isVisibleToCustomer(currentBrandStyle: AppBrandStyle.men, now: now),
+        future.isVisibleToCustomer(
+          currentBrandStyle: AppBrandStyle.men,
+          now: now,
+        ),
         isFalse,
       );
 
       final expired = makeBanner(endsAt: now.subtract(const Duration(hours: 1)));
       expect(
-        expired.isVisibleToCustomer(currentBrandStyle: AppBrandStyle.women, now: now),
+        expired.isVisibleToCustomer(
+          currentBrandStyle: AppBrandStyle.women,
+          now: now,
+        ),
         isFalse,
       );
 
@@ -122,28 +159,34 @@ void main() {
         endsAt: now.add(const Duration(days: 1)),
       );
       expect(
-        womenOnly.isVisibleToCustomer(currentBrandStyle: AppBrandStyle.men, now: now),
+        womenOnly.isVisibleToCustomer(
+          currentBrandStyle: AppBrandStyle.men,
+          now: now,
+        ),
         isFalse,
       );
       expect(
-        womenOnly.isVisibleToCustomer(currentBrandStyle: AppBrandStyle.women, now: now),
+        womenOnly.isVisibleToCustomer(
+          currentBrandStyle: AppBrandStyle.women,
+          now: now,
+        ),
         isTrue,
       );
     });
   });
 
-  group('Pro Banner Widgets (RTL 360x780)', () {
+  group('Pro Banner Widgets & Full-Screen Editor (RTL 360x780)', () {
     Widget wrapRtl(Widget child) {
       return MaterialApp(
         theme: ThemeData.light(useMaterial3: true),
         home: Directionality(
           textDirection: TextDirection.rtl,
-          child: Scaffold(body: child),
+          child: child,
         ),
       );
     }
 
-    testWidgets('PromoBannerSlideCard renders all 4 layouts without overflow', (
+    testWidgets('PromoBannerSlideCard renders all 4 layouts & custom typography', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(360, 780);
@@ -165,16 +208,24 @@ void main() {
             layout: layout,
             colorPreset: BannerColorPreset.rose,
             badgeText: 'عرض خاص',
+            titleSize: BannerTitleSize.large,
+            titleWeight: BannerFontWeightStyle.bold,
+            subtitleSize: BannerSubtitleSize.large,
+            subtitleBold: true,
+            textColor: BannerTextColorPreset.cream,
+            textShadow: true,
           ),
         );
         await tester.pumpWidget(
           wrapRtl(
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: PromoBannerSlideCard(
-                banner: banner,
-                height: 150,
-                borderRadius: BorderRadius.circular(14),
+            Scaffold(
+              body: Padding(
+                padding: const EdgeInsets.all(16),
+                child: PromoBannerSlideCard(
+                  banner: banner,
+                  height: 164,
+                  borderRadius: BorderRadius.circular(14),
+                ),
               ),
             ),
           ),
@@ -184,61 +235,73 @@ void main() {
         if (layout == BannerLayoutStyle.imageOnly) {
           expect(find.text('تشكيلة الصيف الجديدة'), findsNothing);
         } else {
-          expect(find.text('تشكيلة الصيف الجديدة'), findsOneWidget);
+          final titleWidget = tester.widget<Text>(
+            find.text('تشكيلة الصيف الجديدة'),
+          );
+          expect(titleWidget.style?.fontSize, BannerTitleSize.large.fontSize);
+          expect(
+            titleWidget.style?.fontWeight,
+            BannerFontWeightStyle.bold.fontWeight,
+          );
+          expect(
+            titleWidget.style?.color,
+            BannerTextColorPreset.cream.titleColor,
+          );
         }
       }
     });
 
-    testWidgets('BannerManagementCard & BannerEditorSheet render cleanly', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(360, 780);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
+    testWidgets(
+      'BannerManagementCard & full-screen BannerEditorScreen work with typography controls',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 780);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
 
-      final banner = AdminBanner(
-        id: 'b-edit',
-        title: 'خصم 30%',
-        subtitle: 'على الأزياء الرجالية',
-        isActive: true,
-        sortOrder: 1,
-        audienceStyle: BannerAudienceStyle.men,
-        targetType: BannerTargetType.offers,
-        styleConfig: const BannerStyleConfig(
-          layout: BannerLayoutStyle.framed,
-          colorPreset: BannerColorPreset.sky,
-          badgeText: 'عرض خاص',
-        ),
-      );
+        final banner = AdminBanner(
+          id: 'b-edit',
+          title: 'خصم 30%',
+          subtitle: 'على الأزياء الرجالية',
+          isActive: true,
+          sortOrder: 1,
+          audienceStyle: BannerAudienceStyle.men,
+          targetType: BannerTargetType.offers,
+          styleConfig: const BannerStyleConfig(
+            layout: BannerLayoutStyle.framed,
+            colorPreset: BannerColorPreset.sky,
+            badgeText: 'عرض خاص',
+          ),
+        );
 
-      var toggled = false;
-      await tester.pumpWidget(
-        wrapRtl(
-          SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: BannerManagementCard(
-              banner: banner,
-              originLabel: 'بنر الإدارة',
-              showSortOrder: true,
-              onEdit: () {},
-              onToggleActive: (_) => toggled = true,
-              onDelete: () {},
+        var toggled = false;
+        await tester.pumpWidget(
+          wrapRtl(
+            Scaffold(
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: BannerManagementCard(
+                  banner: banner,
+                  originLabel: 'بنر الإدارة',
+                  showSortOrder: true,
+                  onEdit: () {},
+                  onToggleActive: (_) => toggled = true,
+                  onDelete: () {},
+                ),
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pump();
-      expect(tester.takeException(), isNull);
-      expect(find.text('تخصيص البنر'), findsOneWidget);
-      await tester.tap(find.byType(Switch));
-      await tester.pump();
-      expect(toggled, isTrue);
+        );
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        expect(find.text('تخصيص البنر'), findsOneWidget);
+        await tester.tap(find.byType(Switch));
+        await tester.pump();
+        expect(toggled, isTrue);
 
-      await tester.pumpWidget(
-        wrapRtl(
-          SizedBox(
-            height: 700,
-            child: BannerEditorSheet(
+        BannerEditorPayload? savedPayload;
+        await tester.pumpWidget(
+          wrapRtl(
+            BannerEditorScreen(
               banner: banner,
               defaultTitle: 'عروض المتجر',
               defaultCtaLabel: 'تصفح المحل',
@@ -251,24 +314,48 @@ void main() {
                 BannerLinkOption(id: 'c1', label: 'قمصان'),
               ],
               onUploadImage: (_) async => 'https://example.com/banner.jpg',
-              onSave: (_) async => null,
+              onSave: (payload) async {
+                savedPayload = payload;
+                return null;
+              },
               onDelete: () async => null,
             ),
           ),
-        ),
-      );
-      await tester.pump();
-      expect(tester.takeException(), isNull);
-      expect(find.text('معاينة مباشرة'), findsOneWidget);
+        );
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        expect(find.text('معاينة مباشرة'), findsOneWidget);
 
-      // Switch between tabs and ensure zero overflows/exceptions
-      await tester.tap(find.text('المحتوى'));
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
+        // Switch to Text & Font tab and tweak size + weight
+        await tester.tap(find.text('النص والخط'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.text('حجم العنوان'), findsOneWidget);
+        expect(find.text('سماكة خط العنوان'), findsOneWidget);
 
-      await tester.tap(find.text('الوجهة والجدولة'));
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-    });
+        await tester.ensureVisible(find.text('ضخم'));
+        await tester.tap(find.text('ضخم'));
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(find.text('عريض'));
+        await tester.tap(find.text('عريض'));
+        await tester.pumpAndSettle();
+
+        // Switch to Targeting & Schedule tab
+        await tester.tap(find.text('الوجهة والجدولة'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        // Save and verify updated typography reaches payload
+        await tester.tap(find.text('حفظ البنر'));
+        await tester.pumpAndSettle();
+        expect(savedPayload, isNotNull);
+        expect(savedPayload!.styleConfig.titleSize, BannerTitleSize.xlarge);
+        expect(
+          savedPayload!.styleConfig.titleWeight,
+          BannerFontWeightStyle.bold,
+        );
+      },
+    );
   });
 }

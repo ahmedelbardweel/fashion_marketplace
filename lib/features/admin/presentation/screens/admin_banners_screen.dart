@@ -2,7 +2,7 @@ import 'package:fashion_marketplace/core/utils/app_haptics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/banners/banner_editor_sheet.dart';
+import '../../../../core/banners/banner_editor_screen.dart';
 import '../../../../core/banners/banner_management_card.dart';
 import '../../../../core/filtering/filter_models.dart';
 import '../../../../core/theme/app_design.dart';
@@ -60,7 +60,7 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
         ? (banner!.isAutoOffer ? 'بنر عروض تلقائي' : 'بنر محل')
         : 'بنر الإدارة';
 
-    await showBannerEditorSheet(
+    await openBannerEditorScreen(
       context: context,
       banner: banner,
       defaultTitle: '',

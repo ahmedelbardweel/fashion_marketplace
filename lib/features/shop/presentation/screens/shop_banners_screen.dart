@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../../core/banners/banner_editor_sheet.dart';
+import '../../../../core/banners/banner_editor_screen.dart';
 import '../../../../core/banners/banner_management_card.dart';
 import '../../../../core/theme/app_design.dart';
 import '../../../../core/utils/snackbar_utils.dart';
@@ -56,7 +56,7 @@ class _ShopBannersScreenState extends ConsumerState<ShopBannersScreen> {
         .map((c) => BannerLinkOption(id: c.id, label: c.name))
         .toList();
 
-    await showBannerEditorSheet(
+    await openBannerEditorScreen(
       context: context,
       banner: banner,
       defaultTitle: defaultTitle,

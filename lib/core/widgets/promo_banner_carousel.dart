@@ -324,7 +324,7 @@ class PromoBannerSlideCard extends StatelessWidget {
                               decoration: BoxDecoration(
                                 color: isSkeleton
                                     ? SkeletonDesign.highlight
-                                    : AppPalette.white.withValues(alpha: 0.18),
+                                    : cfg.textColor.badgeBackground,
                                 borderRadius: BorderRadius.circular(
                                   AppRadii.pill,
                                 ),
@@ -333,10 +333,10 @@ class PromoBannerSlideCard extends StatelessWidget {
                                 badgeLabel.tr,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: AppFont.bold,
-                                  color: HomeDesign.bannerTitle,
+                                  color: cfg.textColor.titleColor,
                                 ),
                               ),
                             ),
@@ -350,11 +350,24 @@ class PromoBannerSlideCard extends StatelessWidget {
                               textAlign: isCentered
                                   ? TextAlign.center
                                   : TextAlign.start,
-                              style: const TextStyle(
-                                fontSize: HomeDesign.bannerTitleSize,
-                                fontWeight: HomeDesign.bannerTitleWeight,
-                                color: HomeDesign.bannerTitle,
-                                height: 1.2,
+                              style: TextStyle(
+                                fontSize: cfg.titleSize.fontSize,
+                                fontWeight: cfg.titleWeight.fontWeight,
+                                color: cfg.textColor.titleColor,
+                                height: 1.18,
+                                shadows: cfg.textShadow
+                                    ? [
+                                        Shadow(
+                                          color: Colors.black.withValues(
+                                            alpha: cfg.textColor.isDarkText
+                                                ? 0.22
+                                                : 0.52,
+                                          ),
+                                          blurRadius: 8,
+                                          offset: const Offset(0, 2),
+                                        ),
+                                      ]
+                                    : null,
                               ),
                             ),
                           ),
@@ -369,10 +382,25 @@ class PromoBannerSlideCard extends StatelessWidget {
                                 textAlign: isCentered
                                     ? TextAlign.center
                                     : TextAlign.start,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: AppFont.medium,
-                                  color: HomeDesign.bannerSubtitle,
+                                style: TextStyle(
+                                  fontSize: cfg.subtitleSize.fontSize,
+                                  fontWeight: cfg.subtitleBold
+                                      ? AppFont.bold
+                                      : AppFont.medium,
+                                  color: cfg.textColor.subtitleColor,
+                                  shadows: cfg.textShadow
+                                      ? [
+                                          Shadow(
+                                            color: Colors.black.withValues(
+                                              alpha: cfg.textColor.isDarkText
+                                                  ? 0.18
+                                                  : 0.45,
+                                            ),
+                                            blurRadius: 6,
+                                            offset: const Offset(0, 1),
+                                          ),
+                                        ]
+                                      : null,
                                 ),
                               ),
                             ),

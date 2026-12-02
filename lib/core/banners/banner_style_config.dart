@@ -116,6 +116,96 @@ enum BannerCtaStyle {
   }
 }
 
+enum BannerTitleSize {
+  small('small', 'صغير', 17.0),
+  medium('medium', 'متوسط', 21.0),
+  large('large', 'كبير', 25.0),
+  xlarge('xlarge', 'ضخم', 29.0);
+
+  const BannerTitleSize(this.key, this.labelAr, this.fontSize);
+  final String key;
+  final String labelAr;
+  final double fontSize;
+
+  static BannerTitleSize fromKey(String? raw) {
+    final clean = (raw ?? '').trim().toLowerCase();
+    for (final v in values) {
+      if (v.key == clean) return v;
+    }
+    return BannerTitleSize.medium;
+  }
+}
+
+enum BannerSubtitleSize {
+  small('small', 'صغير', 11.5),
+  medium('medium', 'متوسط', 13.0),
+  large('large', 'كبير', 15.0);
+
+  const BannerSubtitleSize(this.key, this.labelAr, this.fontSize);
+  final String key;
+  final String labelAr;
+  final double fontSize;
+
+  static BannerSubtitleSize fromKey(String? raw) {
+    final clean = (raw ?? '').trim().toLowerCase();
+    for (final v in values) {
+      if (v.key == clean) return v;
+    }
+    return BannerSubtitleSize.medium;
+  }
+}
+
+enum BannerFontWeightStyle {
+  normal('normal', 'عادي', FontWeight.w500),
+  semiBold('semi_bold', 'متوسط', FontWeight.w600),
+  bold('bold', 'عريض', FontWeight.w700),
+  extraBold('extra_bold', 'عريض جداً', FontWeight.w800);
+
+  const BannerFontWeightStyle(this.key, this.labelAr, this.fontWeight);
+  final String key;
+  final String labelAr;
+  final FontWeight fontWeight;
+
+  static BannerFontWeightStyle fromKey(String? raw) {
+    final clean = (raw ?? '').trim().toLowerCase();
+    for (final v in values) {
+      if (v.key == clean) return v;
+    }
+    return BannerFontWeightStyle.extraBold;
+  }
+}
+
+enum BannerTextColorPreset {
+  white('white', 'أبيض', Color(0xFFFFFFFF), false),
+  cream('cream', 'كريمي', Color(0xFFFFF7E6), false),
+  gold('gold', 'ذهبي', Color(0xFFFDE68A), false),
+  charcoal('charcoal', 'داكن', Color(0xFF111318), true);
+
+  const BannerTextColorPreset(
+    this.key,
+    this.labelAr,
+    this.titleColor,
+    this.isDarkText,
+  );
+  final String key;
+  final String labelAr;
+  final Color titleColor;
+  final bool isDarkText;
+
+  Color get subtitleColor => titleColor.withValues(alpha: isDarkText ? 0.78 : 0.88);
+  Color get badgeBackground => isDarkText
+      ? Colors.black.withValues(alpha: 0.10)
+      : Colors.white.withValues(alpha: 0.18);
+
+  static BannerTextColorPreset fromKey(String? raw) {
+    final clean = (raw ?? '').trim().toLowerCase();
+    for (final v in values) {
+      if (v.key == clean) return v;
+    }
+    return BannerTextColorPreset.white;
+  }
+}
+
 enum BannerTargetType {
   defaultAction('default', 'افتراضي'),
   offers('offers', 'صفحة العروض'),
@@ -171,7 +261,7 @@ const List<String> kBannerQuickBadges = [
   'عرض محدود',
 ];
 
-/// Visual customization metadata persisted in `public.banners.style_config`.
+/// Visual & typography customization metadata persisted in `public.banners.style_config`.
 class BannerStyleConfig {
   const BannerStyleConfig({
     this.layout = BannerLayoutStyle.classic,
@@ -182,6 +272,12 @@ class BannerStyleConfig {
     this.showBadge = true,
     this.ctaStyle = BannerCtaStyle.solidWhite,
     this.showCta = true,
+    this.titleSize = BannerTitleSize.medium,
+    this.subtitleSize = BannerSubtitleSize.medium,
+    this.titleWeight = BannerFontWeightStyle.extraBold,
+    this.subtitleBold = false,
+    this.textColor = BannerTextColorPreset.white,
+    this.textShadow = false,
   });
 
   static const BannerStyleConfig defaults = BannerStyleConfig();
@@ -194,6 +290,12 @@ class BannerStyleConfig {
   final bool showBadge;
   final BannerCtaStyle ctaStyle;
   final bool showCta;
+  final BannerTitleSize titleSize;
+  final BannerSubtitleSize subtitleSize;
+  final BannerFontWeightStyle titleWeight;
+  final bool subtitleBold;
+  final BannerTextColorPreset textColor;
+  final bool textShadow;
 
   factory BannerStyleConfig.fromMap(dynamic raw) {
     if (raw is! Map) return defaults;
@@ -210,6 +312,14 @@ class BannerStyleConfig {
       showBadge: map['show_badge'] as bool? ?? true,
       ctaStyle: BannerCtaStyle.fromKey(map['cta_style'] as String?),
       showCta: map['show_cta'] as bool? ?? true,
+      titleSize: BannerTitleSize.fromKey(map['title_size'] as String?),
+      subtitleSize: BannerSubtitleSize.fromKey(map['subtitle_size'] as String?),
+      titleWeight: BannerFontWeightStyle.fromKey(
+        map['title_weight'] as String?,
+      ),
+      subtitleBold: map['subtitle_bold'] as bool? ?? false,
+      textColor: BannerTextColorPreset.fromKey(map['text_color'] as String?),
+      textShadow: map['text_shadow'] as bool? ?? false,
     );
   }
 
@@ -223,6 +333,12 @@ class BannerStyleConfig {
     'show_badge': showBadge,
     'cta_style': ctaStyle.key,
     'show_cta': showCta,
+    'title_size': titleSize.key,
+    'subtitle_size': subtitleSize.key,
+    'title_weight': titleWeight.key,
+    'subtitle_bold': subtitleBold,
+    'text_color': textColor.key,
+    'text_shadow': textShadow,
   };
 
   BannerStyleConfig copyWith({
@@ -235,6 +351,12 @@ class BannerStyleConfig {
     bool? showBadge,
     BannerCtaStyle? ctaStyle,
     bool? showCta,
+    BannerTitleSize? titleSize,
+    BannerSubtitleSize? subtitleSize,
+    BannerFontWeightStyle? titleWeight,
+    bool? subtitleBold,
+    BannerTextColorPreset? textColor,
+    bool? textShadow,
   }) {
     return BannerStyleConfig(
       layout: layout ?? this.layout,
@@ -245,6 +367,12 @@ class BannerStyleConfig {
       showBadge: showBadge ?? this.showBadge,
       ctaStyle: ctaStyle ?? this.ctaStyle,
       showCta: showCta ?? this.showCta,
+      titleSize: titleSize ?? this.titleSize,
+      subtitleSize: subtitleSize ?? this.subtitleSize,
+      titleWeight: titleWeight ?? this.titleWeight,
+      subtitleBold: subtitleBold ?? this.subtitleBold,
+      textColor: textColor ?? this.textColor,
+      textShadow: textShadow ?? this.textShadow,
     );
   }
 }
