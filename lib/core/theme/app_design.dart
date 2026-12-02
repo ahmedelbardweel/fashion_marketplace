@@ -159,42 +159,42 @@ enum AppBrandStyle {
 //  1) لوحة الألوان الخام  —  RAW PALETTE
 // =============================================================================
 abstract final class AppPalette {
-  // --- النمط الرجالي (أزرق ملكي عصري) ---
-  static const Color menPrimary = Color(0xFF1D63DC);
-  static const Color menPrimaryDark = Color(0xFF154BB0);
-  static const Color menPrimarySoft = Color(0xFFEDF4FF);
+  // --- النمط الرجالي (أزرق فاتح وعصري) ---
+  static const Color menPrimary = Color(0xFF3B82F6);
+  static const Color menPrimaryDark = Color(0xFF2563EB);
+  static const Color menPrimarySoft = Color(0xFFEFF6FF);
   static const Color menPrimaryBorder = Color(0xFFBFDBFE);
-  static const Color menDarkPrimary = Color(0xFF3B82F6);
-  static const Color menDarkPrimaryDark = Color(0xFF60A5FA);
-  static const Color menDarkPrimarySoft = Color(0xFF152540);
+  static const Color menDarkPrimary = Color(0xFF60A5FA);
+  static const Color menDarkPrimaryDark = Color(0xFF93C5FD);
+  static const Color menDarkPrimarySoft = Color(0xFF172844);
   static const List<Color> menLogoGradientLight = [
-    Color(0xFF0F3D91),
-    Color(0xFF1D63DC),
-    Color(0xFF38BDF8),
+    Color(0xFF2563EB),
+    Color(0xFF3B82F6),
+    Color(0xFF7DD3FC),
   ];
   static const List<Color> menLogoGradientDark = [
-    Color(0xFF1D4ED8),
     Color(0xFF3B82F6),
     Color(0xFF60A5FA),
+    Color(0xFF93C5FD),
   ];
 
-  // --- النمط النسائي (زهري فُلّة ناعم وأنيق) ---
-  static const Color womenPrimary = Color(0xFFE11D74);
-  static const Color womenPrimaryDark = Color(0xFFBE125D);
+  // --- النمط النسائي (زهري فُلّة فاتح وناعم) ---
+  static const Color womenPrimary = Color(0xFFF06292);
+  static const Color womenPrimaryDark = Color(0xFFEC407A);
   static const Color womenPrimarySoft = Color(0xFFFFF0F6);
-  static const Color womenPrimaryBorder = Color(0xFFFBCFE8);
-  static const Color womenDarkPrimary = Color(0xFFF43F8E);
-  static const Color womenDarkPrimaryDark = Color(0xFFFB71A8);
-  static const Color womenDarkPrimarySoft = Color(0xFF361527);
+  static const Color womenPrimaryBorder = Color(0xFFF8BBD0);
+  static const Color womenDarkPrimary = Color(0xFFF48FB1);
+  static const Color womenDarkPrimaryDark = Color(0xFFF8BBD0);
+  static const Color womenDarkPrimarySoft = Color(0xFF3A1A2B);
   static const List<Color> womenLogoGradientLight = [
-    Color(0xFF9D174D),
-    Color(0xFFE11D74),
-    Color(0xFFF472B6),
+    Color(0xFFEC407A),
+    Color(0xFFF06292),
+    Color(0xFFF8BBD0),
   ];
   static const List<Color> womenLogoGradientDark = [
-    Color(0xFFBE185D),
-    Color(0xFFF43F8E),
-    Color(0xFFF9A8D4),
+    Color(0xFFF06292),
+    Color(0xFFF48FB1),
+    Color(0xFFF8BBD0),
   ];
 
   /// اللون الرئيسي الافتراضي (النمط الرجالي الأزرق).
@@ -1167,9 +1167,10 @@ abstract final class ProfileDesign {
 // -----------------------------------------------------------------------------
 abstract final class NotificationsDesign {
   static Color get pageBackground => AppColors.white;
-  static Color get iconBackground => AppColors.primarySoft;
-  static Color get icon => AppColors.icon;
-  static const double iconBoxSize = 44;
+  static Color get iconBackground => AppColors.surfaceAlt;
+  static Color get icon => AppColors.iconMuted;
+  static const double iconBoxSize = 36;
+  static const double iconSize = 17;
   static Color get unreadDot => AppColors.primary;
   static Color get divider => AppColors.divider;
 }

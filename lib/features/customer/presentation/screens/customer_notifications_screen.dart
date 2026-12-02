@@ -45,7 +45,7 @@ class _CustomerNotificationsScreenState
         if (visibleItems.isNotEmpty)
           IconButton(
             tooltip: 'تفريغ الإشعارات'.tr,
-            icon: Icon(AppIcons.delete, color: AppColors.error, size: 20),
+            icon: Icon(AppIcons.delete, color: AppColors.icon, size: 20),
             onPressed: AppHaptics.action(() async {
               final ok = await confirmClearAllNotificationsSheet(context);
               if (!ok || !context.mounted) return;

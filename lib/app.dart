@@ -12,6 +12,7 @@ import 'core/offline/background_preloader_service.dart';
 import 'core/offline/offline_providers.dart';
 import 'core/offline/offline_sync_engine.dart';
 import 'core/theme/app_design.dart';
+import 'core/theme/app_launcher_icon_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/keyboard_dismiss_host.dart';
 import 'features/admin/presentation/providers/admin_providers.dart';
@@ -31,13 +32,15 @@ class FashionMarketplaceApp extends ConsumerStatefulWidget {
       _FashionMarketplaceAppState();
 }
 
-class _FashionMarketplaceAppState extends ConsumerState<FashionMarketplaceApp> {
+class _FashionMarketplaceAppState extends ConsumerState<FashionMarketplaceApp>
+    with WidgetsBindingObserver {
   StreamSubscription<Map<String, dynamic>>? _tapSub;
   Map<String, dynamic>? _deferredTapData;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _tapSub = PushNotificationService.instance.onNotificationTap.listen((data) {
       _handleNotificationTap(data);
     });
@@ -66,7 +69,15 @@ class _FashionMarketplaceAppState extends ConsumerState<FashionMarketplaceApp> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      unawaited(AppLauncherIconService.instance.flushPendingIfNeeded());
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     unawaited(_tapSub?.cancel());
     super.dispose();
   }

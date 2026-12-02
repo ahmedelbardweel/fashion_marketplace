@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_design.dart';
+import 'app_launcher_icon_service.dart';
 import 'app_typography.dart';
 
 /// Persists and restores user preferences (ThemeMode & Locale) across restarts.
@@ -177,6 +178,7 @@ class BrandStyleNotifier extends StateNotifier<AppBrandStyle> {
     AppColors.brandStyle = value;
     super.state = value;
     unawaited(AppPreferences.setBrandStyle(value));
+    AppLauncherIconService.instance.scheduleIcon(value);
   }
 }
 

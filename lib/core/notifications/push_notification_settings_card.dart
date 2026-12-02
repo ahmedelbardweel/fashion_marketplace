@@ -95,30 +95,31 @@ class _CategoryPrefTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = category.accentColor;
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.surfaceAlt,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(AppRadii.md),
         border: Border.all(
-          color: value
-              ? accent.withValues(alpha: 0.3)
-              : AppColors.border.withValues(alpha: 0.7),
+          color: value ? AppColors.primaryBorder : AppColors.border,
         ),
       ),
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
         leading: Container(
-          width: 38,
-          height: 38,
+          width: NotificationsDesign.iconBoxSize,
+          height: NotificationsDesign.iconBoxSize,
+          alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: accent.withValues(alpha: value ? 0.14 : 0.06),
-            borderRadius: BorderRadius.circular(10),
+            color: value ? AppColors.primarySoft : AppColors.surfaceAlt,
+            borderRadius: BorderRadius.circular(AppRadii.sm),
+            border: Border.all(
+              color: value ? AppColors.primaryBorder : AppColors.border,
+            ),
           ),
           child: Icon(
             category.icon,
-            size: 20,
-            color: value ? accent : AppColors.textMuted,
+            size: NotificationsDesign.iconSize,
+            color: value ? AppColors.primaryDark : AppColors.iconMuted,
           ),
         ),
         title: Text(

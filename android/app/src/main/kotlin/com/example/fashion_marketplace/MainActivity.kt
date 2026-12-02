@@ -1,5 +1,7 @@
 package com.example.fashion_marketplace
 
+import android.content.ComponentName
+import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.app.ActivityManager
 import android.os.PowerManager
@@ -153,6 +155,54 @@ class MainActivity : FlutterActivity() {
                     }
                 }
             }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fashion/app_icon")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "setIcon") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                val style = call.argument<String>("style") ?: "men"
+                try {
+                    applyLauncherIcon(style)
+                    result.success(true)
+                } catch (_: Throwable) {
+                    result.success(false)
+                }
+            }
+    }
+
+    private fun applyLauncherIcon(style: String) {
+        val pm = applicationContext.packageManager
+        val pkg = applicationContext.packageName
+        val classPrefix = MainActivity::class.java.`package`?.name ?: pkg
+        val menComponent = ComponentName(pkg, "$classPrefix.MainActivityMen")
+        val womenComponent = ComponentName(pkg, "$classPrefix.MainActivityWomen")
+
+        val enableTarget = if (style == "women") womenComponent else menComponent
+        val disableTarget = if (style == "women") menComponent else womenComponent
+
+        val currentEnableState = pm.getComponentEnabledSetting(enableTarget)
+        val currentDisableState = pm.getComponentEnabledSetting(disableTarget)
+        val alreadyActive =
+            (currentEnableState == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
+                (style != "women" && currentEnableState == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)) &&
+            (currentDisableState == PackageManager.COMPONENT_ENABLED_STATE_DISABLED ||
+                (style != "women" && currentDisableState == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT))
+
+        if (alreadyActive) return
+
+        // Always enable the new launcher alias BEFORE disabling the previous one.
+        pm.setComponentEnabledSetting(
+            enableTarget,
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+            PackageManager.DONT_KILL_APP,
+        )
+        pm.setComponentEnabledSetting(
+            disableTarget,
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            PackageManager.DONT_KILL_APP,
+        )
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
@@ -167,6 +217,8 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fashion/tryon_sound")
             .setMethodCallHandler(null)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fashion/screen_brightness")
+            .setMethodCallHandler(null)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fashion/app_icon")
             .setMethodCallHandler(null)
         viduLiveRtc?.dispose()
         viduLiveRtc = null

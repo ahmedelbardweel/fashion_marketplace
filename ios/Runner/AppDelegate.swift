@@ -157,6 +157,35 @@ import MediaPipeTasksVision
       }
     }
 
+    if let iconRegistrar = engineBridge.pluginRegistry.registrar(forPlugin: "FashionAppIcon") {
+      let iconChannel = FlutterMethodChannel(
+        name: "fashion/app_icon",
+        binaryMessenger: iconRegistrar.messenger()
+      )
+      iconChannel.setMethodCallHandler { call, result in
+        guard call.method == "setIcon" else {
+          result(FlutterMethodNotImplemented)
+          return
+        }
+        let args = call.arguments as? [String: Any]
+        let style = args?["style"] as? String ?? "men"
+        let targetName: String? = (style == "women") ? "AppIconWomen" : nil
+        DispatchQueue.main.async {
+          guard UIApplication.shared.supportsAlternateIcons else {
+            result(false)
+            return
+          }
+          if UIApplication.shared.alternateIconName == targetName {
+            result(true)
+            return
+          }
+          UIApplication.shared.setAlternateIconName(targetName) { error in
+            result(error == nil)
+          }
+        }
+      }
+    }
+
     if let viduRegistrar = engineBridge.pluginRegistry.registrar(forPlugin: "FashionViduLiveRtc") {
       let viduHandler = ViduLiveRtcHandler()
       viduLiveRtc = viduHandler

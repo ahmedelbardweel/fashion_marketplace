@@ -113,136 +113,145 @@ class NotificationItemCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final category = notification.category;
-    final accent = category.accentColor;
     final relativeTime = formatNotificationRelativeTime(notification.createdAt);
     final hasLink = notification.hasDeepLink && onTap != null;
 
     final card = AppCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       onTap: onTap == null ? null : AppHaptics.action(onTap!),
       backgroundColor: isUnread
-          ? AppColors.primary.withValues(alpha: AppColors.isDark ? 0.08 : 0.04)
+          ? AppColors.primarySoft.withValues(
+              alpha: AppColors.isDark ? 0.42 : 0.55,
+            )
           : null,
-      borderColor: isUnread
-          ? AppColors.primary.withValues(alpha: 0.28)
-          : null,
+      borderColor: isUnread ? AppColors.primaryBorder : null,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _NotificationLeading(
             category: category,
             imageUrl: notification.imageUrl,
+            isUnread: isUnread,
           ),
-          const SizedBox(width: AppSpacing.md),
+          const SizedBox(width: AppSpacing.sm + 2),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // 1) Clean Header: Title + Unread Dot + Relative Time
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Text(
-                        notification.title,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: isUnread
-                              ? AppFont.bold
-                              : AppFont.semiBold,
-                          color: AppColors.text,
-                          height: 1.3,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    if (isUnread)
+                    if (isUnread) ...[
                       Container(
-                        margin: const EdgeInsets.only(top: 5),
-                        width: 8,
-                        height: 8,
+                        margin: const EdgeInsets.only(top: 6),
+                        width: 6,
+                        height: 6,
                         decoration: BoxDecoration(
                           color: AppColors.primary,
                           shape: BoxShape.circle,
                         ),
                       ),
-                    if (hasLink) ...[
-                      const SizedBox(width: 4),
-                      Icon(
-                        AppIcons.forward,
-                        size: 15,
-                        color: AppColors.textMuted,
-                      ),
+                      const SizedBox(width: 6),
                     ],
-                    if (onDismiss != null) ...[
-                      const SizedBox(width: 4),
-                      InkWell(
-                        borderRadius: BorderRadius.circular(AppRadii.pill),
-                        onTap: AppHaptics.action(onDismiss!),
-                        child: Padding(
-                          padding: const EdgeInsets.all(2),
-                          child: Icon(
-                            AppIcons.close,
-                            size: 15,
-                            color: AppColors.textMuted,
-                          ),
+                    Expanded(
+                      child: Text(
+                        notification.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: isUnread
+                              ? AppFont.bold
+                              : AppFont.semiBold,
+                          color: AppColors.text,
+                          height: 1.32,
                         ),
                       ),
-                    ],
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Text(
+                      relativeTime,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: AppFont.medium,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
                   ],
                 ),
+
+                // 2) Message Body
                 if (notification.body.trim().isNotEmpty) ...[
                   const SizedBox(height: 4),
                   Text(
                     notification.body,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 13,
+                      fontSize: 12.5,
                       color: AppColors.textSecondary,
-                      height: 1.48,
+                      height: 1.45,
                     ),
                   ),
                 ],
+
+                // 3) Quiet Footer: Neutral Category Tag + Subtle Actions
                 const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+                Row(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: accent.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(AppRadii.pill),
-                      ),
-                      child: Text(
-                        category.shortLabel.tr,
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: AppFont.bold,
-                          color: accent,
-                        ),
+                    Expanded(
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.surfaceAlt,
+                              borderRadius: BorderRadius.circular(
+                                AppRadii.pill,
+                              ),
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: Text(
+                              category.shortLabel.tr,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: AppFont.semiBold,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                          ...extraBadges,
+                        ],
                       ),
                     ),
-                    ...extraBadges,
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.access_time_rounded,
-                          size: 11.5,
-                          color: AppColors.textMuted,
-                        ),
-                        const SizedBox(width: 3),
-                        Text(
-                          relativeTime,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: AppColors.textMuted,
+                    if (hasLink)
+                      Icon(
+                        AppIcons.forward,
+                        size: 14,
+                        color: AppColors.iconMuted,
+                      ),
+                    if (onDismiss != null) ...[
+                      const SizedBox(width: 6),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(AppRadii.pill),
+                        onTap: AppHaptics.action(onDismiss!),
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: Icon(
+                            AppIcons.delete,
+                            size: 15,
+                            color: AppColors.iconMuted,
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ],
                 ),
               ],
@@ -262,20 +271,21 @@ class NotificationItemCard extends StatelessWidget {
         alignment: AlignmentDirectional.centerEnd,
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
         decoration: BoxDecoration(
-          color: AppColors.error.withValues(alpha: 0.12),
+          color: AppColors.surfaceAlt,
           borderRadius: BorderRadius.circular(CardDesign.radius),
+          border: Border.all(color: AppColors.borderStrong),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(AppIcons.delete, color: AppColors.error, size: 18),
+            Icon(AppIcons.delete, color: AppColors.icon, size: 17),
             const SizedBox(width: 6),
             Text(
               'حذف'.tr,
               style: TextStyle(
                 fontSize: 12.5,
-                fontWeight: AppFont.bold,
-                color: AppColors.error,
+                fontWeight: AppFont.semiBold,
+                color: AppColors.textSecondary,
               ),
             ),
           ],
@@ -289,59 +299,49 @@ class NotificationItemCard extends StatelessWidget {
 class _NotificationLeading extends StatelessWidget {
   const _NotificationLeading({
     required this.category,
+    required this.isUnread,
     this.imageUrl,
   });
 
   final NotificationCategory category;
+  final bool isUnread;
   final String? imageUrl;
 
   @override
   Widget build(BuildContext context) {
     final url = imageUrl;
     if (url != null && url.isNotEmpty) {
-      return Stack(
-        clipBehavior: Clip.none,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Image.network(
-              url,
-              width: NotificationsDesign.iconBoxSize,
-              height: NotificationsDesign.iconBoxSize,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => _iconCircle(),
-            ),
-          ),
-          Positioned(
-            bottom: -3,
-            right: -3,
-            child: Container(
-              width: 18,
-              height: 18,
-              decoration: BoxDecoration(
-                color: category.accentColor,
-                shape: BoxShape.circle,
-                border: Border.all(color: AppColors.surface, width: 1.5),
-              ),
-              child: Icon(category.icon, size: 10, color: Colors.white),
-            ),
-          ),
-        ],
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadii.sm),
+        child: Image.network(
+          url,
+          width: NotificationsDesign.iconBoxSize,
+          height: NotificationsDesign.iconBoxSize,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => _iconBox(),
+        ),
       );
     }
-    return _iconCircle();
+    return _iconBox();
   }
 
-  Widget _iconCircle() {
-    final accent = category.accentColor;
+  Widget _iconBox() {
     return Container(
       width: NotificationsDesign.iconBoxSize,
       height: NotificationsDesign.iconBoxSize,
+      alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.13),
-        borderRadius: BorderRadius.circular(12),
+        color: isUnread ? AppColors.primarySoft : AppColors.surfaceAlt,
+        borderRadius: BorderRadius.circular(AppRadii.sm),
+        border: Border.all(
+          color: isUnread ? AppColors.primaryBorder : AppColors.border,
+        ),
       ),
-      child: Icon(category.icon, color: accent, size: 20),
+      child: Icon(
+        category.icon,
+        color: isUnread ? AppColors.primaryDark : AppColors.iconMuted,
+        size: NotificationsDesign.iconSize,
+      ),
     );
   }
 }

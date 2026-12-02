@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../l10n/app_translations.dart';
+import '../theme/app_design.dart';
 
 /// Semantic categories for notifications across Customer, Shop, and Admin roles.
 enum NotificationCategory {
@@ -44,18 +44,13 @@ enum NotificationCategory {
   };
 
   IconData get icon => switch (this) {
-    NotificationCategory.orders => Icons.local_shipping_outlined,
-    NotificationCategory.offers => Icons.local_offer_outlined,
-    NotificationCategory.catalog => Icons.auto_awesome_outlined,
-    NotificationCategory.system => Icons.campaign_outlined,
+    NotificationCategory.orders => AppIcons.orders,
+    NotificationCategory.offers => AppIcons.offers,
+    NotificationCategory.catalog => AppIcons.garment,
+    NotificationCategory.system => AppIcons.bell,
   };
 
-  Color get accentColor => switch (this) {
-    NotificationCategory.orders => const Color(0xFF10B981),
-    NotificationCategory.offers => const Color(0xFFF59E0B),
-    NotificationCategory.catalog => const Color(0xFF6366F1),
-    NotificationCategory.system => const Color(0xFF3B82F6),
-  };
+  Color get accentColor => AppColors.primary;
 
   static NotificationCategory resolve({
     String? explicitCategory,

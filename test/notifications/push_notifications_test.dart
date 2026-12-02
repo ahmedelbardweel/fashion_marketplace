@@ -4,6 +4,7 @@ import 'package:fashion_marketplace/core/notifications/notification_models.dart'
 import 'package:fashion_marketplace/core/notifications/push_notification_provider.dart';
 import 'package:fashion_marketplace/core/notifications/push_notification_service.dart';
 import 'package:fashion_marketplace/core/notifications/push_notification_settings_card.dart';
+import 'package:fashion_marketplace/core/theme/app_design.dart';
 import 'package:fashion_marketplace/features/admin/domain/models/catalog_models.dart';
 import 'package:fashion_marketplace/features/shop/data/shop_catalog_repository.dart';
 import 'package:fashion_marketplace/features/shop/domain/models/shop.dart';
@@ -269,6 +270,60 @@ void main() {
       });
       expect(prefs.isCategoryEnabled(NotificationCategory.orders), isTrue);
       expect(prefs.isCategoryEnabled(NotificationCategory.offers), isFalse);
+    },
+  );
+
+  testWidgets(
+    'NotificationItemCard uses light 36x36 icon, clean layout, and neutral design-system delete icon',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      var dismissed = false;
+      final notif = AdminNotification.fromMap({
+        'id': 'n-clean-1',
+        'title': 'تم تأكيد طلبك',
+        'body': 'يقوم المتجر حالياً بتجهيز طلبك للتوصيل',
+        'audience': 'customer',
+        'sender_role': 'shop',
+        'created_at': DateTime.now().toUtc().toIso8601String(),
+        'metadata': {
+          'event_type': 'order_status_changed',
+          'route': '/customer/orders/ord-99',
+        },
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: Scaffold(
+              body: Padding(
+                padding: const EdgeInsets.all(16),
+                child: NotificationItemCard(
+                  notification: notif,
+                  isUnread: true,
+                  onTap: () {},
+                  onDismiss: () => dismissed = true,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('تم تأكيد طلبك'), findsOneWidget);
+      expect(find.text('الطلبات'), findsOneWidget);
+
+      final deleteIcon = tester.widget<Icon>(find.byIcon(AppIcons.delete));
+      expect(deleteIcon.color, equals(AppColors.iconMuted));
+      expect(deleteIcon.color, isNot(equals(AppColors.error)));
+
+      await tester.tap(find.byIcon(AppIcons.delete));
+      await tester.pumpAndSettle();
+      expect(dismissed, isTrue);
     },
   );
 }

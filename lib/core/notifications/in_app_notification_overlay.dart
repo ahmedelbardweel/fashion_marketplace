@@ -114,20 +114,18 @@ class _InAppNotificationOverlayState extends State<InAppNotificationOverlay> {
                             vertical: 12,
                           ),
                           decoration: BoxDecoration(
-                            color: AppColors.isDark
-                                ? const Color(0xFF1A1B1E)
-                                : Colors.white,
-                            borderRadius: BorderRadius.circular(16),
+                            color: AppColors.surface,
+                            borderRadius: BorderRadius.circular(
+                              CardDesign.radius,
+                            ),
                             border: Border.all(
-                              color: alert.category.accentColor.withValues(
-                                alpha: 0.35,
-                              ),
-                              width: 1.2,
+                              color: AppColors.borderStrong,
+                              width: 1,
                             ),
                             boxShadow: const [
                               BoxShadow(
-                                color: Color(0x26000000),
-                                blurRadius: 18,
+                                color: Color(0x1F000000),
+                                blurRadius: 16,
                                 offset: Offset(0, 6),
                               ),
                             ],
@@ -136,7 +134,7 @@ class _InAppNotificationOverlayState extends State<InAppNotificationOverlay> {
                             crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
                               _BannerLeading(alert: alert),
-                              const SizedBox(width: 12),
+                              const SizedBox(width: 10),
                               Expanded(
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
@@ -163,18 +161,20 @@ class _InAppNotificationOverlayState extends State<InAppNotificationOverlay> {
                                             vertical: 2,
                                           ),
                                           decoration: BoxDecoration(
-                                            color: alert.category.accentColor
-                                                .withValues(alpha: 0.14),
+                                            color: AppColors.surfaceAlt,
                                             borderRadius: BorderRadius.circular(
                                               AppRadii.pill,
+                                            ),
+                                            border: Border.all(
+                                              color: AppColors.border,
                                             ),
                                           ),
                                           child: Text(
                                             alert.category.shortLabel.tr,
                                             style: TextStyle(
                                               fontSize: 10,
-                                              fontWeight: AppFont.bold,
-                                              color: alert.category.accentColor,
+                                              fontWeight: AppFont.semiBold,
+                                              color: AppColors.textSecondary,
                                             ),
                                           ),
                                         ),
@@ -203,9 +203,9 @@ class _InAppNotificationOverlayState extends State<InAppNotificationOverlay> {
                                 child: Padding(
                                   padding: const EdgeInsets.all(4),
                                   child: Icon(
-                                    Icons.close_rounded,
+                                    AppIcons.close,
                                     size: 16,
-                                    color: AppColors.textMuted,
+                                    color: AppColors.iconMuted,
                                   ),
                                 ),
                               ),
@@ -248,15 +248,20 @@ class _BannerLeading extends StatelessWidget {
   }
 
   Widget _iconBox() {
-    final accent = alert.category.accentColor;
     return Container(
-      width: 42,
-      height: 42,
+      width: NotificationsDesign.iconBoxSize,
+      height: NotificationsDesign.iconBoxSize,
+      alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(12),
+        color: AppColors.primarySoft,
+        borderRadius: BorderRadius.circular(AppRadii.sm),
+        border: Border.all(color: AppColors.primaryBorder),
       ),
-      child: Icon(alert.category.icon, color: accent, size: 21),
+      child: Icon(
+        alert.category.icon,
+        color: AppColors.primaryDark,
+        size: NotificationsDesign.iconSize,
+      ),
     );
   }
 }
