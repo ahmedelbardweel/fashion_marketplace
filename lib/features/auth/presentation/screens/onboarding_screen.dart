@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,441 +8,273 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_design.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/app_haptics.dart';
-import '../../../../core/widgets/app_brand_style_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../router/routes.dart';
 import '../providers/auth_provider.dart';
 
+/// Clean 3-step first-launch personalization wizard:
+/// 1) Language (Arabic / English)
+/// 2) Brand Colors & Logo (Men's Blue / Women's Fulla Pink)
+/// 3) Appearance Theme (Light / Dark)
+/// Then navigates straight to Login (`AppRoutes.login`).
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key, this.onFinished});
 
   final VoidCallback? onFinished;
 
-  /// Pre-decodes the initial onboarding hero images into [ImageCache] so the
-  /// first slide opens with zero decode jank.
-  static Future<void> warmUpInitialSlides(BuildContext context) async {
-    for (var i = 0; i < 2 && i < _heroSlides.length; i++) {
-      if (!context.mounted) return;
-      try {
-        await precacheImage(AssetImage(_heroSlides[i].assetPath), context);
-      } catch (_) {
-        // Ignore decode errors during pre-warm; Image widget handles fallback.
-      }
-    }
-  }
+  /// Kept as a no-op for backward compatibility with SplashScreen.
+  static Future<void> warmUpInitialSlides(BuildContext context) async {}
 
   @override
   ConsumerState<OnboardingScreen> createState() => _OnboardingScreenState();
 }
 
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
+  static const int _totalSteps = 3;
   int _stepIndex = 0;
-  late final PageController _pageController;
-  bool _precacheStarted = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _pageController = PageController();
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (!_precacheStarted) {
-      _precacheStarted = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          unawaited(_precacheSlidesSequentially());
-        }
-      });
-    }
-  }
-
-  Future<void> _precacheSlidesSequentially() async {
-    for (var i = 0; i < _heroSlides.length; i++) {
-      if (!mounted) return;
-      try {
-        await precacheImage(AssetImage(_heroSlides[i].assetPath), context);
-      } catch (_) {}
-      await Future<void>.delayed(Duration.zero);
-    }
-  }
-
-  @override
-  void dispose() {
-    _pageController.dispose();
-    super.dispose();
-  }
-
-  static int get _totalPages => _heroSlides.length;
 
   bool _isAuthenticated() {
     try {
-      return ref.watch(authControllerProvider).status ==
-          AuthStatus.authenticated;
+      return ref.read(authControllerProvider).isAuthenticated;
     } catch (_) {
       return false;
     }
   }
 
-  Future<void> _navigateAfterFinish(String unauthenticatedRoute) async {
+  Future<void> _completeAndNavigate() async {
     ref.read(onboardingCompletedProvider.notifier).state = true;
-    unawaited(AppPreferences.setOnboardingCompleted(true));
+    await AppPreferences.setOnboardingCompleted(true);
     if (!mounted) return;
+
     if (widget.onFinished != null) {
       widget.onFinished!();
       return;
     }
-    try {
-      final auth = ref.read(authControllerProvider);
-      if (auth.status == AuthStatus.authenticated) {
-        if (context.canPop()) {
-          context.pop();
-        } else if (auth.user != null) {
-          context.go(AppRoutes.homeForRole(auth.user!.role.name));
-        } else {
-          context.go(AppRoutes.login);
-        }
+
+    if (_isAuthenticated()) {
+      if (context.canPop()) {
+        context.pop();
         return;
       }
-    } catch (_) {}
-    context.go(unauthenticatedRoute);
+    }
+    context.go(AppRoutes.login);
   }
 
-  Future<void> _handlePrimaryAction() async {
-    if (_stepIndex < _totalPages - 1) {
-      await _pageController.nextPage(
-        duration: AppMotion.normal,
-        curve: AppMotion.curve,
-      );
+  Future<void> _handleNext() async {
+    if (_stepIndex < _totalSteps - 1) {
+      setState(() => _stepIndex++);
       return;
     }
-    await _navigateAfterFinish(AppRoutes.register);
+    await _completeAndNavigate();
   }
 
-  Future<void> _handleLogin() => _navigateAfterFinish(AppRoutes.login);
+  void _handleBack() {
+    if (_stepIndex > 0) {
+      setState(() => _stepIndex--);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(brandStyleProvider);
+    final locale = ref.watch(appLocaleProvider);
+    final brandStyle = ref.watch(brandStyleProvider);
+    final themeMode = ref.watch(themeModeProvider);
+    final isDark = themeMode == ThemeMode.dark;
     final isAuthenticated = _isAuthenticated();
-    final totalPages = _totalPages;
-    final isLast = _stepIndex == totalPages - 1;
-    final currentSlide = _heroSlides[_stepIndex];
 
+    final isLast = _stepIndex == _totalSteps - 1;
     final primaryLabel = !isLast
-        ? 'التالي'.tr
-        : (isAuthenticated ? 'تم'.tr : 'ابدأ الآن'.tr);
+        ? 'التالي'
+        : (isAuthenticated ? 'حفظ والعودة' : 'ابدأ الآن');
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Scaffold(
-        backgroundColor: AppPalette.ink,
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            // 1) Full-screen swipeable editorial background photos
-            RepaintBoundary(
-              child: PageView.builder(
-                controller: _pageController,
-                physics: const BouncingScrollPhysics(),
-                itemCount: totalPages,
-                onPageChanged: (index) => setState(() => _stepIndex = index),
-                itemBuilder: (context, index) {
-                  return _HeroSlideBackground(
-                    key: ValueKey('onboarding_hero_$index'),
-                    slide: _heroSlides[index],
-                  );
-                },
+        backgroundColor: AppColors.background,
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: AuthDesign.maxFormWidth,
               ),
-            ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(height: AppSpacing.sm),
 
-            // 2) Bottom editorial gradient overlay so text & brand buttons stand out
-            IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    stops: const [0.0, 0.38, 0.70, 1.0],
-                    colors: [
-                      Colors.black.withValues(alpha: 0.16),
-                      Colors.transparent,
-                      Colors.black.withValues(alpha: 0.64),
-                      Colors.black.withValues(alpha: 0.90),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-
-            // 3) Foreground content (Title, Subtitle, Page Indicator, Brand CTA, Login link)
-            SafeArea(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: AuthDesign.maxFormWidth,
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.lg,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                    // 1) Top Bar: Back + 3-Segment Step Bar + Skip/Close
+                    Row(
                       children: [
-                        if (isAuthenticated)
-                          Padding(
-                            padding: const EdgeInsets.only(top: AppSpacing.xs),
-                            child: Align(
-                              alignment: AlignmentDirectional.topEnd,
-                              child: TextButton(
-                                style: TextButton.styleFrom(
-                                  foregroundColor: AppPalette.white,
-                                  backgroundColor: Colors.black.withValues(
-                                    alpha: 0.28,
+                        SizedBox(
+                          width: 44,
+                          height: 44,
+                          child: _stepIndex > 0
+                              ? IconButton(
+                                  onPressed: AppHaptics.action(_handleBack),
+                                  icon: Icon(
+                                    AppIcons.back,
+                                    color: AppColors.icon,
+                                    size: 20,
                                   ),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 6,
+                                  tooltip: 'رجوع'.tr,
+                                )
+                              : null,
+                        ),
+                        Expanded(
+                          child: Row(
+                            children: List.generate(_totalSteps, (i) {
+                              final filled = i <= _stepIndex;
+                              return Expanded(
+                                child: AnimatedContainer(
+                                  duration: AppMotion.fast,
+                                  curve: AppMotion.curve,
+                                  height: 4,
+                                  margin: const EdgeInsets.symmetric(
+                                    horizontal: 3,
                                   ),
-                                  shape: RoundedRectangleBorder(
+                                  decoration: BoxDecoration(
+                                    color: filled
+                                        ? AppColors.primary
+                                        : AppColors.borderStrong,
                                     borderRadius: BorderRadius.circular(
                                       AppRadii.pill,
                                     ),
                                   ),
                                 ),
-                                onPressed: AppHaptics.action(
-                                  () => _navigateAfterFinish(AppRoutes.login),
-                                ),
-                                child: Text(
-                                  'إغلاق'.tr,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: AppFont.bold,
-                                    color: AppPalette.white,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        const Spacer(),
-
-                        // Animated Title & Subtitle (with waving hand on welcome slide 3)
-                        IgnorePointer(
-                          child: AnimatedSwitcher(
-                            duration: AppMotion.normal,
-                            switchInCurve: Curves.easeOutCubic,
-                            switchOutCurve: Curves.easeInCubic,
-                            transitionBuilder: (child, animation) {
-                              return FadeTransition(
-                                opacity: animation,
-                                child: SlideTransition(
-                                  position: Tween<Offset>(
-                                    begin: const Offset(0, 0.10),
-                                    end: Offset.zero,
-                                  ).animate(animation),
-                                  child: child,
-                                ),
                               );
-                            },
-                            child: Column(
-                              key: ValueKey('onboarding_copy_$_stepIndex'),
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (currentSlide.isWelcomeFinale) ...[
-                                  const _WavingHandGreetingBadge(),
-                                  const SizedBox(height: AppSpacing.sm),
-                                ],
-                                Text(
-                                  currentSlide.title.tr,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: currentSlide.isWelcomeFinale
-                                        ? 34
-                                        : 26,
-                                    fontWeight: AppFont.extraBold,
-                                    color: AppPalette.white,
-                                    height: 1.22,
-                                  ),
-                                ),
-                                const SizedBox(height: AppSpacing.sm),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: AppSpacing.sm,
-                                  ),
-                                  child: Text(
-                                    currentSlide.description.tr,
-                                    textAlign: TextAlign.center,
-                                    maxLines: 3,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: AppFont.medium,
-                                      color: AppPalette.white.withValues(
-                                        alpha: 0.86,
-                                      ),
-                                      height: 1.5,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
+                            }),
                           ),
                         ),
-
-                        const SizedBox(height: AppSpacing.md),
-
-                        // Men's (Blue) / Women's (Fulla Pink) Live Style Selector
-                        const OnboardingBrandStyleSelector(),
-
-                        const SizedBox(height: AppSpacing.md),
-
-                        // Connected dots / pill indicator matching the reference design
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: List.generate(totalPages, (i) {
-                            final active = i == _stepIndex;
-                            return GestureDetector(
-                              onTap: AppHaptics.action(() {
-                                _pageController.animateToPage(
-                                  i,
-                                  duration: AppMotion.normal,
-                                  curve: AppMotion.curve,
-                                );
-                              }),
-                              child: AnimatedContainer(
-                                duration: AppMotion.fast,
-                                margin: const EdgeInsets.symmetric(
-                                  horizontal: 3.5,
-                                ),
-                                width: active ? 22 : 7,
-                                height: 7,
-                                decoration: BoxDecoration(
-                                  color: active
-                                      ? AppColors.primary
-                                      : AppPalette.white.withValues(
-                                          alpha: 0.45,
-                                        ),
-                                  borderRadius: BorderRadius.circular(
-                                    AppRadii.pill,
-                                  ),
-                                ),
-                              ),
-                            );
-                          }),
-                        ),
-
-                        const SizedBox(height: AppSpacing.lg),
-
-                        // Primary CTA Button ("التالي" on slides 1-2, "ابدأ الآن" on slide 3)
-                        AppButton(
-                          label: primaryLabel,
-                          onPressed: _handlePrimaryAction,
-                        ),
-
-                        const SizedBox(height: AppSpacing.sm),
-
-                        // Bottom "Login" text button
-                        if (!isAuthenticated)
-                          Center(
+                        SizedBox(
+                          width: 60,
+                          child: Align(
+                            alignment: AlignmentDirectional.centerEnd,
                             child: TextButton(
-                              onPressed: AppHaptics.action(_handleLogin),
+                              onPressed: AppHaptics.action(
+                                () => unawaited(_completeAndNavigate()),
+                              ),
                               style: TextButton.styleFrom(
-                                foregroundColor: AppPalette.white,
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: AppSpacing.md,
-                                  vertical: AppSpacing.xs,
+                                  horizontal: 8,
+                                  vertical: 6,
                                 ),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                foregroundColor: AppColors.textMuted,
                               ),
                               child: Text(
-                                'تسجيل الدخول'.tr,
-                                style: const TextStyle(
-                                  fontSize: 14.5,
-                                  fontWeight: AppFont.bold,
-                                  color: AppPalette.white,
+                                isAuthenticated ? 'إغلاق'.tr : 'تخطي'.tr,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: AppFont.semiBold,
+                                  color: AppColors.textMuted,
                                 ),
                               ),
                             ),
                           ),
-
-                        const SizedBox(height: AppSpacing.md),
+                        ),
                       ],
                     ),
-                  ),
+
+                    // 2) Main Centered Setup Content
+                    Expanded(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: AppSpacing.sm,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const SizedBox(height: AppSpacing.xs),
+
+                            // Live Branded Logo Badge (updates live with Blue/Pink & Light/Dark)
+                            Center(
+                              child: AnimatedContainer(
+                                duration: AppMotion.normal,
+                                width: 68,
+                                height: 68,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: AppColors.primarySoft,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: AppColors.primaryBorder,
+                                    width: 1.4,
+                                  ),
+                                ),
+                                child: const AppLogoMark(size: 42),
+                              ),
+                            ),
+
+                            const SizedBox(height: AppSpacing.md),
+
+                            // Step Content with Crisp Animated Transition
+                            AnimatedSwitcher(
+                              duration: AppMotion.normal,
+                              switchInCurve: Curves.easeOutCubic,
+                              switchOutCurve: Curves.easeInCubic,
+                              transitionBuilder: (child, animation) =>
+                                  FadeTransition(
+                                    opacity: animation,
+                                    child: SlideTransition(
+                                      position: Tween<Offset>(
+                                        begin: const Offset(0, 0.05),
+                                        end: Offset.zero,
+                                      ).animate(animation),
+                                      child: child,
+                                    ),
+                                  ),
+                              child: switch (_stepIndex) {
+                                0 => _LanguageStepView(
+                                  key: const ValueKey('setup_step_language'),
+                                  locale: locale,
+                                  onSelect: (next) {
+                                    ref.read(appLocaleProvider.notifier).state =
+                                        next;
+                                  },
+                                ),
+                                1 => _BrandStyleStepView(
+                                  key: const ValueKey('setup_step_brand'),
+                                  brandStyle: brandStyle,
+                                  isDark: isDark,
+                                  onSelect: (next) {
+                                    ref
+                                            .read(brandStyleProvider.notifier)
+                                            .state =
+                                        next;
+                                  },
+                                ),
+                                _ => _ThemeModeStepView(
+                                  key: const ValueKey('setup_step_theme'),
+                                  themeMode: themeMode,
+                                  onSelect: (next) {
+                                    ref.read(themeModeProvider.notifier).state =
+                                        next;
+                                  },
+                                ),
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                    // 3) Pinned Primary Action Button
+                    Padding(
+                      padding: const EdgeInsets.only(
+                        top: AppSpacing.xs,
+                        bottom: AppSpacing.md,
+                      ),
+                      child: AppButton(
+                        label: primaryLabel,
+                        onPressed: () => unawaited(_handleNext()),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _HeroSlideData {
-  const _HeroSlideData({
-    required this.assetPath,
-    required this.title,
-    required this.description,
-    this.alignment = Alignment.topCenter,
-    this.isWelcomeFinale = false,
-  });
-
-  final String assetPath;
-  final String title;
-  final String description;
-  final Alignment alignment;
-  final bool isWelcomeFinale;
-}
-
-const List<_HeroSlideData> _heroSlides = [
-  // 1) الفكرة (App Idea)
-  _HeroSlideData(
-    assetPath: 'assets/images/onboarding/onboarding_hero_1.jpg',
-    title: 'كل متاجرك المفضلة في مكان واحد',
-    description:
-        'تصفح أزياء المتاجر المعتمدة حسب القسم والنوع، واستخدم الفلاتر للوصول للمقاس والسعر المناسب بسهولة.',
-    alignment: Alignment.topCenter,
-  ),
-  // 2) التجربة (Virtual Camera Try-On)
-  _HeroSlideData(
-    assetPath: 'assets/images/onboarding/onboarding_hero_2.jpg',
-    title: 'جرّب القطعة قبل ما تطلبها',
-    description:
-        'افتح الكاميرا من مكانك، اختر منطقة اللبس المناسبة، وشاهد كيف تبدو القطعة عليك مباشرة قبل الشراء.',
-    alignment: Alignment.topCenter,
-  ),
-  // 3) مرحباً (Welcome Finale with Waving Hand)
-  _HeroSlideData(
-    assetPath: 'assets/images/onboarding/onboarding_hero_3.jpg',
-    title: 'مرحباً',
-    description: 'جاهز لتجربة تسوق أزياء مختلفة؟ ابدأ رحلتك معنا الآن.',
-    alignment: Alignment.center,
-    isWelcomeFinale: true,
-  ),
-];
-
-class _HeroSlideBackground extends StatelessWidget {
-  const _HeroSlideBackground({super.key, required this.slide});
-
-  final _HeroSlideData slide;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox.expand(
-      child: Image.asset(
-        slide.assetPath,
-        fit: BoxFit.cover,
-        alignment: slide.alignment,
-        gaplessPlayback: true,
-        filterQuality: FilterQuality.medium,
-        errorBuilder: (_, _, _) => Container(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [AppColors.primary, AppPalette.ink],
             ),
           ),
         ),
@@ -452,62 +283,396 @@ class _HeroSlideBackground extends StatelessWidget {
   }
 }
 
-class _WavingHandGreetingBadge extends StatefulWidget {
-  const _WavingHandGreetingBadge();
+class _StepHeader extends StatelessWidget {
+  const _StepHeader({
+    required this.stepBadge,
+    required this.title,
+    required this.subtitle,
+  });
 
-  @override
-  State<_WavingHandGreetingBadge> createState() =>
-      _WavingHandGreetingBadgeState();
-}
-
-class _WavingHandGreetingBadgeState extends State<_WavingHandGreetingBadge>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _waveController;
-
-  @override
-  void initState() {
-    super.initState();
-    _waveController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1600),
-    )..repeat();
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _waveController.stop();
-    } else if (!_waveController.isAnimating) {
-      _waveController.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _waveController.dispose();
-    super.dispose();
-  }
+  final String stepBadge;
+  final String title;
+  final String subtitle;
 
   @override
   Widget build(BuildContext context) {
-    return RepaintBoundary(
-      child: AnimatedBuilder(
-        animation: _waveController,
-        builder: (context, child) {
-          final wt = _waveController.value;
-          final activeWave = wt < 0.72
-              ? math.sin((wt / 0.72) * math.pi * 4)
-              : 0.0;
-          return Transform.rotate(
-            angle: activeWave * 0.26,
-            alignment: const Alignment(0.25, 0.70),
-            child: child,
-          );
-        },
-        child: const Text(
-          '👋',
-          style: TextStyle(fontSize: 64),
+    return Column(
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: AppColors.primarySoft,
+            borderRadius: BorderRadius.circular(AppRadii.pill),
+            border: Border.all(color: AppColors.primaryBorder),
+          ),
+          child: Text(
+            stepBadge,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: AppFont.bold,
+              color: AppColors.primaryDark,
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          title,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 22,
+            fontWeight: AppFont.extraBold,
+            color: AppColors.text,
+            height: 1.25,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          subtitle,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 13,
+            color: AppColors.textMuted,
+            height: 1.5,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _LanguageStepView extends StatelessWidget {
+  const _LanguageStepView({
+    super.key,
+    required this.locale,
+    required this.onSelect,
+  });
+
+  final Locale locale;
+  final ValueChanged<Locale> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final isAr = locale.languageCode != 'en';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _StepHeader(
+          stepBadge: '${'الخطوة'.tr} 1 / 3',
+          title: 'اختر لغة التطبيق'.tr,
+          subtitle: 'يمكنك تغيير اللغة لاحقاً من الإعدادات في أي وقت'.tr,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        _SetupOptionCard(
+          selected: isAr,
+          leading: _LanguageGlyphBadge(label: 'ع', selected: isAr),
+          title: 'العربية',
+          subtitle: 'اللغة الافتراضية للتطبيق (RTL)'.tr,
+          onTap: () => onSelect(const Locale('ar')),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        _SetupOptionCard(
+          selected: !isAr,
+          leading: _LanguageGlyphBadge(label: 'EN', selected: !isAr),
+          title: 'English',
+          subtitle: 'App interface in English (LTR)',
+          onTap: () => onSelect(const Locale('en')),
+        ),
+      ],
+    );
+  }
+}
+
+class _LanguageGlyphBadge extends StatelessWidget {
+  const _LanguageGlyphBadge({required this.label, required this.selected});
+
+  final String label;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 46,
+      height: 46,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: selected ? AppColors.primary : AppColors.surfaceAlt,
+        borderRadius: BorderRadius.circular(AppRadii.md),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 16,
+          fontWeight: AppFont.extraBold,
+          color: selected ? AppColors.onPrimary : AppColors.text,
+        ),
+      ),
+    );
+  }
+}
+
+class _BrandStyleStepView extends StatelessWidget {
+  const _BrandStyleStepView({
+    super.key,
+    required this.brandStyle,
+    required this.isDark,
+    required this.onSelect,
+  });
+
+  final AppBrandStyle brandStyle;
+  final bool isDark;
+  final ValueChanged<AppBrandStyle> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _StepHeader(
+          stepBadge: '${'الخطوة'.tr} 2 / 3',
+          title: 'تخصيص ألوان التصميم والشعار'.tr,
+          subtitle:
+              'اختر الطابع اللوني الذي يناسبك لتغيير ألوان التطبيق والشعار فوراً'
+                  .tr,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        _BrandChoiceTile(
+          style: AppBrandStyle.men,
+          title: 'التصميم الرجالي'.tr,
+          subtitle: 'ألوان زرقاء أنيقة مع شعار أزرق'.tr,
+          selected: brandStyle == AppBrandStyle.men,
+          isDark: isDark,
+          onTap: () => onSelect(AppBrandStyle.men),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        _BrandChoiceTile(
+          style: AppBrandStyle.women,
+          title: 'التصميم النسائي'.tr,
+          subtitle: 'ألوان زهرية ناعمة مع شعار زهري'.tr,
+          selected: brandStyle == AppBrandStyle.women,
+          isDark: isDark,
+          onTap: () => onSelect(AppBrandStyle.women),
+        ),
+      ],
+    );
+  }
+}
+
+class _BrandChoiceTile extends StatelessWidget {
+  const _BrandChoiceTile({
+    required this.style,
+    required this.title,
+    required this.subtitle,
+    required this.selected,
+    required this.isDark,
+    required this.onTap,
+  });
+
+  final AppBrandStyle style;
+  final String title;
+  final String subtitle;
+  final bool selected;
+  final bool isDark;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = AppColors.primaryFor(style, dark: isDark);
+    final soft = AppColors.primarySoftFor(style, dark: isDark);
+    final swatches = AppColors.logoGradientFor(style: style, dark: isDark);
+
+    return _SetupOptionCard(
+      selected: selected,
+      accentOverride: accent,
+      softOverride: soft,
+      leading: Container(
+        width: 46,
+        height: 46,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? AppColors.surface : soft,
+          borderRadius: BorderRadius.circular(AppRadii.md),
+          border: Border.all(color: accent.withValues(alpha: 0.35)),
+        ),
+        child: AppLogoMark(size: 28, previewStyle: style),
+      ),
+      title: title,
+      subtitle: subtitle,
+      extra: Row(
+        children: [
+          for (var i = 0; i < swatches.length; i++) ...[
+            Container(
+              width: 13,
+              height: 13,
+              decoration: BoxDecoration(
+                color: swatches[i],
+                shape: BoxShape.circle,
+                border: Border.all(color: AppColors.surface, width: 1.2),
+              ),
+            ),
+            if (i != swatches.length - 1) const SizedBox(width: 5),
+          ],
+        ],
+      ),
+      onTap: onTap,
+    );
+  }
+}
+
+class _ThemeModeStepView extends StatelessWidget {
+  const _ThemeModeStepView({
+    super.key,
+    required this.themeMode,
+    required this.onSelect,
+  });
+
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final isLight = themeMode != ThemeMode.dark;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _StepHeader(
+          stepBadge: '${'الخطوة'.tr} 3 / 3',
+          title: 'اختر مظهر التطبيق'.tr,
+          subtitle: 'جرّب الوضع الفاتح أو الليلي وشاهد التغيير مباشرة قبل البدء'
+              .tr,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        _SetupOptionCard(
+          selected: isLight,
+          leading: Container(
+            width: 46,
+            height: 46,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: const Color(0xFFF6F7FB),
+              borderRadius: BorderRadius.circular(AppRadii.md),
+              border: Border.all(color: const Color(0xFFD6DAE4)),
+            ),
+            child: Icon(
+              AppIcons.sun,
+              size: 22,
+              color: isLight ? AppColors.primary : const Color(0xFF1C1C1C),
+            ),
+          ),
+          title: 'الوضع النهاري'.tr,
+          subtitle: 'خلفية فاتحة ومريحة للإضاءة العالية'.tr,
+          onTap: () => onSelect(ThemeMode.light),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        _SetupOptionCard(
+          selected: !isLight,
+          leading: Container(
+            width: 46,
+            height: 46,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: const Color(0xFF141414),
+              borderRadius: BorderRadius.circular(AppRadii.md),
+              border: Border.all(color: const Color(0xFF333333)),
+            ),
+            child: Icon(
+              IconsaxPlusLinear.moon,
+              size: 22,
+              color: !isLight ? AppColors.primary : AppPalette.white,
+            ),
+          ),
+          title: 'الوضع الليلي'.tr,
+          subtitle: 'ألوان داكنة مريحة للعين في الإضاءة الخافتة'.tr,
+          onTap: () => onSelect(ThemeMode.dark),
+        ),
+      ],
+    );
+  }
+}
+
+class _SetupOptionCard extends StatelessWidget {
+  const _SetupOptionCard({
+    required this.selected,
+    required this.leading,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.extra,
+    this.accentOverride,
+    this.softOverride,
+  });
+
+  final bool selected;
+  final Widget leading;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  final Widget? extra;
+  final Color? accentOverride;
+  final Color? softOverride;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = accentOverride ?? AppColors.primary;
+    final soft = softOverride ?? AppColors.primarySoft;
+
+    return Material(
+      color: selected ? soft : AppColors.surface,
+      borderRadius: BorderRadius.circular(AppRadii.lg),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        onTap: AppHaptics.action(onTap),
+        child: AnimatedContainer(
+          duration: AppMotion.fast,
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: 13,
+          ),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadii.lg),
+            border: Border.all(
+              color: selected ? accent : AppColors.borderStrong,
+              width: selected ? 1.6 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              leading,
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: AppFont.bold,
+                        color: AppColors.text,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    if (extra != null) ...[
+                      const SizedBox(height: 6),
+                      extra!,
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Icon(
+                selected ? AppIcons.checkCircleFilled : AppIcons.radioUnchecked,
+                size: 22,
+                color: selected ? accent : AppColors.iconMuted,
+              ),
+            ],
+          ),
         ),
       ),
     );

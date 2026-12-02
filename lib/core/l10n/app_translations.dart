@@ -3284,6 +3284,18 @@ class AppLang {
     'اختر طابع التصميم والألوان': 'Choose your style & colors',
     'رجالي (أزرق)': 'Men\'s (Blue)',
     'نسائي (زهري)': 'Women\'s (Pink)',
+    'اختر لغة التطبيق': 'Choose App Language',
+    'يمكنك تغيير اللغة لاحقاً من الإعدادات في أي وقت':
+        'You can change the language anytime from Settings',
+    'اختر مظهر التطبيق': 'Choose App Appearance',
+    'جرّب الوضع الفاتح أو الليلي وشاهد التغيير مباشرة قبل البدء':
+        'Try Light or Dark mode and preview it live before starting',
+    'حفظ والعودة': 'Save & Return',
+    'إعداد وتخصيص التطبيق': 'App Setup & Personalization',
+    'إعادة اختيار اللغة، الألوان والشعار، والمظهر':
+        'Re-select language, theme colors & logo, and appearance',
+    'الوضع النهاري': 'Light Mode',
+    'الوضع الليلي': 'Dark Mode',
   };
 }
 

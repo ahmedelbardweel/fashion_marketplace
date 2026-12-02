@@ -546,8 +546,8 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
                     const Divider(height: 1),
                     _ProfileMenuRow(
                       icon: AppIcons.sparkles,
-                      title: 'جولة التطبيق'.tr,
-                      subtitle: 'استعرض ميزات التسوق وتجربة الملابس'.tr,
+                      title: 'إعداد وتخصيص التطبيق'.tr,
+                      subtitle: 'إعادة اختيار اللغة، الألوان والشعار، والمظهر'.tr,
                       onTap: () => context.push(AppRoutes.onboarding),
                     ),
                     const Divider(height: 1),
