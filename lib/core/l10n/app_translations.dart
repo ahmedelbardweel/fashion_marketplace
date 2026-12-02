@@ -3296,6 +3296,13 @@ class AppLang {
         'Re-select language, theme colors & logo, and appearance',
     'الوضع النهاري': 'Light Mode',
     'الوضع الليلي': 'Dark Mode',
+    'هل أنت رجل أم امرأة؟': 'Are you a man or a woman?',
+    'رجل': 'Man',
+    'امرأة': 'Woman',
+    'اختر اللغة': 'Choose Language',
+    'اختر المظهر': 'Choose Theme',
+    'فاتح': 'Light',
+    'داكن': 'Dark',
   };
 }
 

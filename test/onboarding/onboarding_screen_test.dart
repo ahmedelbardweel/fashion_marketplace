@@ -22,7 +22,7 @@ void main() {
   });
 
   testWidgets(
-    '3-step personalization onboarding: 1) Language -> 2) Brand Colors -> 3) Theme -> Login',
+    'minimal 3-step onboarding: 1) Man/Woman -> 2) Language -> 3) Light/Dark -> Login',
     (tester) async {
       tester.view.physicalSize = const Size(320, 640);
       tester.view.devicePixelRatio = 1;
@@ -57,22 +57,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Step 1: Language selection
-      expect(find.text('اختر لغة التطبيق'), findsOneWidget);
-      expect(find.text('العربية'), findsOneWidget);
-      expect(find.text('English'), findsOneWidget);
+      // Step 1: هل أنت رجل أم امرأة؟ (no icons or cluttered text)
+      expect(find.text('هل أنت رجل أم امرأة؟'), findsOneWidget);
+      expect(find.text('رجل'), findsOneWidget);
+      expect(find.text('امرأة'), findsOneWidget);
       expect(find.text('التالي'), findsOneWidget);
 
-      // Keep Arabic and advance to Step 2: Colors & Logo
-      await tester.tap(find.text('التالي'));
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-      expect(find.text('تخصيص ألوان التصميم والشعار'), findsOneWidget);
-      expect(find.text('التصميم الرجالي'), findsOneWidget);
-      expect(find.text('التصميم النسائي'), findsOneWidget);
-
-      // Select Women's Fulla Pink live
-      await tester.tap(find.text('التصميم النسائي'));
+      await tester.tap(find.text('امرأة'));
       await tester.pumpAndSettle();
       expect(
         capturedRef.read(brandStyleProvider),
@@ -80,22 +71,27 @@ void main() {
       );
       expect(AppColors.primary, equals(AppPalette.womenPrimary));
 
-      // Advance to Step 3: Light / Dark Theme
+      // Step 2: اختر اللغة
       await tester.tap(find.text('التالي'));
       await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-      expect(find.text('اختر مظهر التطبيق'), findsOneWidget);
-      expect(find.text('الوضع النهاري'), findsOneWidget);
-      expect(find.text('الوضع الليلي'), findsOneWidget);
+      expect(find.text('اختر اللغة'), findsOneWidget);
+      expect(find.text('العربية'), findsOneWidget);
+      expect(find.text('English'), findsOneWidget);
+
+      // Step 3: اختر المظهر
+      await tester.tap(find.text('التالي'));
+      await tester.pumpAndSettle();
+      expect(find.text('اختر المظهر'), findsOneWidget);
+      expect(find.text('فاتح'), findsOneWidget);
+      expect(find.text('داكن'), findsOneWidget);
       expect(find.text('ابدأ الآن'), findsOneWidget);
 
-      // Toggle Dark Mode live
-      await tester.tap(find.text('الوضع الليلي'));
+      await tester.tap(find.text('داكن'));
       await tester.pumpAndSettle();
       expect(capturedRef.read(themeModeProvider), equals(ThemeMode.dark));
       expect(AppColors.isDark, isTrue);
 
-      // Finish and confirm completion state
+      // Finish -> Login
       await tester.tap(find.text('ابدأ الآن'));
       await tester.pumpAndSettle();
       expect(finished, isTrue);
