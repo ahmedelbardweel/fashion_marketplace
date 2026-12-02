@@ -1635,6 +1635,11 @@ class AppLang {
     'تعذر رفع الملف': 'Failed to upload file',
     // --- Shop Offers ---
     'العروض': 'Offers',
+    'عمليات البحث الأخيرة': 'Recent Searches',
+    'بحث شائع': 'Popular Searches',
+    'عرض كل النتائج لـ': 'View all results for',
+    'حذاء': 'Shoes',
+    'حقيبة': 'Bag',
     'ابحث في العروض...': 'Search offers...',
     'تعذر تحميل العروض حالياً. حاول مرة أخرى.':
         'Unable to load offers right now. Please try again.',
@@ -3244,6 +3249,12 @@ class AppLang {
     'طلبك جاهز للاستلام من المحل': 'Your order is ready for pickup',
     'طلبك في الطريق إليك الآن': 'Your order is on the way',
     'تم تسليم طلبك بنجاح': 'Your order has been delivered',
+    'تحدث الآن...': 'Speak now...',
+    'لم نتمكن من سماعك، حاول مرة أخرى': 'Couldn\'t hear you, please try again',
+    'تأكد من منح صلاحية الميكروفون': 'Please grant microphone permission',
+    'اضغط للتحدث مجدداً': 'Tap orb to speak again',
+    'تأكيد البحث': 'Confirm search',
+    'تبديل لغة الصوت': 'Switch voice language',
   };
 }
 

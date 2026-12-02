@@ -81,6 +81,20 @@ class CustomerOffersScreen extends ConsumerWidget {
             child: AppFilterToolbar(
               searchValue: filter.search,
               searchHint: 'ابحث في العروض...',
+              enableSearchHistory: true,
+              showPopularSearches: true,
+              onFetchSuggestions: ref
+                  .read(customerRepositoryProvider)
+                  .getSearchSuggestions,
+              onProductSuggestionTap: (product) => context.push(
+                AppRoutes.customerProductDetailsPath(product.id),
+              ),
+              onCategorySuggestionTap: (category) => setFilter(
+                filter.copyWith(categoryId: category.id, search: ''),
+              ),
+              onShopSuggestionTap: (shop) => context.push(
+                AppRoutes.customerShopProfilePath(shop.id),
+              ),
               onSearchChanged: (value) =>
                   setFilter(filter.copyWith(search: value)),
               quickOptions: quick.mainOptions,

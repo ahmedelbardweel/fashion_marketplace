@@ -1,10 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../features/admin/domain/models/catalog_models.dart';
 import '../filtering/filter_models.dart';
+import '../search/search_history_service.dart';
+import '../search/search_suggestions.dart';
 import '../search/smart_search_sheets.dart';
 import '../search/visual_search_service.dart';
+import '../search/voice_search_service.dart';
 import '../theme/app_design.dart';
 import '../utils/app_haptics.dart';
 import 'app_bottom_sheet.dart';
@@ -147,6 +152,8 @@ class AppSearchField extends StatefulWidget {
     this.hint = 'بحث...',
     this.onSubmitted,
     this.autofocus = false,
+    this.focusNode,
+    this.handleTapOutside = true,
   });
 
   final String value;
@@ -154,6 +161,8 @@ class AppSearchField extends StatefulWidget {
   final String hint;
   final ValueChanged<String>? onSubmitted;
   final bool autofocus;
+  final FocusNode? focusNode;
+  final bool handleTapOutside;
 
   @override
   State<AppSearchField> createState() => _AppSearchFieldState();
@@ -161,16 +170,38 @@ class AppSearchField extends StatefulWidget {
 
 class _AppSearchFieldState extends State<AppSearchField> {
   late final TextEditingController _controller;
+  FocusNode? _internalFocusNode;
+  bool _focused = false;
+
+  FocusNode get _effectiveFocusNode =>
+      widget.focusNode ?? (_internalFocusNode ??= FocusNode());
+
+  void _handleFocusChange() {
+    if (!mounted) return;
+    final next = _effectiveFocusNode.hasFocus;
+    if (next != _focused) {
+      setState(() => _focused = next);
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     _controller = TextEditingController(text: widget.value);
+    _focused = _effectiveFocusNode.hasFocus;
+    _effectiveFocusNode.addListener(_handleFocusChange);
   }
 
   @override
   void didUpdateWidget(covariant AppSearchField oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.focusNode != widget.focusNode) {
+      (oldWidget.focusNode ?? _internalFocusNode)?.removeListener(
+        _handleFocusChange,
+      );
+      _focused = _effectiveFocusNode.hasFocus;
+      _effectiveFocusNode.addListener(_handleFocusChange);
+    }
     if (widget.value != _controller.text) {
       _controller.value = TextEditingValue(
         text: widget.value,
@@ -181,6 +212,8 @@ class _AppSearchFieldState extends State<AppSearchField> {
 
   @override
   void dispose() {
+    _effectiveFocusNode.removeListener(_handleFocusChange);
+    _internalFocusNode?.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -188,17 +221,23 @@ class _AppSearchFieldState extends State<AppSearchField> {
   @override
   Widget build(BuildContext context) {
     final hasText = _controller.text.isNotEmpty;
-    return Container(
+    return AnimatedContainer(
+      duration: AppMotion.fast,
       height: AppBarDesign.searchHeight,
       decoration: BoxDecoration(
         color: AppBarDesign.searchBackground,
         borderRadius: BorderRadius.circular(AppBarDesign.searchRadius),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(
+          color: _focused ? AppColors.primaryBorder : AppColors.border,
+        ),
       ),
       child: TextField(
         controller: _controller,
+        focusNode: _effectiveFocusNode,
         autofocus: widget.autofocus,
-        onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+        onTapOutside: widget.handleTapOutside
+            ? (_) => FocusManager.instance.primaryFocus?.unfocus()
+            : null,
         onChanged: (text) {
           if (text.isEmpty) {
             ActiveVisualSearchStore.instance.clear();
@@ -260,7 +299,7 @@ class _AppSearchFieldState extends State<AppSearchField> {
 
 /// Unified toolbar combining live search, quick pills, sort selector,
 /// advanced filter button with badge count, active filter chips, and result stats.
-class AppFilterToolbar extends StatelessWidget {
+class AppFilterToolbar extends StatefulWidget {
   const AppFilterToolbar({
     super.key,
     required this.searchValue,
@@ -281,6 +320,13 @@ class AppFilterToolbar extends StatelessWidget {
     this.padding,
     this.showCountWhenUnfiltered = false,
     this.showingSimilarFallback = false,
+    this.enableSearchHistory = false,
+    this.showPopularSearches = false,
+    this.onFetchSuggestions,
+    this.onProductSuggestionTap,
+    this.onCategorySuggestionTap,
+    this.onShopSuggestionTap,
+    this.onVoiceIntent,
   });
 
   final String searchValue;
@@ -301,6 +347,108 @@ class AppFilterToolbar extends StatelessWidget {
   final EdgeInsetsGeometry? padding;
   final bool showCountWhenUnfiltered;
   final bool showingSimilarFallback;
+  final bool enableSearchHistory;
+  final bool showPopularSearches;
+  final Future<SearchSuggestionsResult> Function(String query)?
+  onFetchSuggestions;
+  final ValueChanged<SearchProductSuggestion>? onProductSuggestionTap;
+  final ValueChanged<SearchCategorySuggestion>? onCategorySuggestionTap;
+  final ValueChanged<SearchShopSuggestion>? onShopSuggestionTap;
+  final ValueChanged<VoiceSearchIntent>? onVoiceIntent;
+
+  @override
+  State<AppFilterToolbar> createState() => _AppFilterToolbarState();
+}
+
+class _AppFilterToolbarState extends State<AppFilterToolbar> {
+  final FocusNode _searchFocusNode = FocusNode();
+  Timer? _suggestDebounce;
+  int _suggestGen = 0;
+  bool _isSearchFocused = false;
+  bool _loadingSuggestions = false;
+  SearchSuggestionsResult _suggestions = SearchSuggestionsResult.empty;
+
+  bool get _hasSuggestionPanel =>
+      widget.enableSearchHistory ||
+      widget.showPopularSearches ||
+      widget.onFetchSuggestions != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _searchFocusNode.addListener(_onFocusChanged);
+    if (widget.enableSearchHistory) {
+      unawaited(SearchHistoryService.instance.ensureLoaded());
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant AppFilterToolbar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.searchValue != widget.searchValue && _isSearchFocused) {
+      _scheduleSuggestions(widget.searchValue);
+    }
+  }
+
+  @override
+  void dispose() {
+    _suggestDebounce?.cancel();
+    _searchFocusNode
+      ..removeListener(_onFocusChanged)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _onFocusChanged() {
+    if (!mounted) return;
+    final focused = _searchFocusNode.hasFocus;
+    if (focused == _isSearchFocused) return;
+    setState(() => _isSearchFocused = focused);
+    if (focused) {
+      if (widget.enableSearchHistory) {
+        unawaited(SearchHistoryService.instance.ensureLoaded());
+      }
+      _scheduleSuggestions(widget.searchValue);
+    } else {
+      _suggestDebounce?.cancel();
+    }
+  }
+
+  void _scheduleSuggestions(String rawQuery) {
+    final fetcher = widget.onFetchSuggestions;
+    if (fetcher == null) return;
+    _suggestDebounce?.cancel();
+    final trimmed = rawQuery.trim();
+    if (trimmed.length < 2) {
+      _suggestGen++;
+      if (_loadingSuggestions || !_suggestions.isEmpty) {
+        setState(() {
+          _loadingSuggestions = false;
+          _suggestions = SearchSuggestionsResult.empty;
+        });
+      }
+      return;
+    }
+    final gen = ++_suggestGen;
+    setState(() => _loadingSuggestions = true);
+    _suggestDebounce = Timer(const Duration(milliseconds: 160), () async {
+      final result = await fetcher(trimmed);
+      if (!mounted || gen != _suggestGen) return;
+      setState(() {
+        _loadingSuggestions = false;
+        _suggestions = result;
+      });
+    });
+  }
+
+  void _commitSearch(String query) {
+    final trimmed = query.trim();
+    if (widget.enableSearchHistory && trimmed.length >= 2) {
+      unawaited(SearchHistoryService.instance.record(trimmed));
+    }
+    widget.onSearchChanged(trimmed);
+    _searchFocusNode.unfocus();
+  }
 
   Future<void> _handleVisualSearch(BuildContext context) async {
     final visualResult = await showVisualSearchSheet(context);
@@ -311,7 +459,7 @@ class AppFilterToolbar extends StatelessWidget {
       visualResult.primaryColorName,
     ];
     final queryText = parts.join(' ').trim();
-    onSearchChanged(queryText);
+    _commitSearch(queryText);
   }
 
   void _handleVoiceSearch(BuildContext context) {
@@ -320,7 +468,24 @@ class AppFilterToolbar extends StatelessWidget {
       onResult: (spoken) {
         if (spoken.trim().isEmpty) return;
         ActiveVisualSearchStore.instance.clear();
-        onSearchChanged(spoken.trim());
+        _commitSearch(spoken.trim());
+      },
+      onIntentResult: (intent) {
+        if (intent.isEmpty) return;
+        ActiveVisualSearchStore.instance.clear();
+        final historyTerm = intent.buildQueryText(
+          includeColor: true,
+          includeSize: true,
+        );
+        if (widget.onVoiceIntent != null && intent.hasStructuredFilters) {
+          if (widget.enableSearchHistory && historyTerm.trim().length >= 2) {
+            unawaited(SearchHistoryService.instance.record(historyTerm.trim()));
+          }
+          widget.onVoiceIntent!(intent);
+          _searchFocusNode.unfocus();
+        } else {
+          _commitSearch(historyTerm);
+        }
       },
     );
   }
@@ -328,12 +493,13 @@ class AppFilterToolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final showStatsRow =
-        activeTags.isNotEmpty ||
-        hasActiveCustomization ||
-        (showCountWhenUnfiltered && totalCount != null);
+        widget.activeTags.isNotEmpty ||
+        widget.hasActiveCustomization ||
+        (widget.showCountWhenUnfiltered && widget.totalCount != null);
 
     return Padding(
-      padding: padding ??
+      padding:
+          widget.padding ??
           const EdgeInsets.fromLTRB(
             AppSpacing.md,
             AppSpacing.sm,
@@ -343,63 +509,135 @@ class AppFilterToolbar extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: AppSearchField(
-                  value: searchValue,
-                  hint: searchHint,
-                  onChanged: onSearchChanged,
+          TapRegion(
+            onTapOutside: (_) {
+              if (_searchFocusNode.hasFocus) {
+                _searchFocusNode.unfocus();
+              }
+            },
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: AppSearchField(
+                        value: widget.searchValue,
+                        hint: widget.searchHint,
+                        focusNode: _searchFocusNode,
+                        handleTapOutside: false,
+                        onChanged: (text) {
+                          widget.onSearchChanged(text);
+                          if (_isSearchFocused) {
+                            _scheduleSuggestions(text);
+                          }
+                        },
+                        onSubmitted: _commitSearch,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    ValueListenableBuilder<bool>(
+                      valueListenable:
+                          VoiceSearchFloatingOverlay.isActiveNotifier,
+                      builder: (context, isVoiceActive, _) {
+                        return _CircleToolbarButton(
+                          tooltip: 'بحث صوتي'.tr,
+                          icon: IconsaxPlusLinear.microphone_2,
+                          isActive: isVoiceActive,
+                          onTap: () => _handleVoiceSearch(context),
+                        );
+                      },
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    ValueListenableBuilder<VisualSearchQuery?>(
+                      valueListenable:
+                          ActiveVisualSearchStore.instance.currentQuery,
+                      builder: (context, visualQuery, _) {
+                        return _CircleToolbarButton(
+                          tooltip: 'بحث بالصورة'.tr,
+                          icon: AppIcons.camera,
+                          isActive:
+                              visualQuery != null &&
+                              widget.searchValue.trim().isNotEmpty,
+                          onTap: () => _handleVisualSearch(context),
+                        );
+                      },
+                    ),
+                    if (widget.onOpenSort != null &&
+                        widget.quickOptions.isEmpty &&
+                        widget.onOpenAdvancedFilter == null) ...[
+                      const SizedBox(width: AppSpacing.xs),
+                      _SortActionButton(
+                        label: widget.sortLabel,
+                        isDefaultSort: widget.isDefaultSort,
+                        onTap: widget.onOpenSort!,
+                      ),
+                    ],
+                    if (widget.onOpenAdvancedFilter != null) ...[
+                      const SizedBox(width: AppSpacing.xs),
+                      _FilterTriggerButton(
+                        activeCount: widget.activeFacetCount,
+                        onTap: widget.onOpenAdvancedFilter!,
+                      ),
+                    ],
+                  ],
                 ),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              ValueListenableBuilder<bool>(
-                valueListenable: VoiceSearchFloatingOverlay.isActiveNotifier,
-                builder: (context, isVoiceActive, _) {
-                  return _CircleToolbarButton(
-                    tooltip: 'بحث صوتي'.tr,
-                    icon: IconsaxPlusLinear.microphone_2,
-                    isActive: isVoiceActive,
-                    onTap: () => _handleVoiceSearch(context),
-                  );
-                },
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              ValueListenableBuilder<VisualSearchQuery?>(
-                valueListenable: ActiveVisualSearchStore.instance.currentQuery,
-                builder: (context, visualQuery, _) {
-                  return _CircleToolbarButton(
-                    tooltip: 'بحث بالصورة'.tr,
-                    icon: AppIcons.camera,
-                    isActive:
-                        visualQuery != null && searchValue.trim().isNotEmpty,
-                    onTap: () => _handleVisualSearch(context),
-                  );
-                },
-              ),
-              if (onOpenSort != null &&
-                  quickOptions.isEmpty &&
-                  onOpenAdvancedFilter == null) ...[
-                const SizedBox(width: AppSpacing.xs),
-                _SortActionButton(
-                  label: sortLabel,
-                  isDefaultSort: isDefaultSort,
-                  onTap: onOpenSort!,
-                ),
+                if (_hasSuggestionPanel)
+                  AnimatedSize(
+                    duration: AppMotion.fast,
+                    curve: AppMotion.curve,
+                    alignment: Alignment.topCenter,
+                    child: _isSearchFocused
+                        ? _InlineSearchSuggestionsPanel(
+                            query: widget.searchValue,
+                            enableHistory: widget.enableSearchHistory,
+                            showPopular: widget.showPopularSearches,
+                            hasRemoteFetcher: widget.onFetchSuggestions != null,
+                            loading: _loadingSuggestions,
+                            suggestions: _suggestions,
+                            onSelectQuery: _commitSearch,
+                            onSelectCategory: (cat) {
+                              _searchFocusNode.unfocus();
+                              if (widget.onCategorySuggestionTap != null) {
+                                widget.onCategorySuggestionTap!(cat);
+                              } else {
+                                _commitSearch(cat.name);
+                              }
+                            },
+                            onSelectShop: (shop) {
+                              _searchFocusNode.unfocus();
+                              if (widget.onShopSuggestionTap != null) {
+                                widget.onShopSuggestionTap!(shop);
+                              } else {
+                                _commitSearch(shop.name);
+                              }
+                            },
+                            onSelectProduct: (prod) {
+                              if (widget.enableSearchHistory &&
+                                  widget.searchValue.trim().length >= 2) {
+                                unawaited(
+                                  SearchHistoryService.instance.record(
+                                    widget.searchValue.trim(),
+                                  ),
+                                );
+                              }
+                              _searchFocusNode.unfocus();
+                              if (widget.onProductSuggestionTap != null) {
+                                widget.onProductSuggestionTap!(prod);
+                              } else {
+                                _commitSearch(prod.name);
+                              }
+                            },
+                          )
+                        : const SizedBox.shrink(),
+                  ),
               ],
-              if (onOpenAdvancedFilter != null) ...[
-                const SizedBox(width: AppSpacing.xs),
-                _FilterTriggerButton(
-                  activeCount: activeFacetCount,
-                  onTap: onOpenAdvancedFilter!,
-                ),
-              ],
-            ],
+            ),
           ),
           ValueListenableBuilder<VisualSearchQuery?>(
             valueListenable: ActiveVisualSearchStore.instance.currentQuery,
             builder: (context, visualQuery, _) {
-              if (visualQuery == null || searchValue.trim().isEmpty) {
+              if (visualQuery == null || widget.searchValue.trim().isEmpty) {
                 return const SizedBox.shrink();
               }
               return Padding(
@@ -444,7 +682,7 @@ class AppFilterToolbar extends StatelessWidget {
                         borderRadius: BorderRadius.circular(AppRadii.pill),
                         onTap: AppHaptics.action(() {
                           ActiveVisualSearchStore.instance.clear();
-                          onSearchChanged('');
+                          widget.onSearchChanged('');
                         }),
                         child: Padding(
                           padding: const EdgeInsets.all(4),
@@ -461,31 +699,31 @@ class AppFilterToolbar extends StatelessWidget {
               );
             },
           ),
-          if (quickOptions.isNotEmpty || onOpenSort != null) ...[
+          if (widget.quickOptions.isNotEmpty || widget.onOpenSort != null) ...[
             const SizedBox(height: AppSpacing.sm),
             SizedBox(
               height: ChipDesign.height,
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 children: [
-                  if (onOpenSort != null) ...[
+                  if (widget.onOpenSort != null) ...[
                     _SortPillChip(
-                      label: sortLabel ?? 'الأحدث',
-                      isActive: !isDefaultSort,
-                      onTap: onOpenSort!,
+                      label: widget.sortLabel ?? 'الأحدث',
+                      isActive: !widget.isDefaultSort,
+                      onTap: widget.onOpenSort!,
                     ),
-                    if (quickOptions.isNotEmpty)
+                    if (widget.quickOptions.isNotEmpty)
                       const SizedBox(width: AppSpacing.xs),
                   ],
-                  for (var i = 0; i < quickOptions.length; i++) ...[
+                  for (var i = 0; i < widget.quickOptions.length; i++) ...[
                     if (i > 0) const SizedBox(width: AppSpacing.xs),
-                    _QuickPillChip(option: quickOptions[i]),
+                    _QuickPillChip(option: widget.quickOptions[i]),
                   ],
                 ],
               ),
             ),
           ],
-          if (subQuickOptions.isNotEmpty) ...[
+          if (widget.subQuickOptions.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.xs),
             Container(
               padding: const EdgeInsets.symmetric(
@@ -501,26 +739,26 @@ class AppFilterToolbar extends StatelessWidget {
                 height: ChipDesign.height - 4,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
-                  itemCount: subQuickOptions.length,
+                  itemCount: widget.subQuickOptions.length,
                   separatorBuilder: (_, _) =>
                       const SizedBox(width: AppSpacing.xs),
                   itemBuilder: (_, index) => _SubQuickPillChip(
-                    option: subQuickOptions[index],
+                    option: widget.subQuickOptions[index],
                   ),
                 ),
               ),
             ),
           ],
-          if (activeTags.isNotEmpty) ...[
+          if (widget.activeTags.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.xs),
             SizedBox(
               height: 32,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
-                itemCount: activeTags.length,
+                itemCount: widget.activeTags.length,
                 separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
                 itemBuilder: (_, index) =>
-                    _ActiveFilterChipWidget(tag: activeTags[index]),
+                    _ActiveFilterChipWidget(tag: widget.activeTags[index]),
               ),
             ),
           ],
@@ -528,16 +766,16 @@ class AppFilterToolbar extends StatelessWidget {
             const SizedBox(height: AppSpacing.xs),
             Row(
               children: [
-                if (!showingSimilarFallback &&
-                    filteredCount != null &&
-                    totalCount != null)
+                if (!widget.showingSimilarFallback &&
+                    widget.filteredCount != null &&
+                    widget.totalCount != null)
                   Expanded(
                     child: Text(
-                      hasActiveCustomization
+                      widget.hasActiveCustomization
                           ? AppLang.tr(
-                              'عرض $filteredCount من $totalCount',
+                              'عرض ${widget.filteredCount} من ${widget.totalCount}',
                             )
-                          : AppLang.tr('إجمالي النتائج: $totalCount'),
+                          : AppLang.tr('إجمالي النتائج: ${widget.totalCount}'),
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: AppFont.semiBold,
@@ -545,10 +783,11 @@ class AppFilterToolbar extends StatelessWidget {
                       ),
                     ),
                   )
-                else if (!showingSimilarFallback && filteredCount != null)
+                else if (!widget.showingSimilarFallback &&
+                    widget.filteredCount != null)
                   Expanded(
                     child: Text(
-                      AppLang.tr('النتائج: $filteredCount'),
+                      AppLang.tr('النتائج: ${widget.filteredCount}'),
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: AppFont.semiBold,
@@ -558,11 +797,11 @@ class AppFilterToolbar extends StatelessWidget {
                   )
                 else
                   const Spacer(),
-                if (hasActiveCustomization && onClearAll != null)
+                if (widget.hasActiveCustomization && widget.onClearAll != null)
                   TextButton.icon(
                     onPressed: AppHaptics.action(() {
                       ActiveVisualSearchStore.instance.clear();
-                      onClearAll!();
+                      widget.onClearAll!();
                     }),
                     style: TextButton.styleFrom(
                       padding: const EdgeInsets.symmetric(
@@ -585,9 +824,482 @@ class AppFilterToolbar extends StatelessWidget {
               ],
             ),
           ],
-          if (showingSimilarFallback) const AppSimilarResultsBanner(),
+          if (widget.showingSimilarFallback) const AppSimilarResultsBanner(),
         ],
       ),
+    );
+  }
+}
+
+class _InlineSearchSuggestionsPanel extends StatelessWidget {
+  const _InlineSearchSuggestionsPanel({
+    required this.query,
+    required this.enableHistory,
+    required this.showPopular,
+    required this.hasRemoteFetcher,
+    required this.loading,
+    required this.suggestions,
+    required this.onSelectQuery,
+    required this.onSelectCategory,
+    required this.onSelectShop,
+    required this.onSelectProduct,
+  });
+
+  final String query;
+  final bool enableHistory;
+  final bool showPopular;
+  final bool hasRemoteFetcher;
+  final bool loading;
+  final SearchSuggestionsResult suggestions;
+  final ValueChanged<String> onSelectQuery;
+  final ValueChanged<SearchCategorySuggestion> onSelectCategory;
+  final ValueChanged<SearchShopSuggestion> onSelectShop;
+  final ValueChanged<SearchProductSuggestion> onSelectProduct;
+
+  @override
+  Widget build(BuildContext context) {
+    final trimmed = query.trim();
+    final isTyping = trimmed.length >= 2 && hasRemoteFetcher;
+
+    return ValueListenableBuilder<List<String>>(
+      valueListenable: SearchHistoryService.instance.history,
+      builder: (context, recentItems, _) {
+        if (!isTyping) {
+          final hasHistory = enableHistory && recentItems.isNotEmpty;
+          if (!hasHistory && !showPopular) return const SizedBox.shrink();
+
+          return Container(
+            margin: const EdgeInsets.only(top: AppSpacing.xs),
+            padding: const EdgeInsets.all(AppSpacing.sm),
+            decoration: BoxDecoration(
+              color: AppColors.white,
+              borderRadius: BorderRadius.circular(AppRadii.md),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (hasHistory) ...[
+                  Row(
+                    children: [
+                      Icon(AppIcons.search, size: 14, color: AppColors.iconMuted),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'عمليات البحث الأخيرة'.tr,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: AppFont.bold,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                      ),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(AppRadii.pill),
+                        onTap: AppHaptics.action(
+                          SearchHistoryService.instance.clear,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          child: Text(
+                            'مسح الكل'.tr,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: AppFont.bold,
+                              color: AppColors.primaryDark,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Wrap(
+                    spacing: AppSpacing.xs,
+                    runSpacing: AppSpacing.xs,
+                    children: [
+                      for (final term in recentItems)
+                        Container(
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceAlt,
+                            borderRadius: BorderRadius.circular(AppRadii.pill),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              InkWell(
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.pill,
+                                ),
+                                onTap: AppHaptics.action(
+                                  () => onSelectQuery(term),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsetsDirectional.fromSTEB(
+                                    10,
+                                    5,
+                                    6,
+                                    5,
+                                  ),
+                                  child: Text(
+                                    term,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: AppFont.medium,
+                                      color: AppColors.text,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              InkWell(
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.pill,
+                                ),
+                                onTap: AppHaptics.action(
+                                  () => SearchHistoryService.instance.remove(
+                                    term,
+                                  ),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsetsDirectional.fromSTEB(
+                                    2,
+                                    5,
+                                    8,
+                                    5,
+                                  ),
+                                  child: Icon(
+                                    AppIcons.close,
+                                    size: 13,
+                                    color: AppColors.iconMuted,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+                if (hasHistory && showPopular)
+                  const SizedBox(height: AppSpacing.sm),
+                if (showPopular) ...[
+                  Row(
+                    children: [
+                      Icon(
+                        AppIcons.sparkles,
+                        size: 14,
+                        color: AppColors.primaryDark,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'بحث شائع'.tr,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: AppFont.bold,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Wrap(
+                    spacing: AppSpacing.xs,
+                    runSpacing: AppSpacing.xs,
+                    children: [
+                      for (final term
+                          in SearchHistoryService.popularFashionTerms)
+                        InkWell(
+                          borderRadius: BorderRadius.circular(AppRadii.pill),
+                          onTap: AppHaptics.action(() => onSelectQuery(term)),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.primarySoft,
+                              borderRadius: BorderRadius.circular(
+                                AppRadii.pill,
+                              ),
+                              border: Border.all(
+                                color: AppColors.primaryBorder,
+                              ),
+                            ),
+                            child: Text(
+                              term.tr,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: AppFont.semiBold,
+                                color: AppColors.primaryDark,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          );
+        }
+
+        if (!loading && suggestions.isEmpty) {
+          return const SizedBox.shrink();
+        }
+
+        return Container(
+          margin: const EdgeInsets.only(top: AppSpacing.xs),
+          decoration: BoxDecoration(
+            color: AppColors.white,
+            borderRadius: BorderRadius.circular(AppRadii.md),
+            border: Border.all(color: AppColors.border),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (loading)
+                LinearProgressIndicator(
+                  minHeight: 2,
+                  color: AppColors.primary,
+                  backgroundColor: AppColors.primarySoft,
+                ),
+              if (suggestions.categories.isNotEmpty ||
+                  suggestions.shops.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.sm,
+                    AppSpacing.sm,
+                    AppSpacing.sm,
+                    AppSpacing.xs,
+                  ),
+                  child: Wrap(
+                    spacing: AppSpacing.xs,
+                    runSpacing: AppSpacing.xs,
+                    children: [
+                      for (final cat in suggestions.categories)
+                        InkWell(
+                          borderRadius: BorderRadius.circular(AppRadii.pill),
+                          onTap: AppHaptics.action(() => onSelectCategory(cat)),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.primarySoft,
+                              borderRadius: BorderRadius.circular(
+                                AppRadii.pill,
+                              ),
+                              border: Border.all(
+                                color: AppColors.primaryBorder,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  AppIcons.grid,
+                                  size: 13,
+                                  color: AppColors.primaryDark,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  cat.name,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: AppFont.bold,
+                                    color: AppColors.primaryDark,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      for (final shop in suggestions.shops)
+                        InkWell(
+                          borderRadius: BorderRadius.circular(AppRadii.pill),
+                          onTap: AppHaptics.action(() => onSelectShop(shop)),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.surfaceAlt,
+                              borderRadius: BorderRadius.circular(
+                                AppRadii.pill,
+                              ),
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  AppIcons.shop,
+                                  size: 13,
+                                  color: AppColors.icon,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  shop.name,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: AppFont.semiBold,
+                                    color: AppColors.text,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              for (final prod in suggestions.products.take(4))
+                InkWell(
+                  onTap: AppHaptics.action(() => onSelectProduct(prod)),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                      vertical: 7,
+                    ),
+                    child: Row(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(AppRadii.xs),
+                          child: SizedBox(
+                            width: 36,
+                            height: 36,
+                            child:
+                                prod.coverImage != null &&
+                                    prod.coverImage!.isNotEmpty
+                                ? AppNetworkImage(
+                                    prod.coverImage!,
+                                    fit: BoxFit.cover,
+                                  )
+                                : ColoredBox(
+                                    color: AppColors.surfaceAlt,
+                                    child: Icon(
+                                      AppIcons.garment,
+                                      size: 16,
+                                      color: AppColors.iconMuted,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                prod.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: AppFont.semiBold,
+                                  color: AppColors.text,
+                                ),
+                              ),
+                              if (prod.categoryName != null &&
+                                  prod.categoryName!.isNotEmpty)
+                                Text(
+                                  prod.categoryName!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: AppColors.textMuted,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                        if (prod.discountPercent > 0) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.errorSoft,
+                              borderRadius: BorderRadius.circular(
+                                AppRadii.pill,
+                              ),
+                            ),
+                            child: Text(
+                              '-${prod.discountPercent}%',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: AppFont.bold,
+                                color: AppColors.error,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        Text(
+                          AppFormat.price(prod.price),
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: AppFont.bold,
+                            color: AppColors.text,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              if (!suggestions.isEmpty)
+                InkWell(
+                  onTap: AppHaptics.action(() => onSelectQuery(trimmed)),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                      vertical: 9,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceSubtle,
+                      border: Border(
+                        top: BorderSide(color: AppColors.border),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          AppIcons.search,
+                          size: 14,
+                          color: AppColors.primaryDark,
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            '${'عرض كل النتائج لـ'.tr} "$trimmed"',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: AppFont.bold,
+                              color: AppColors.primaryDark,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

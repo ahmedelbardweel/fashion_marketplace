@@ -199,12 +199,35 @@ class CustomerHomeScreen extends ConsumerWidget {
                     return AppFilterToolbar(
                       searchValue: homeFilter.search ?? '',
                       searchHint: 'ابحث باسم المنتج، المتجر، اللون...',
+                      enableSearchHistory: true,
+                      showPopularSearches: true,
+                      onFetchSuggestions: ref
+                          .read(customerRepositoryProvider)
+                          .getSearchSuggestions,
+                      onProductSuggestionTap: (product) => context.push(
+                        AppRoutes.customerProductDetailsPath(product.id),
+                      ),
+                      onCategorySuggestionTap: (category) {
+                        ref
+                            .read(homeProductFilterProvider.notifier)
+                            .state = homeFilter.copyWith(
+                          categoryId: category.id,
+                          clearSearch: true,
+                        );
+                      },
+                      onShopSuggestionTap: (shop) => context.push(
+                        AppRoutes.customerShopProfilePath(shop.id),
+                      ),
                       onSearchChanged: (val) {
                         ref
                             .read(homeProductFilterProvider.notifier)
                             .state = val.isEmpty
                             ? homeFilter.copyWith(clearSearch: true)
                             : homeFilter.copyWith(search: val);
+                      },
+                      onVoiceIntent: (intent) {
+                        ref.read(homeProductFilterProvider.notifier).state =
+                            intent.applyToProductFilter(homeFilter);
                       },
                       quickOptions: homeQuick.mainOptions,
                       subQuickOptions: homeQuick.subOptions,

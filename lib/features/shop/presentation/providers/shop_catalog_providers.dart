@@ -193,12 +193,14 @@ class PaginatedShopProductsNotifier extends PaginatedListNotifier<ShopProduct> {
     _searchDebounce?.cancel();
 
     if (searchChanged && next.search.trim().isNotEmpty) {
-      _searchDebounce = Timer(const Duration(milliseconds: 350), () {
+      _searchDebounce = Timer(const Duration(milliseconds: 250), () {
         if (!mounted) return;
-        _resetForCurrentFilter();
+        _resetForCurrentFilter(preserveItems: state.items.isNotEmpty);
       });
     } else {
-      _resetForCurrentFilter();
+      _resetForCurrentFilter(
+        preserveItems: searchChanged && state.items.isNotEmpty,
+      );
     }
   }
 
@@ -209,7 +211,7 @@ class PaginatedShopProductsNotifier extends PaginatedListNotifier<ShopProduct> {
     _resetForCurrentFilter();
   }
 
-  void _resetForCurrentFilter() {
+  void _resetForCurrentFilter({bool preserveItems = false}) {
     final activeFilter = _filter;
     final activeOffer = _offerFilter;
     resetWithFetcher(
@@ -226,6 +228,7 @@ class PaginatedShopProductsNotifier extends PaginatedListNotifier<ShopProduct> {
         filter: activeFilter,
         offerFilter: activeOffer,
       ),
+      preserveItemsWhileLoading: preserveItems,
     );
   }
 

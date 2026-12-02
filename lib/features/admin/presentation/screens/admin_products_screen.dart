@@ -196,9 +196,13 @@ class _AdminProductsScreenState extends ConsumerState<AdminProductsScreen> {
               AppFilterToolbar(
                 searchValue: filter.search,
                 searchHint: 'ابحث باسم المنتج أو المحل...',
+                enableSearchHistory: true,
                 onSearchChanged: (val) =>
                     ref.read(adminProductFilterProvider.notifier).state =
                         filter.copyWith(search: val),
+                onVoiceIntent: (intent) =>
+                    ref.read(adminProductFilterProvider.notifier).state =
+                        intent.applyToAdminFilter(filter),
                 quickOptions: [
                   AppQuickFilterOption(
                     id: 'adm_prod_all',

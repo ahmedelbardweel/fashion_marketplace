@@ -269,16 +269,18 @@ class PaginatedCustomerProductsNotifier
     if (!visualChanged &&
         searchChanged &&
         (next.search?.trim().isNotEmpty ?? false)) {
-      _searchDebounce = Timer(const Duration(milliseconds: 350), () {
+      _searchDebounce = Timer(const Duration(milliseconds: 250), () {
         if (!mounted) return;
-        _resetForCurrentFilter();
+        _resetForCurrentFilter(preserveItems: state.items.isNotEmpty);
       });
     } else {
-      _resetForCurrentFilter();
+      _resetForCurrentFilter(
+        preserveItems: searchChanged && state.items.isNotEmpty,
+      );
     }
   }
 
-  void _resetForCurrentFilter() {
+  void _resetForCurrentFilter({bool preserveItems = false}) {
     final activeFilter = _filter;
     resetWithFetcher(
       _createFetcher(
@@ -293,6 +295,7 @@ class PaginatedCustomerProductsNotifier
         filter: activeFilter,
         limit: limit,
       ),
+      preserveItemsWhileLoading: preserveItems,
     );
   }
 
@@ -643,15 +646,15 @@ class PaginatedOffersNotifier extends PaginatedListNotifier<CustomerProduct> {
     _filter = next;
     _searchDebounce?.cancel();
     if (searchChanged && next.search.trim().isNotEmpty) {
-      _searchDebounce = Timer(const Duration(milliseconds: 350), () {
-        if (mounted) _reset();
+      _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+        if (mounted) _reset(preserveItems: state.items.isNotEmpty);
       });
     } else {
-      _reset();
+      _reset(preserveItems: searchChanged && state.items.isNotEmpty);
     }
   }
 
-  void _reset() {
+  void _reset({bool preserveItems = false}) {
     final active = _filter;
     resetWithFetcher(
       _createFetcher(_repository, active),
@@ -660,6 +663,7 @@ class PaginatedOffersNotifier extends PaginatedListNotifier<CustomerProduct> {
         search: active.search,
         limit: limit,
       ),
+      preserveItemsWhileLoading: preserveItems,
     );
   }
 

@@ -198,16 +198,18 @@ class PaginatedAdminProductsNotifier
     _searchDebounce?.cancel();
 
     if (searchChanged && next.search.trim().isNotEmpty) {
-      _searchDebounce = Timer(const Duration(milliseconds: 350), () {
+      _searchDebounce = Timer(const Duration(milliseconds: 250), () {
         if (!mounted) return;
-        _resetForCurrentFilter();
+        _resetForCurrentFilter(preserveItems: state.items.isNotEmpty);
       });
     } else {
-      _resetForCurrentFilter();
+      _resetForCurrentFilter(
+        preserveItems: searchChanged && state.items.isNotEmpty,
+      );
     }
   }
 
-  void _resetForCurrentFilter() {
+  void _resetForCurrentFilter({bool preserveItems = false}) {
     final activeFilter = _filter;
     resetWithFetcher(
       _createFetcher(
@@ -221,6 +223,7 @@ class PaginatedAdminProductsNotifier
         limit: limit,
         filter: activeFilter,
       ),
+      preserveItemsWhileLoading: preserveItems,
     );
   }
 

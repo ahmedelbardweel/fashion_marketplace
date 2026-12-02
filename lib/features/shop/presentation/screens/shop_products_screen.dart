@@ -513,9 +513,14 @@ class _ShopProductsScreenState extends ConsumerState<ShopProductsScreen> {
                     AppFilterToolbar(
                       searchValue: filter.search,
                       searchHint: 'ابحث باسم المنتج، التصنيف، اللون...',
+                      enableSearchHistory: true,
                       onSearchChanged: (val) {
                         ref.read(shopProductFilterProvider.notifier).state =
                             filter.copyWith(search: val);
+                      },
+                      onVoiceIntent: (intent) {
+                        ref.read(shopProductFilterProvider.notifier).state =
+                            intent.applyToShopFilter(filter);
                       },
                       sortLabel: filter.sort.labelAr,
                       isDefaultSort: filter.sort == ProductSortOption.newest,

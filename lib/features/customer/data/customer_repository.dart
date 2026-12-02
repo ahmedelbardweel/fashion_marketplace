@@ -16,6 +16,7 @@ import '../../../core/offline/local_database.dart';
 import '../../../core/offline/network_monitor_service.dart';
 import '../../../core/offline/offline_sync_engine.dart';
 import '../../../core/pagination/paginated_state.dart';
+import '../../../core/search/search_suggestions.dart';
 import '../../../core/search/smart_search_sheets.dart';
 import '../../../core/search/visual_search_service.dart';
 import '../../../core/utils/app_image_compressor.dart';
@@ -700,6 +701,46 @@ class CustomerRepository {
 
   DateTime? _catalogRpcUnavailableUntil;
   DateTime? _offersRpcUnavailableUntil;
+  DateTime? _suggestionsRpcUnavailableUntil;
+
+  /// Ultra-fast autocomplete suggestions (categories, shops, products) via
+  /// `get_search_suggestions` RPC (migration 054). Never throws into UI.
+  Future<SearchSuggestionsResult> getSearchSuggestions(
+    String query, {
+    int limit = 6,
+  }) async {
+    final trimmed = query.trim();
+    if (trimmed.length < 2) return SearchSuggestionsResult.empty;
+    if (_suggestionsRpcUnavailableUntil != null &&
+        DateTime.now().isBefore(_suggestionsRpcUnavailableUntil!)) {
+      return SearchSuggestionsResult.empty;
+    }
+
+    final cacheKey = 'customer:search_suggest:${trimmed.toLowerCase()}:$limit';
+    try {
+      return await _cache.fetchCached<SearchSuggestionsResult>(
+        cacheKey,
+        ttl: const Duration(seconds: 60),
+        loader: () async {
+          final raw = await _client.rpc(
+            'get_search_suggestions',
+            params: {'p_query': trimmed, 'p_limit': limit},
+          );
+          if (raw is! Map) return SearchSuggestionsResult.empty;
+          return SearchSuggestionsResult.fromMap(
+            Map<String, dynamic>.from(raw),
+          );
+        },
+      );
+    } catch (error) {
+      if (_isMissingRpcError(error)) {
+        _suggestionsRpcUnavailableUntil = DateTime.now().add(
+          const Duration(minutes: 10),
+        );
+      }
+      return SearchSuggestionsResult.empty;
+    }
+  }
 
   /// Active offers feed (server-side filtering + keyset cursor, migration 051).
   /// Falls back to a direct discounted-products query only if the RPC is not
@@ -2385,15 +2426,36 @@ class CustomerRepository {
       }
 
       try {
-        final row = await _client
-            .from('orders')
-            .select('''
+        Map<String, dynamic> row;
+        try {
+          row = Map<String, dynamic>.from(
+            await _client
+                .from('orders')
+                .select('''
           *,
           shops:shop_id(name, phone, city, address),
           items:order_items(*)
         ''')
-            .eq('id', orderId)
-            .single();
+                .eq('id', orderId)
+                .single(),
+          );
+        } catch (queryError) {
+          final isMissingPhoneCol =
+              (queryError is PostgrestException && queryError.code == '42703') ||
+              queryError.toString().contains('42703');
+          if (!isMissingPhoneCol) rethrow;
+          row = Map<String, dynamic>.from(
+            await _client
+                .from('orders')
+                .select('''
+          *,
+          shops:shop_id(name, city, address),
+          items:order_items(*)
+        ''')
+                .eq('id', orderId)
+                .single(),
+          );
+        }
 
         final map = asStringMap(row);
         final shopMap = row['shops'] is Map ? asStringMap(row['shops']) : null;

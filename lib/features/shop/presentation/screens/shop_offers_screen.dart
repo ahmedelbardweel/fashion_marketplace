@@ -917,6 +917,7 @@ class _ShopOffersScreenState extends ConsumerState<ShopOffersScreen> {
                     AppFilterToolbar(
                       searchValue: _search,
                       searchHint: 'ابحث باسم المنتج لإضافة عرض...',
+                      enableSearchHistory: true,
                       onSearchChanged: (val) =>
                           ref.read(shopOfferSearchProvider.notifier).state = ref
                               .read(shopOfferSearchProvider)

@@ -127,10 +127,29 @@ class _CustomerCatalogScreenState extends ConsumerState<CustomerCatalogScreen> {
             child: AppFilterToolbar(
               searchValue: filter.search ?? '',
               searchHint: 'بحث في الكتالوج، الماركة، اللون...',
+              enableSearchHistory: true,
+              showPopularSearches: true,
+              onFetchSuggestions: ref
+                  .read(customerRepositoryProvider)
+                  .getSearchSuggestions,
+              onProductSuggestionTap: (product) => context.push(
+                AppRoutes.customerProductDetailsPath(product.id),
+              ),
+              onCategorySuggestionTap: (category) {
+                ref.read(productFilterProvider.notifier).state = filter
+                    .copyWith(categoryId: category.id, clearSearch: true);
+              },
+              onShopSuggestionTap: (shop) => context.push(
+                AppRoutes.customerShopProfilePath(shop.id),
+              ),
               onSearchChanged: (value) {
                 ref.read(productFilterProvider.notifier).state = value.isEmpty
                     ? filter.copyWith(clearSearch: true)
                     : filter.copyWith(search: value);
+              },
+              onVoiceIntent: (intent) {
+                ref.read(productFilterProvider.notifier).state =
+                    intent.applyToProductFilter(filter);
               },
               quickOptions: catalogQuick.mainOptions,
               subQuickOptions: catalogQuick.subOptions,
