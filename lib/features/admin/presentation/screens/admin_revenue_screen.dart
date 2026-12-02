@@ -6,6 +6,7 @@ import '../../../../core/theme/app_design.dart';
 import '../../../../core/utils/media_picker.dart';
 import '../../../../core/utils/snackbar_utils.dart';
 import '../../../../core/utils/validators.dart';
+import '../../../../core/widgets/app_bar_circle_button.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
@@ -731,10 +732,10 @@ class _AdminRevenueScreenState extends ConsumerState<AdminRevenueScreen> {
     return AdminScaffold(
       title: 'الاشتراكات والكشف المالي'.tr,
       actions: [
-        IconButton(
+        AppBarCircleButton(
           tooltip: 'باقات الاشتراك'.tr,
-          onPressed: () => context.push(AppRoutes.adminSubscriptionPlans),
-          icon: Icon(AppIcons.wallet, color: AppBarDesign.iconColor),
+          icon: AppIcons.wallet,
+          onTap: () => context.push(AppRoutes.adminSubscriptionPlans),
         ),
       ],
       body: overviewAsync.skeletonWhen(

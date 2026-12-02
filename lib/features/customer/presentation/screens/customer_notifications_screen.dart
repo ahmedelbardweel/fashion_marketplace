@@ -6,8 +6,8 @@ import '../../../../core/notifications/notification_list_components.dart';
 import '../../../../core/notifications/notification_models.dart';
 import '../../../../core/notifications/push_notification_settings_card.dart';
 import '../../../../core/theme/app_design.dart';
-import '../../../../core/utils/app_haptics.dart';
 import '../../../../core/utils/snackbar_utils.dart';
+import '../../../../core/widgets/app_bar_circle_button.dart';
 import '../../../../core/widgets/app_empty.dart';
 import '../../../../core/widgets/app_filter_bar.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
@@ -43,10 +43,10 @@ class _CustomerNotificationsScreenState
       title: 'الإشعارات'.tr,
       actions: [
         if (visibleItems.isNotEmpty)
-          IconButton(
+          AppBarCircleButton(
             tooltip: 'تفريغ الإشعارات'.tr,
-            icon: Icon(AppIcons.delete, color: AppColors.icon, size: 20),
-            onPressed: AppHaptics.action(() async {
+            icon: AppIcons.delete,
+            onTap: () async {
               final ok = await confirmClearAllNotificationsSheet(context);
               if (!ok || !context.mounted) return;
               final ids = visibleItems.map((n) => n.id).toList();
@@ -54,14 +54,12 @@ class _CustomerNotificationsScreenState
               ref.read(readNotificationIdsProvider.notifier).markAllRead(ids);
               setState(_sessionUnreadIds.clear);
               showAppSnackBar(context, 'تم تفريغ جميع الإشعارات'.tr);
-            }),
+            },
           ),
-        IconButton(
+        AppBarCircleButton(
           tooltip: 'تخصيص أنواع الإشعارات'.tr,
-          icon: Icon(Icons.tune_rounded, color: AppColors.text, size: 21),
-          onPressed: AppHaptics.action(
-            () => showNotificationPreferencesSheet(context, ref),
-          ),
+          icon: Icons.tune_rounded,
+          onTap: () => showNotificationPreferencesSheet(context, ref),
         ),
       ],
       body: AppRefreshIndicator(

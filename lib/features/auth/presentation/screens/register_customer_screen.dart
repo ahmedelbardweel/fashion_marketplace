@@ -77,15 +77,7 @@ class _RegisterCustomerScreenState
     return Scaffold(
       appBar: AppBar(
         centerTitle: false,
-        titleSpacing: 0,
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const AppLogoMark(),
-            const SizedBox(width: AppSpacing.xs),
-            Flexible(child: Text('تسجيل مستخدم'.tr)),
-          ],
-        ),
+        title: Text('تسجيل مستخدم'.tr),
       ),
       body: SafeArea(
         child: SingleChildScrollView(

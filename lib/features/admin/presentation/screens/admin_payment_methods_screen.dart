@@ -6,6 +6,7 @@ import '../../../../core/theme/app_design.dart';
 import '../../../../core/utils/app_haptics.dart';
 import '../../../../core/utils/snackbar_utils.dart';
 import '../../../../core/utils/validators.dart';
+import '../../../../core/widgets/app_bar_circle_button.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
@@ -352,10 +353,10 @@ class _AdminPaymentMethodsScreenState
     return AdminScaffold(
       title: 'طرق الدفع والحوالات (غزة)'.tr,
       actions: [
-        IconButton(
+        AppBarCircleButton(
           tooltip: 'إضافة بنك أو محفظة'.tr,
-          onPressed: busy ? null : () => _openMethodSheet(),
-          icon: Icon(AppIcons.add, color: AppBarDesign.iconColor),
+          icon: AppIcons.add,
+          onTap: busy ? null : () => _openMethodSheet(),
         ),
       ],
       body: methodsAsync.skeletonWhen(

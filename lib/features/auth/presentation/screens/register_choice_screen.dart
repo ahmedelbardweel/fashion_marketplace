@@ -36,15 +36,7 @@ class RegisterChoiceScreen extends StatelessWidget {
       backgroundColor: AuthDesign.pageBackground,
       appBar: AppBar(
         centerTitle: false,
-        titleSpacing: 0,
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const AppLogoMark(),
-            const SizedBox(width: AppSpacing.xs),
-            Flexible(child: Text('إنشاء حساب'.tr)),
-          ],
-        ),
+        title: Text('إنشاء حساب'.tr),
         actions: [
           IconButton(
             tooltip: 'معلومات الحسابات'.tr,

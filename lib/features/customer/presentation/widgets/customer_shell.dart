@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_design.dart';
+import '../../../../core/widgets/app_bar_circle_button.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../router/routes.dart';
 import '../providers/customer_providers.dart';
@@ -54,19 +55,15 @@ class CustomerAppBar extends ConsumerWidget implements PreferredSizeWidget {
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
               child: Row(
                 children: [
-                  if (canPop)
-                    IconButton(
-                      onPressed: AppHaptics.action(
-                        () => Navigator.of(context).maybePop(),
-                      ),
-                      icon: Icon(
-                        AppIcons.back,
-                        color: AppBarDesign.iconColor,
-                      ),
+                  if (canPop) ...[
+                    AppBarCircleButton(
                       tooltip: 'رجوع'.tr,
+                      icon: AppIcons.back,
+                      onTap: () => Navigator.of(context).maybePop(),
                     ),
-                  const AppLogoMark(),
-                  const SizedBox(width: AppSpacing.xs),
+                    const SizedBox(width: AppSpacing.xs),
+                  ] else
+                    const SizedBox(width: AppSpacing.xs),
                   Expanded(
                     child:
                         titleWidget ??
@@ -82,42 +79,32 @@ class CustomerAppBar extends ConsumerWidget implements PreferredSizeWidget {
                         ),
                   ),
                   const SizedBox(width: AppSpacing.xs),
-                  ...?actions,
-                  if (compareCount > 0)
-                    IconButton(
+                  if (actions != null)
+                    for (final action in actions!) ...[
+                      action,
+                      const SizedBox(width: 6),
+                    ],
+                  if (compareCount > 0) ...[
+                    AppBarCircleButton(
                       tooltip: 'مقارنة المنتجات'.tr,
-                      icon: Badge(
-                        label: Text('$compareCount'),
-                        backgroundColor: AppBarDesign.badgeBackground,
-                        textColor: AppBarDesign.badgeText,
-                        child: Icon(
-                          AppIcons.compare,
-                          color: AppBarDesign.iconColor,
-                        ),
-                      ),
-                      onPressed: AppHaptics.action(
-                        () => context.push(AppRoutes.customerCompare),
-                      ),
+                      icon: AppIcons.compare,
+                      badgeCount: compareCount,
+                      onTap: () => context.push(AppRoutes.customerCompare),
                     ),
-                  IconButton(
+                    const SizedBox(width: 6),
+                  ],
+                  AppBarCircleButton(
                     tooltip: 'الإشعارات'.tr,
-                    icon: _BadgedAppBarIcon(
-                      icon: AppIcons.bell,
-                      count: unreadNotificationsCount,
-                    ),
-                    onPressed: AppHaptics.action(
-                      () => context.push(AppRoutes.customerNotifications),
-                    ),
+                    icon: AppIcons.bell,
+                    badgeCount: unreadNotificationsCount,
+                    onTap: () => context.push(AppRoutes.customerNotifications),
                   ),
-                  IconButton(
+                  const SizedBox(width: 6),
+                  AppBarCircleButton(
                     tooltip: 'سلة المشتريات'.tr,
-                    icon: _BadgedAppBarIcon(
-                      icon: AppIcons.bag,
-                      count: cartCount,
-                    ),
-                    onPressed: AppHaptics.action(
-                      () => context.push(AppRoutes.customerCart),
-                    ),
+                    icon: AppIcons.bag,
+                    badgeCount: cartCount,
+                    onTap: () => context.push(AppRoutes.customerCart),
                   ),
                 ],
               ),
@@ -125,25 +112,6 @@ class CustomerAppBar extends ConsumerWidget implements PreferredSizeWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _BadgedAppBarIcon extends StatelessWidget {
-  const _BadgedAppBarIcon({required this.icon, required this.count});
-
-  final IconData icon;
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final iconWidget = Icon(icon, color: AppBarDesign.iconColor);
-    if (count <= 0) return iconWidget;
-    return Badge(
-      label: Text(count > 99 ? '99+' : '$count'),
-      backgroundColor: AppBarDesign.badgeBackground,
-      textColor: AppBarDesign.badgeText,
-      child: iconWidget,
     );
   }
 }

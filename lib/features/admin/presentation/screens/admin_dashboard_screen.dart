@@ -1,9 +1,9 @@
-import 'package:fashion_marketplace/core/utils/app_haptics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_design.dart';
+import '../../../../core/widgets/app_bar_circle_button.dart';
 import '../../../../core/widgets/app_empty.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/app_skeleton.dart';
@@ -58,12 +58,10 @@ class AdminDashboardScreen extends ConsumerWidget {
             child: DecartCreditsAppBarChip(),
           ),
         ),
-        IconButton(
+        AppBarCircleButton(
           tooltip: 'الإشعارات'.tr,
-          onPressed: AppHaptics.action(
-            () => context.push(AppRoutes.adminNotifications),
-          ),
-          icon: Icon(AppIcons.bell, color: AppBarDesign.iconColor),
+          icon: AppIcons.bell,
+          onTap: () => context.push(AppRoutes.adminNotifications),
         ),
       ],
       body: AppRefreshIndicator(

@@ -78,15 +78,7 @@ class _RegisterShopScreenState extends ConsumerState<RegisterShopScreen> {
     return Scaffold(
       appBar: AppBar(
         centerTitle: false,
-        titleSpacing: 0,
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const AppLogoMark(),
-            const SizedBox(width: AppSpacing.xs),
-            Flexible(child: Text('تسجيل محل'.tr)),
-          ],
-        ),
+        title: Text('تسجيل محل'.tr),
       ),
       body: SafeArea(
         child: SingleChildScrollView(

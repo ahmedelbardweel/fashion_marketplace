@@ -222,20 +222,10 @@ class _VerifyEmailOtpScreenState extends ConsumerState<VerifyEmailOtpScreen>
     return Scaffold(
       appBar: AppBar(
         centerTitle: false,
-        titleSpacing: 0,
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const AppLogoMark(),
-            const SizedBox(width: AppSpacing.xs),
-            Flexible(
-              child: Text(
-                widget.isLogin
-                    ? 'تأكيد تسجيل الدخول'.tr
-                    : 'تأكيد البريد الإلكتروني'.tr,
-              ),
-            ),
-          ],
+        title: Text(
+          widget.isLogin
+              ? 'تأكيد تسجيل الدخول'.tr
+              : 'تأكيد البريد الإلكتروني'.tr,
         ),
       ),
       body: SafeArea(

@@ -63,14 +63,7 @@ class RoleShell extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         centerTitle: false,
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const AppLogoMark(),
-            const SizedBox(width: AppSpacing.xs),
-            Flexible(child: Text(title)),
-          ],
-        ),
+        title: Text(title),
         actions: [
           TextButton(
             onPressed: AppHaptics.action(() => _confirmLogout(context, ref)),

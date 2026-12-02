@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../core/theme/app_design.dart';
+import '../../../../core/widgets/app_bar_circle_button.dart';
 import '../../../../core/widgets/app_empty.dart';
 import 'admin_bottom_nav.dart';
 
@@ -40,53 +41,41 @@ class AdminAppBar extends StatelessWidget implements PreferredSizeWidget {
       shape: Border(
         bottom: BorderSide(color: AppBarDesign.borderColor, width: 1),
       ),
+      automaticallyImplyLeading: false,
       leading: canPop
-          ? IconButton(
-              tooltip: 'رجوع'.tr,
-              onPressed: AppHaptics.action(
-                () => Navigator.of(context).maybePop(),
+          ? Padding(
+              padding: const EdgeInsetsDirectional.only(start: AppSpacing.sm),
+              child: AppBarCircleButton(
+                tooltip: 'رجوع'.tr,
+                icon: AppIcons.back,
+                onTap: () => Navigator.of(context).maybePop(),
               ),
-              icon: Icon(AppIcons.back, color: AppBarDesign.iconColor),
             )
-          : const Padding(
-              padding: EdgeInsetsDirectional.only(start: AppSpacing.sm),
-              child: Center(child: AppLogoMark()),
-            ),
-      leadingWidth: canPop ? 56 : 48,
-      titleSpacing: canPop ? 0 : AppSpacing.xs,
+          : null,
+      leadingWidth: canPop ? 56 : null,
+      titleSpacing: canPop ? AppSpacing.xs : AppSpacing.md,
       centerTitle: false,
-      title: titleWidget != null
-          ? Row(
-              children: [
-                if (canPop) ...[
-                  const AppLogoMark(),
-                  const SizedBox(width: AppSpacing.xs),
-                ],
-                Expanded(child: titleWidget!),
-              ],
-            )
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (canPop) ...[
-                  const AppLogoMark(),
-                  const SizedBox(width: AppSpacing.xs),
-                ],
-                Flexible(
-                  child: Text(
-                    AppLang.tr(title),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: AppBarDesign.titleSize,
-                      fontWeight: AppBarDesign.titleWeight,
-                      color: AppBarDesign.titleColor,
-                    ),
-                  ),
-                ),
-              ],
+      title:
+          titleWidget ??
+          Text(
+            AppLang.tr(title),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: AppBarDesign.titleSize,
+              fontWeight: AppBarDesign.titleWeight,
+              color: AppBarDesign.titleColor,
             ),
-      actions: actions,
+          ),
+      actions: actions == null || actions!.isEmpty
+          ? null
+          : [
+              for (final action in actions!) ...[
+                action,
+                const SizedBox(width: 6),
+              ],
+              const SizedBox(width: AppSpacing.xs),
+            ],
     );
   }
 }

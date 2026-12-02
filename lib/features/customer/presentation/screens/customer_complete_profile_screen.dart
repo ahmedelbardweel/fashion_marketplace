@@ -85,14 +85,7 @@ class _CustomerCompleteProfileScreenState
     return Scaffold(
       appBar: AppBar(
         centerTitle: false,
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const AppLogoMark(),
-            const SizedBox(width: AppSpacing.xs),
-            Flexible(child: Text('إكمال الملف الشخصي'.tr)),
-          ],
-        ),
+        title: Text('إكمال الملف الشخصي'.tr),
         automaticallyImplyLeading: false,
         actions: [
           TextButton(

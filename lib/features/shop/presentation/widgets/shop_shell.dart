@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_design.dart';
+import '../../../../core/widgets/app_bar_circle_button.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_empty.dart';
@@ -50,62 +51,49 @@ class ShopAppBar extends ConsumerWidget implements PreferredSizeWidget {
       scrolledUnderElevation: 0,
       systemOverlayStyle: overlayStyle,
       shape: Border(bottom: BorderSide(color: AppBarDesign.borderColor)),
+      automaticallyImplyLeading: false,
       leading: canPop
-          ? IconButton(
-              tooltip: 'رجوع'.tr,
-              onPressed: AppHaptics.action(
-                () => Navigator.of(context).maybePop(),
+          ? Padding(
+              padding: const EdgeInsetsDirectional.only(start: AppSpacing.sm),
+              child: AppBarCircleButton(
+                tooltip: 'رجوع'.tr,
+                icon: AppIcons.back,
+                onTap: () => Navigator.of(context).maybePop(),
               ),
-              icon: Icon(AppIcons.back, color: AppBarDesign.iconColor),
             )
-          : const Padding(
-              padding: EdgeInsetsDirectional.only(start: AppSpacing.sm),
-              child: Center(child: AppLogoMark()),
-            ),
-      leadingWidth: canPop ? 56 : 48,
-      titleSpacing: canPop ? 0 : AppSpacing.xs,
+          : null,
+      leadingWidth: canPop ? 56 : null,
+      titleSpacing: canPop ? AppSpacing.xs : AppSpacing.md,
       centerTitle: false,
-      title: titleWidget != null
-          ? Row(
-              children: [
-                if (canPop) ...[
-                  const AppLogoMark(),
-                  const SizedBox(width: AppSpacing.xs),
-                ],
-                Expanded(child: titleWidget!),
-              ],
-            )
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (canPop) ...[
-                  const AppLogoMark(),
-                  const SizedBox(width: AppSpacing.xs),
-                ],
-                Flexible(
-                  child: Text(
-                    AppLang.tr(title),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: AppBarDesign.titleSize,
-                      fontWeight: AppBarDesign.titleWeight,
-                      color: AppBarDesign.titleColor,
-                    ),
-                  ),
-                ),
-              ],
+      title:
+          titleWidget ??
+          Text(
+            AppLang.tr(title),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: AppBarDesign.titleSize,
+              fontWeight: AppBarDesign.titleWeight,
+              color: AppBarDesign.titleColor,
             ),
-      actions: [
-        ...?actions,
-        if (showNotifications)
-          IconButton(
-            tooltip: 'الإشعارات'.tr,
-            onPressed: AppHaptics.action(
-              () => context.push(AppRoutes.shopNotifications),
-            ),
-            icon: _ShopBadgedIcon(icon: AppIcons.bell, count: unreadCount),
           ),
+      actions: [
+        if (actions != null)
+          for (final action in actions!) ...[
+            action,
+            const SizedBox(width: 6),
+          ],
+        if (showNotifications) ...[
+          AppBarCircleButton(
+            tooltip: 'الإشعارات'.tr,
+            icon: AppIcons.bell,
+            badgeCount: unreadCount,
+            onTap: () => context.push(AppRoutes.shopNotifications),
+          ),
+          const SizedBox(width: 6),
+        ],
+        if (showNotifications || (actions != null && actions!.isNotEmpty))
+          const SizedBox(width: AppSpacing.xs),
       ],
     );
   }
