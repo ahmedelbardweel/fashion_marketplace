@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../config/supabase_config.dart';
+import '../../../core/banners/banner_style_config.dart';
 import '../../../core/cache/app_memory_cache.dart';
 import '../../../core/filtering/filter_models.dart';
 import '../../../core/network/network_guard.dart';
@@ -258,27 +259,55 @@ class ShopCatalogRepository {
     bool isActive = true,
     String? ctaLabel,
     String? id,
+    BannerStyleConfig styleConfig = BannerStyleConfig.defaults,
+    BannerTargetType targetType = BannerTargetType.defaultAction,
+    String? targetId,
+    BannerAudienceStyle audienceStyle = BannerAudienceStyle.all,
+    DateTime? startsAt,
+    DateTime? endsAt,
   }) async {
     final cleanSubtitle = subtitle?.trim();
     final cleanImage = imagePath?.trim();
     final cleanCta = ctaLabel?.trim();
-    final result = await _client.rpc(
-      'shop_upsert_banner',
-      params: {
-        'p_title': title.trim(),
-        'p_subtitle': (cleanSubtitle == null || cleanSubtitle.isEmpty)
-            ? null
-            : cleanSubtitle,
-        'p_image_path': (cleanImage == null || cleanImage.isEmpty)
-            ? null
-            : cleanImage,
-        'p_is_active': isActive,
-        'p_cta_label': (cleanCta == null || cleanCta.isEmpty)
-            ? 'تصفح المحل'
-            : cleanCta,
-        'p_id': id,
-      },
-    );
+    final cleanTargetId = targetId?.trim();
+    final baseParams = <String, dynamic>{
+      'p_title': title.trim(),
+      'p_subtitle': (cleanSubtitle == null || cleanSubtitle.isEmpty)
+          ? null
+          : cleanSubtitle,
+      'p_image_path': (cleanImage == null || cleanImage.isEmpty)
+          ? null
+          : cleanImage,
+      'p_is_active': isActive,
+      'p_cta_label': (cleanCta == null || cleanCta.isEmpty)
+          ? 'تصفح المحل'
+          : cleanCta,
+      'p_id': id,
+    };
+    dynamic result;
+    try {
+      result = await _client.rpc(
+        'shop_upsert_banner',
+        params: {
+          ...baseParams,
+          'p_style_config': styleConfig.toMap(),
+          'p_target_type': targetType.key,
+          'p_target_id': (cleanTargetId == null || cleanTargetId.isEmpty)
+              ? null
+              : cleanTargetId,
+          'p_audience_style': audienceStyle.key,
+          'p_starts_at': startsAt?.toUtc().toIso8601String(),
+          'p_ends_at': endsAt?.toUtc().toIso8601String(),
+        },
+      );
+    } on PostgrestException catch (e) {
+      final isLegacySignature =
+          e.code == 'PGRST202' ||
+          e.code == '42883' ||
+          e.message.contains('shop_upsert_banner');
+      if (!isLegacySignature) rethrow;
+      result = await _client.rpc('shop_upsert_banner', params: baseParams);
+    }
     final banner = AdminBanner.fromMap(asStringMap(result));
     unawaited(_localDb.saveBanners([banner]));
     return banner;

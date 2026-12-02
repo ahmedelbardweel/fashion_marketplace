@@ -1,6 +1,8 @@
 import 'dart:convert';
 
+import '../../../../core/banners/banner_style_config.dart';
 import '../../../../core/notifications/notification_models.dart';
+import '../../../../core/theme/app_design.dart';
 
 class CatalogCategory {
   const CatalogCategory({
@@ -342,6 +344,12 @@ class AdminBanner {
     this.shopId,
     this.isAutoOffer = false,
     this.ctaLabel,
+    this.styleConfig = BannerStyleConfig.defaults,
+    this.targetType = BannerTargetType.defaultAction,
+    this.targetId,
+    this.audienceStyle = BannerAudienceStyle.all,
+    this.startsAt,
+    this.endsAt,
   });
 
   final String id;
@@ -353,10 +361,42 @@ class AdminBanner {
   final String? shopId;
   final bool isAutoOffer;
   final String? ctaLabel;
+  final BannerStyleConfig styleConfig;
+  final BannerTargetType targetType;
+  final String? targetId;
+  final BannerAudienceStyle audienceStyle;
+  final DateTime? startsAt;
+  final DateTime? endsAt;
 
   bool get isShopBanner => shopId != null && shopId!.trim().isNotEmpty;
 
+  bool get hasSchedule => startsAt != null || endsAt != null;
+
+  bool isWithinSchedule({DateTime? now}) {
+    final current = now ?? DateTime.now();
+    if (startsAt != null && current.isBefore(startsAt!)) return false;
+    if (endsAt != null && current.isAfter(endsAt!)) return false;
+    return true;
+  }
+
+  bool isVisibleToCustomer({
+    required AppBrandStyle currentBrandStyle,
+    DateTime? now,
+  }) {
+    if (!isActive) return false;
+    if (!isWithinSchedule(now: now)) return false;
+    return audienceStyle.matches(currentBrandStyle);
+  }
+
   factory AdminBanner.fromMap(Map<String, dynamic> map) {
+    DateTime? parseDt(dynamic raw) {
+      if (raw is DateTime) return raw;
+      if (raw is String && raw.trim().isNotEmpty) {
+        return DateTime.tryParse(raw.trim());
+      }
+      return null;
+    }
+
     return AdminBanner(
       id: map['id'] as String,
       title: map['title'] as String? ?? '',
@@ -367,6 +407,16 @@ class AdminBanner {
       shopId: map['shop_id'] as String?,
       isAutoOffer: map['is_auto_offer'] as bool? ?? false,
       ctaLabel: map['cta_label'] as String?,
+      styleConfig: BannerStyleConfig.fromMap(map['style_config']),
+      targetType: BannerTargetType.fromKey(map['target_type'] as String?),
+      targetId: (map['target_id'] as String?)?.trim().isEmpty == true
+          ? null
+          : map['target_id'] as String?,
+      audienceStyle: BannerAudienceStyle.fromKey(
+        map['audience_style'] as String?,
+      ),
+      startsAt: parseDt(map['starts_at']),
+      endsAt: parseDt(map['ends_at']),
     );
   }
 }

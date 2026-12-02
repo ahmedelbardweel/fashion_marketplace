@@ -4,11 +4,12 @@ import 'package:fashion_marketplace/core/utils/app_haptics.dart';
 import 'package:flutter/material.dart';
 
 import '../../features/admin/domain/models/catalog_models.dart';
+import '../banners/banner_style_config.dart';
 import '../theme/app_design.dart';
 import 'app_skeleton.dart';
 
-/// Full-width promotional banner carousel shared between Customer Home and
-/// Shop Dashboard live preview so shop owners see the exact customer appearance.
+/// Full-width or framed promotional banner carousel shared between Customer
+/// Home, Shop Dashboard, and Admin Dashboard.
 class PromoBannerCarousel extends StatefulWidget {
   const PromoBannerCarousel({
     super.key,
@@ -81,184 +82,21 @@ class _PromoBannerCarouselState extends State<PromoBannerCarousel> {
             itemCount: widget.banners.length,
             onPageChanged: (i) => setState(() => _index = i),
             itemBuilder: (context, index) {
-              final isSkeleton = AppSkeleton.isActive(context);
               final b = widget.banners[index];
-              final hasImage =
-                  !isSkeleton &&
-                  b.imagePath != null &&
-                  b.imagePath!.trim().isNotEmpty;
-              return Material(
-                color: isSkeleton
-                    ? SkeletonDesign.base
-                    : HomeDesign.bannerBackground,
-                borderRadius: BorderRadius.zero,
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: AppHaptics.action(() => widget.onBannerTap(b)),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      if (hasImage) ...[
-                        AppNetworkImage(
-                          b.imagePath!,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                        ),
-                        const DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: AlignmentDirectional.centerStart,
-                              end: AlignmentDirectional.centerEnd,
-                              colors: [Color(0xB8000000), Color(0x4D000000)],
-                            ),
-                          ),
-                        ),
-                      ] else if (!isSkeleton) ...[
-                        PositionedDirectional(
-                          end: -28,
-                          top: -28,
-                          child: Container(
-                            width: 140,
-                            height: 140,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: AppPalette.white.withValues(alpha: 0.10),
-                            ),
-                          ),
-                        ),
-                        PositionedDirectional(
-                          end: 40,
-                          bottom: -40,
-                          child: Container(
-                            width: 110,
-                            height: 110,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: AppPalette.white.withValues(alpha: 0.08),
-                            ),
-                          ),
-                        ),
-                      ],
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.lg,
-                          vertical: AppSpacing.md,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Flexible(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: isSkeleton
-                                          ? SkeletonDesign.highlight
-                                          : AppPalette.white.withValues(
-                                              alpha: 0.18,
-                                            ),
-                                      borderRadius: BorderRadius.circular(
-                                        AppRadii.pill,
-                                      ),
-                                    ),
-                                    child: Text(
-                                      (b.isShopBanner && b.isAutoOffer
-                                              ? 'عروض المحل'
-                                              : 'عرض خاص')
-                                          .tr,
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: AppFont.bold,
-                                        color: HomeDesign.bannerTitle,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: AppSpacing.xs),
-                                  Flexible(
-                                    child: Text(
-                                      b.title.tr,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: HomeDesign.bannerTitleSize,
-                                        fontWeight:
-                                            HomeDesign.bannerTitleWeight,
-                                        color: HomeDesign.bannerTitle,
-                                        height: 1.2,
-                                      ),
-                                    ),
-                                  ),
-                                  if (b.subtitle != null &&
-                                      b.subtitle!.trim().isNotEmpty) ...[
-                                    const SizedBox(height: 4),
-                                    Flexible(
-                                      child: Text(
-                                        b.subtitle!.tr,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: AppFont.medium,
-                                          color: HomeDesign.bannerSubtitle,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: AppSpacing.xs),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 7,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isSkeleton
-                                    ? SkeletonDesign.highlight
-                                    : HomeDesign.bannerButtonBackground,
-                                borderRadius: BorderRadius.circular(
-                                  AppRadii.pill,
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    (b.ctaLabel != null &&
-                                                b.ctaLabel!.trim().isNotEmpty
-                                            ? b.ctaLabel!.trim()
-                                            : (b.isShopBanner
-                                                  ? 'تصفح المحل'
-                                                  : 'تسوق الآن'))
-                                        .tr,
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: AppFont.bold,
-                                      color: HomeDesign.bannerButtonText,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Icon(
-                                    AppIcons.arrowForward,
-                                    size: 14,
-                                    color: HomeDesign.bannerButtonText,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
+              final isFramed = b.styleConfig.layout == BannerLayoutStyle.framed;
+              return Padding(
+                padding: isFramed
+                    ? const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                        vertical: AppSpacing.xs,
+                      )
+                    : EdgeInsets.zero,
+                child: PromoBannerSlideCard(
+                  banner: b,
+                  borderRadius: isFramed
+                      ? BorderRadius.circular(AppRadii.lg)
+                      : BorderRadius.zero,
+                  onTap: () => widget.onBannerTap(b),
                 ),
               );
             },
@@ -294,5 +132,298 @@ class _PromoBannerCarouselState extends State<PromoBannerCarousel> {
         ],
       ],
     );
+  }
+}
+
+/// Single pixel-accurate banner renderer shared across Customer Home,
+/// Banner Management Cards, and the Live Editor Preview.
+class PromoBannerSlideCard extends StatelessWidget {
+  const PromoBannerSlideCard({
+    super.key,
+    required this.banner,
+    this.height,
+    this.borderRadius = BorderRadius.zero,
+    this.fallbackBadgeLabel,
+    this.onTap,
+  });
+
+  final AdminBanner banner;
+  final double? height;
+  final BorderRadius borderRadius;
+  final String? fallbackBadgeLabel;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isSkeleton = AppSkeleton.isActive(context);
+    final cfg = banner.styleConfig;
+    final hasImage =
+        !isSkeleton &&
+        banner.imagePath != null &&
+        banner.imagePath!.trim().isNotEmpty;
+    final isImageOnly = cfg.layout == BannerLayoutStyle.imageOnly && hasImage;
+    final isCentered = cfg.layout == BannerLayoutStyle.centered;
+    final gradientColors = cfg.colorPreset.gradientColors();
+
+    final badgeLabel =
+        (cfg.badgeText != null && cfg.badgeText!.trim().isNotEmpty)
+        ? cfg.badgeText!.trim()
+        : (fallbackBadgeLabel != null && fallbackBadgeLabel!.trim().isNotEmpty)
+        ? fallbackBadgeLabel!.trim()
+        : (banner.isShopBanner && banner.isAutoOffer
+              ? 'عروض المحل'
+              : 'عرض خاص');
+
+    final ctaText =
+        (banner.ctaLabel != null && banner.ctaLabel!.trim().isNotEmpty)
+        ? banner.ctaLabel!.trim()
+        : (banner.isShopBanner ? 'تصفح المحل' : 'تسوق الآن');
+
+    final Color ctaBg;
+    final Color ctaFg;
+    final Border? ctaBorder;
+    switch (cfg.ctaStyle) {
+      case BannerCtaStyle.solidWhite:
+        ctaBg = isSkeleton
+            ? SkeletonDesign.highlight
+            : HomeDesign.bannerButtonBackground;
+        ctaFg = HomeDesign.bannerButtonText;
+        ctaBorder = null;
+      case BannerCtaStyle.glass:
+        ctaBg = AppPalette.white.withValues(alpha: 0.22);
+        ctaFg = AppPalette.white;
+        ctaBorder = Border.all(
+          color: AppPalette.white.withValues(alpha: 0.45),
+        );
+      case BannerCtaStyle.brand:
+        ctaBg = AppColors.primary;
+        ctaFg = AppColors.onPrimary;
+        ctaBorder = null;
+    }
+
+    Widget content = Material(
+      color: isSkeleton ? SkeletonDesign.base : gradientColors.first,
+      borderRadius: borderRadius,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap == null ? null : AppHaptics.action(onTap!),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            // Background: photo or sleek custom preset gradient
+            if (hasImage) ...[
+              AppNetworkImage(
+                banner.imagePath!,
+                fit: BoxFit.cover,
+                alignment: cfg.imageFocus.alignment,
+                errorBuilder: (_, _, _) => DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: AlignmentDirectional.topStart,
+                      end: AlignmentDirectional.bottomEnd,
+                      colors: gradientColors,
+                    ),
+                  ),
+                ),
+              ),
+              if (!isImageOnly &&
+                  cfg.overlayStrength != BannerOverlayStrength.none)
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: isCentered
+                          ? Alignment.topCenter
+                          : AlignmentDirectional.centerStart,
+                      end: isCentered
+                          ? Alignment.bottomCenter
+                          : AlignmentDirectional.centerEnd,
+                      colors: isCentered
+                          ? [
+                              Colors.black.withValues(
+                                alpha: cfg.overlayStrength.endAlpha,
+                              ),
+                              Colors.black.withValues(
+                                alpha: cfg.overlayStrength.startAlpha,
+                              ),
+                            ]
+                          : [
+                              Colors.black.withValues(
+                                alpha: cfg.overlayStrength.startAlpha,
+                              ),
+                              Colors.black.withValues(
+                                alpha: cfg.overlayStrength.endAlpha,
+                              ),
+                            ],
+                    ),
+                  ),
+                ),
+            ] else if (!isSkeleton) ...[
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: AlignmentDirectional.topStart,
+                    end: AlignmentDirectional.bottomEnd,
+                    colors: gradientColors,
+                  ),
+                ),
+              ),
+              PositionedDirectional(
+                end: -28,
+                top: -28,
+                child: Container(
+                  width: 140,
+                  height: 140,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: AppPalette.white.withValues(alpha: 0.10),
+                  ),
+                ),
+              ),
+              PositionedDirectional(
+                end: 40,
+                bottom: -40,
+                child: Container(
+                  width: 110,
+                  height: 110,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: AppPalette.white.withValues(alpha: 0.08),
+                  ),
+                ),
+              ),
+            ],
+
+            // Foreground Typography & CTA (omitted completely for clean Image-Only banners)
+            if (!isImageOnly)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.lg,
+                  vertical: AppSpacing.md,
+                ),
+                child: Column(
+                  crossAxisAlignment: isCentered
+                      ? CrossAxisAlignment.center
+                      : CrossAxisAlignment.start,
+                  mainAxisAlignment: isCentered
+                      ? MainAxisAlignment.center
+                      : MainAxisAlignment.spaceBetween,
+                  children: [
+                    Flexible(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: isCentered
+                            ? CrossAxisAlignment.center
+                            : CrossAxisAlignment.start,
+                        children: [
+                          if (cfg.showBadge) ...[
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isSkeleton
+                                    ? SkeletonDesign.highlight
+                                    : AppPalette.white.withValues(alpha: 0.18),
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.pill,
+                                ),
+                              ),
+                              child: Text(
+                                badgeLabel.tr,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: AppFont.bold,
+                                  color: HomeDesign.bannerTitle,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                          ],
+                          Flexible(
+                            child: Text(
+                              banner.title.tr,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: isCentered
+                                  ? TextAlign.center
+                                  : TextAlign.start,
+                              style: const TextStyle(
+                                fontSize: HomeDesign.bannerTitleSize,
+                                fontWeight: HomeDesign.bannerTitleWeight,
+                                color: HomeDesign.bannerTitle,
+                                height: 1.2,
+                              ),
+                            ),
+                          ),
+                          if (banner.subtitle != null &&
+                              banner.subtitle!.trim().isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Flexible(
+                              child: Text(
+                                banner.subtitle!.tr,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: isCentered
+                                    ? TextAlign.center
+                                    : TextAlign.start,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: AppFont.medium,
+                                  color: HomeDesign.bannerSubtitle,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (cfg.showCta) ...[
+                      SizedBox(height: isCentered ? AppSpacing.sm : AppSpacing.xs),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: ctaBg,
+                          borderRadius: BorderRadius.circular(AppRadii.pill),
+                          border: ctaBorder,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              ctaText.tr,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: AppFont.bold,
+                                color: ctaFg,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Icon(
+                              AppIcons.arrowForward,
+                              size: 14,
+                              color: ctaFg,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+
+    if (height != null) {
+      content = SizedBox(height: height, child: content);
+    }
+    return content;
   }
 }

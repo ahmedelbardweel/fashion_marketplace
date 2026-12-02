@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 export '../../../../core/notifications/read_notifications_provider.dart';
 export '../../../../core/pagination/paginated_state.dart';
 
+import '../../../../core/banners/banner_style_config.dart';
 import '../../../admin/domain/models/catalog_models.dart';
 import '../../../admin/domain/models/revenue_models.dart';
 import '../../../auth/domain/models/user_role.dart';
@@ -492,6 +493,12 @@ class ShopCatalogActionController extends StateNotifier<AsyncValue<void>> {
     bool isActive = true,
     String? ctaLabel,
     String? id,
+    BannerStyleConfig styleConfig = BannerStyleConfig.defaults,
+    BannerTargetType targetType = BannerTargetType.defaultAction,
+    String? targetId,
+    BannerAudienceStyle audienceStyle = BannerAudienceStyle.all,
+    DateTime? startsAt,
+    DateTime? endsAt,
   }) {
     return _run(() async {
       await _repo.upsertBanner(
@@ -501,6 +508,12 @@ class ShopCatalogActionController extends StateNotifier<AsyncValue<void>> {
         isActive: isActive,
         ctaLabel: ctaLabel,
         id: id,
+        styleConfig: styleConfig,
+        targetType: targetType,
+        targetId: targetId,
+        audienceStyle: audienceStyle,
+        startsAt: startsAt,
+        endsAt: endsAt,
       );
       _ref.invalidate(shopBannersProvider);
       _ref.invalidate(customerBannersProvider);

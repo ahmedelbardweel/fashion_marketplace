@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/banners/banner_style_config.dart';
 import '../../../../core/network/network_guard.dart';
 import '../../../../core/theme/app_design.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/app_empty.dart';
 import '../../../../core/widgets/app_pagination_footer.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
@@ -42,6 +44,7 @@ class CustomerHomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bannersAsync = ref.watch(customerBannersProvider);
+    final brandStyle = ref.watch(brandStyleProvider);
     final categoriesAsync = ref.watch(customerCategoriesProvider);
     final shopsAsync = ref.watch(customerShopsProvider);
     final productsState = ref.watch(homeProductsProvider);
@@ -83,12 +86,56 @@ class CustomerHomeScreen extends ConsumerWidget {
               onRetry: () => ref.invalidate(customerBannersProvider),
                   placeholder: LoadingFixtures.banners,
                   data: (banners) {
-                    if (banners.isEmpty) return const SizedBox.shrink();
+                    final isSkeleton = AppSkeleton.isActive(context);
+                    final visibleBanners = isSkeleton
+                        ? banners
+                        : banners
+                              .where(
+                                (b) => b.isVisibleToCustomer(
+                                  currentBrandStyle: brandStyle,
+                                ),
+                              )
+                              .toList();
+                    if (visibleBanners.isEmpty) return const SizedBox.shrink();
                     return Padding(
                       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                       child: PromoBannerCarousel(
-                        banners: banners,
+                        banners: visibleBanners,
                         onBannerTap: (b) {
+                          switch (b.targetType) {
+                            case BannerTargetType.product:
+                              final id = b.targetId;
+                              if (id != null && id.isNotEmpty) {
+                                context.push(
+                                  AppRoutes.customerProductDetailsPath(id),
+                                );
+                                return;
+                              }
+                            case BannerTargetType.category:
+                              final id = b.targetId;
+                              if (id != null && id.isNotEmpty) {
+                                ref.read(productFilterProvider.notifier).state =
+                                    ProductFilter(categoryId: id);
+                                context.push(AppRoutes.customerCatalog);
+                                return;
+                              }
+                            case BannerTargetType.offers:
+                              context.go(AppRoutes.customerOffers);
+                              return;
+                            case BannerTargetType.shop:
+                              final sid = b.targetId ?? b.shopId;
+                              if (sid != null && sid.isNotEmpty) {
+                                context.push(
+                                  AppRoutes.customerShopProfilePath(sid),
+                                );
+                                return;
+                              }
+                            case BannerTargetType.catalog:
+                              context.push(AppRoutes.customerCatalog);
+                              return;
+                            case BannerTargetType.defaultAction:
+                              break;
+                          }
                           if (b.isShopBanner) {
                             context.push(
                               AppRoutes.customerShopProfilePath(b.shopId!),

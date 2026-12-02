@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 export '../../../../core/pagination/paginated_state.dart';
 
+import '../../../../core/banners/banner_style_config.dart';
 import '../../../auth/domain/models/app_user.dart';
 import '../../../auth/domain/models/user_role.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
@@ -579,6 +580,12 @@ class AdminActionController extends StateNotifier<AsyncValue<void>> {
     int sortOrder = 0,
     bool isActive = true,
     String? id,
+    BannerStyleConfig styleConfig = BannerStyleConfig.defaults,
+    BannerTargetType targetType = BannerTargetType.defaultAction,
+    String? targetId,
+    BannerAudienceStyle audienceStyle = BannerAudienceStyle.all,
+    DateTime? startsAt,
+    DateTime? endsAt,
   }) {
     return _run(() async {
       await _repo.upsertBanner(
@@ -589,6 +596,12 @@ class AdminActionController extends StateNotifier<AsyncValue<void>> {
         sortOrder: sortOrder,
         isActive: isActive,
         id: id,
+        styleConfig: styleConfig,
+        targetType: targetType,
+        targetId: targetId,
+        audienceStyle: audienceStyle,
+        startsAt: startsAt,
+        endsAt: endsAt,
       );
       _ref.invalidate(adminBannersProvider);
       _ref.invalidate(customerBannersProvider);

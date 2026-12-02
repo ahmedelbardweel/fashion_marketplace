@@ -2,18 +2,17 @@ import 'package:fashion_marketplace/core/utils/app_haptics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/banners/banner_editor_sheet.dart';
+import '../../../../core/banners/banner_management_card.dart';
 import '../../../../core/filtering/filter_models.dart';
 import '../../../../core/theme/app_design.dart';
-import '../../../../core/utils/media_picker.dart';
 import '../../../../core/utils/snackbar_utils.dart';
-import '../../../../core/utils/validators.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_empty.dart';
 import '../../../../core/widgets/app_filter_bar.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/app_skeleton.dart';
-import '../../../../core/widgets/app_text_field.dart';
 import '../../../../core/widgets/loading_fixtures.dart';
 import '../../domain/models/catalog_models.dart';
 import '../providers/admin_providers.dart';
@@ -35,277 +34,138 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
   String _offerSearch = '';
 
   Future<void> _openBannerForm({AdminBanner? banner}) async {
-    final titleCtrl = TextEditingController(text: banner?.title ?? '');
-    final subtitleCtrl = TextEditingController(text: banner?.subtitle ?? '');
-    final ctaCtrl = TextEditingController(
-      text: (banner?.ctaLabel?.trim().isNotEmpty ?? false)
-          ? banner!.ctaLabel!.trim()
-          : (banner?.isShopBanner == true ? 'تصفح المحل'.tr : 'تسوق الآن'.tr),
-    );
-    final sortCtrl = TextEditingController(
-      text: (banner?.sortOrder ?? 0).toString(),
-    );
-    var imagePath = banner?.imagePath ?? '';
-    var isActive = banner?.isActive ?? true;
-    var uploading = false;
-    var saving = false;
-    final formKey = GlobalKey<FormState>();
+    final productsState = ref.read(adminProductsPaginatedProvider);
+    final productOptions = productsState.items
+        .map(
+          (p) => BannerLinkOption(
+            id: p.id,
+            label: p.name,
+            subtitle: p.shopName,
+          ),
+        )
+        .toList();
 
-    await AppBottomSheet.show<void>(
+    final categories =
+        ref.read(adminCategoriesProvider).valueOrNull ?? const [];
+    final categoryOptions = categories
+        .map((c) => BannerLinkOption(id: c.id, label: c.name))
+        .toList();
+
+    final shops = ref.read(adminManagedShopsProvider).valueOrNull ?? const [];
+    final shopOptions = shops
+        .map((s) => BannerLinkOption(id: s.id, label: s.name, subtitle: s.city))
+        .toList();
+
+    final fallbackBadge = banner?.isShopBanner == true
+        ? (banner!.isAutoOffer ? 'بنر عروض تلقائي' : 'بنر محل')
+        : 'بنر الإدارة';
+
+    await showBannerEditorSheet(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      maxHeightFactor: 0.94,
-      child: StatefulBuilder(
-        builder: (sheetCtx, setSheetState) {
-          final hasImage = imagePath.trim().isNotEmpty;
-
-          Future<void> pickImage() async {
-            final picked = await MediaPicker.pickImage();
-            if (picked == null || !sheetCtx.mounted) return;
-            setSheetState(() => uploading = true);
-            try {
-              final url = await ref
-                  .read(adminRepositoryProvider)
-                  .uploadBannerImage(
-                    fileName: picked.fileName,
-                    bytes: picked.bytes,
-                    contentType: picked.contentType,
-                  );
-              if (!sheetCtx.mounted) return;
-              setSheetState(() {
-                imagePath = url;
-                uploading = false;
-              });
-            } catch (err) {
-              if (!sheetCtx.mounted) return;
-              setSheetState(() => uploading = false);
-              if (mounted) {
-                showAppSnackBar(
-                  context,
-                  ref.read(adminRepositoryProvider).mapError(err),
-                  isError: true,
-                );
+      banner: banner,
+      defaultTitle: '',
+      defaultCtaLabel: banner?.isShopBanner == true
+          ? 'تصفح المحل'.tr
+          : 'تسوق الآن'.tr,
+      fallbackBadgeLabel: fallbackBadge,
+      isShopContext: false,
+      showSortOrder: true,
+      products: productOptions,
+      categories: categoryOptions,
+      shops: shopOptions,
+      onUploadImage: (picked) => ref
+          .read(adminRepositoryProvider)
+          .uploadBannerImage(
+            fileName: picked.fileName,
+            bytes: picked.bytes,
+            contentType: picked.contentType,
+          ),
+      onSave: (payload) async {
+        final actions = ref.read(adminActionProvider.notifier);
+        final ok = await actions.upsertBanner(
+          id: banner?.id,
+          title: payload.title,
+          subtitle: payload.subtitle,
+          imagePath: payload.imagePath,
+          ctaLabel: payload.ctaLabel,
+          sortOrder: payload.sortOrder,
+          isActive: payload.isActive,
+          styleConfig: payload.styleConfig,
+          targetType: payload.targetType,
+          targetId: payload.targetId,
+          audienceStyle: payload.audienceStyle,
+          startsAt: payload.startsAt,
+          endsAt: payload.endsAt,
+        );
+        if (!ok) {
+          final err = ref.read(adminActionProvider).error;
+          return err == null ? 'تعذر الحفظ'.tr : actions.errorMessage(err);
+        }
+        if (mounted) {
+          showAppSnackBar(context, 'تم حفظ البنر بنجاح'.tr);
+        }
+        return null;
+      },
+      onDelete: banner == null
+          ? null
+          : () async {
+              final actions = ref.read(adminActionProvider.notifier);
+              final ok = await actions.deleteBanner(banner.id);
+              if (!ok) {
+                final err = ref.read(adminActionProvider).error;
+                return err == null ? 'تعذر الحذف'.tr : actions.errorMessage(err);
               }
-            }
-          }
+              if (mounted) {
+                showAppSnackBar(context, 'تم حذف البنر'.tr);
+              }
+              return null;
+            },
+    );
+  }
 
-          Future<void> save() async {
-            FocusScope.of(sheetCtx).unfocus();
-            if (formKey.currentState?.validate() != true) return;
-            setSheetState(() => saving = true);
-            final sort = int.tryParse(sortCtrl.text.trim()) ?? 0;
-            final actions = ref.read(adminActionProvider.notifier);
-            final ok = await actions.upsertBanner(
-              id: banner?.id,
-              title: titleCtrl.text,
-              subtitle: subtitleCtrl.text,
-              imagePath: imagePath,
-              ctaLabel: ctaCtrl.text,
-              sortOrder: sort,
-              isActive: isActive,
-            );
-            if (!mounted) return;
-            if (!ok) {
-              if (sheetCtx.mounted) setSheetState(() => saving = false);
-              final err = ref.read(adminActionProvider).error;
-              showAppSnackBar(
-                context,
-                err == null ? 'تعذر الحفظ'.tr : actions.errorMessage(err),
-                isError: true,
-              );
-              return;
-            }
-            if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
-            showAppSnackBar(context, 'تم حفظ البنر بنجاح'.tr);
-          }
-
-          Future<void> remove() async {
-            if (banner == null) return;
-            setSheetState(() => saving = true);
-            final actions = ref.read(adminActionProvider.notifier);
-            final ok = await actions.deleteBanner(banner.id);
-            if (!mounted) return;
-            if (!ok) {
-              if (sheetCtx.mounted) setSheetState(() => saving = false);
-              final err = ref.read(adminActionProvider).error;
-              showAppSnackBar(
-                context,
-                err == null ? 'تعذر الحذف'.tr : actions.errorMessage(err),
-                isError: true,
-              );
-              return;
-            }
-            if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
-            showAppSnackBar(context, 'تم حذف البنر'.tr);
-          }
-
-          return AppBottomSheetScaffold(
-            title: banner == null ? 'بنر إعلاني جديد'.tr : 'تعديل البنر'.tr,
-            child: Form(
-              key: formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _AdminBannerPreview(
-                    title: titleCtrl.text.trim().isEmpty
-                        ? 'عنوان البنر الرئيسي'.tr
-                        : titleCtrl.text.trim(),
-                    subtitle: subtitleCtrl.text.trim(),
-                    imagePath: hasImage ? imagePath : null,
-                    ctaLabel: ctaCtrl.text.trim().isEmpty
-                        ? 'تسوق الآن'.tr
-                        : ctaCtrl.text.trim(),
-                    badgeText: banner?.isShopBanner == true
-                        ? (banner!.isAutoOffer ? 'بنر عروض تلقائي' : 'بنر محل')
-                        : 'بنر الإدارة',
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-
-                  AppTextField(
-                    controller: titleCtrl,
-                    label: 'العنوان الرئيسي *'.tr,
-                    hint: 'مثال: خصم 30% على تشكيلة الموسم'.tr,
-                    validator: (v) =>
-                        Validators.required(v, field: 'العنوان'.tr),
-                    onChanged: (_) => setSheetState(() {}),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-
-                  AppTextField(
-                    controller: subtitleCtrl,
-                    label: 'النص الفرعي (اختياري)'.tr,
-                    hint: 'مثال: تسوق أحدث الأزياء مع توصيل لمناطق غزة'.tr,
-                    onChanged: (_) => setSheetState(() {}),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-
-                  Row(
-                    children: [
-                      Expanded(
-                        flex: 2,
-                        child: AppTextField(
-                          controller: ctaCtrl,
-                          label: 'نص زر البنر'.tr,
-                          hint: 'تسوق الآن'.tr,
-                          onChanged: (_) => setSheetState(() {}),
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: AppTextField(
-                          controller: sortCtrl,
-                          label: 'الترتيب'.tr,
-                          keyboardType: TextInputType.number,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-
-                  Text(
-                    'صورة خلفية البنر (اختياري)'.tr,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: AppFont.bold,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: AppButton(
-                          label: hasImage
-                              ? 'تغيير صورة البنر'.tr
-                              : 'اختيار صورة من الجهاز'.tr,
-                          variant: AppButtonVariant.secondary,
-                          isLoading: uploading,
-                          onPressed: saving ? null : pickImage,
-                        ),
-                      ),
-                      if (hasImage) ...[
-                        const SizedBox(width: AppSpacing.sm),
-                        AppButton(
-                          label: 'إزالة'.tr,
-                          variant: AppButtonVariant.secondary,
-                          expand: false,
-                          onPressed: saving || uploading
-                              ? null
-                              : () => setSheetState(() => imagePath = ''),
-                        ),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    activeThumbColor: AppColors.primary,
-                    title: Text(
-                      'تفعيل البنر للمستخدمين'.tr,
-                      style: TextStyle(
-                        fontWeight: AppFont.bold,
-                        color: AppColors.text,
-                      ),
-                    ),
-                    subtitle: Text(
-                      'يظهر فوراً في الصفحة الرئيسية للعميل عند التفعيل'.tr,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppColors.textMuted,
-                      ),
-                    ),
-                    value: isActive,
-                    onChanged: saving
-                        ? null
-                        : AppHaptics.change(
-                            (v) => setSheetState(() => isActive = v),
-                          ),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-
-                  AppButton(
-                    label: 'حفظ البنر'.tr,
-                    isLoading: saving,
-                    onPressed: uploading ? null : save,
-                  ),
-                  if (banner != null) ...[
-                    const SizedBox(height: AppSpacing.sm),
-                    OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        backgroundColor: AppColors.errorSoft,
-                        foregroundColor: AppColors.error,
-                        side: BorderSide(
-                          color: AppColors.error.withValues(alpha: 0.25),
-                        ),
-                        minimumSize: const Size(
-                          double.infinity,
-                          ButtonDesign.height,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(
-                            ButtonDesign.radius,
-                          ),
-                        ),
-                      ),
-                      onPressed: saving || uploading
-                          ? null
-                          : AppHaptics.action(remove),
-                      child: Text('حذف البنر'.tr),
-                    ),
-                  ],
-                ],
+  Future<void> _confirmDeleteBanner(AdminBanner banner) async {
+    final confirmed = await AppBottomSheet.show<bool>(
+      context: context,
+      child: AppBottomSheetScaffold(
+        title: 'حذف البنر'.tr,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'هل تريد حذف هذا البنر نهائياً؟ لن يظهر للعملاء بعد الحذف.'.tr,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: AppColors.textSecondary,
               ),
             ),
-          );
-        },
+            const SizedBox(height: AppSpacing.lg),
+            AppButton(
+              label: 'تأكيد الحذف'.tr,
+              onPressed: () => Navigator.of(context).pop(true),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            AppButton(
+              label: 'إلغاء'.tr,
+              variant: AppButtonVariant.secondary,
+              onPressed: () => Navigator.of(context).pop(false),
+            ),
+          ],
+        ),
       ),
     );
-
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-    titleCtrl.dispose();
-    subtitleCtrl.dispose();
-    ctaCtrl.dispose();
-    sortCtrl.dispose();
+    if (confirmed != true || !mounted) return;
+    final actions = ref.read(adminActionProvider.notifier);
+    final ok = await actions.deleteBanner(banner.id);
+    if (!mounted) return;
+    if (!ok) {
+      final err = ref.read(adminActionProvider).error;
+      showAppSnackBar(
+        context,
+        err == null ? 'تعذر الحذف'.tr : actions.errorMessage(err),
+        isError: true,
+      );
+      return;
+    }
+    showAppSnackBar(context, 'تم حذف البنر'.tr);
   }
 
   Future<void> _toggleBannerActive(AdminBanner item, bool active) async {
@@ -318,6 +178,12 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
       ctaLabel: item.ctaLabel,
       sortOrder: item.sortOrder,
       isActive: active,
+      styleConfig: item.styleConfig,
+      targetType: item.targetType,
+      targetId: item.targetId,
+      audienceStyle: item.audienceStyle,
+      startsAt: item.startsAt,
+      endsAt: item.endsAt,
     );
     if (!mounted) return;
     if (!ok) {
@@ -346,23 +212,14 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
             Text(
               'سيتم إيقاف خصم -${offer.discountPercent}% على "${offer.name}" وإعادة سعره الأصلي، وتحديث بنر المتجر تلقائياً.'
                   .tr,
-              style: Theme.of(context).textTheme.bodyMedium,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: AppColors.textSecondary,
+              ),
             ),
             const SizedBox(height: AppSpacing.lg),
-            OutlinedButton(
-              style: OutlinedButton.styleFrom(
-                backgroundColor: AppColors.errorSoft,
-                foregroundColor: AppColors.error,
-                side: BorderSide(color: AppColors.error.withValues(alpha: 0.25)),
-                minimumSize: const Size(double.infinity, ButtonDesign.height),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(ButtonDesign.radius),
-                ),
-              ),
-              onPressed: AppHaptics.action(
-                () => Navigator.of(context).pop(true),
-              ),
-              child: Text('تأكيد إلغاء العرض'.tr),
+            AppButton(
+              label: 'تأكيد إلغاء العرض'.tr,
+              onPressed: () => Navigator.of(context).pop(true),
             ),
             const SizedBox(height: AppSpacing.sm),
             AppButton(
@@ -406,44 +263,44 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
       bottom: _tab == _AdminPromoTab.banners
           ? AppButton(
               label: 'إضافة بنر إعلاني'.tr,
+              leading: const Icon(AppIcons.add, size: 18),
               isLoading: busy,
               onPressed: () => _openBannerForm(),
             )
           : null,
       body: Column(
         children: [
-          // Top segment chips: Banners vs Active Shop Offers
+          // Clean segmented switcher matching our design system
           Padding(
             padding: const EdgeInsets.fromLTRB(
               AppSpacing.md,
               AppSpacing.sm,
               AppSpacing.md,
-              0,
+              AppSpacing.xs,
             ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: ChoiceChip(
-                    label: Center(
-                      child: Text('${'البنرات'.tr} ($bannersCount)'),
-                    ),
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceSubtle,
+                borderRadius: BorderRadius.circular(AppRadii.md),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Row(
+                children: [
+                  _AdminSegmentTab(
+                    label: '${'البنرات'.tr} ($bannersCount)',
                     selected: _tab == _AdminPromoTab.banners,
-                    onSelected: (_) =>
+                    onTap: () =>
                         setState(() => _tab = _AdminPromoTab.banners),
                   ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: ChoiceChip(
-                    label: Center(
-                      child: Text('${'عروض المحلات'.tr} ($offersCount)'),
-                    ),
+                  _AdminSegmentTab(
+                    label: '${'عروض المحلات'.tr} ($offersCount)',
                     selected: _tab == _AdminPromoTab.offers,
-                    onSelected: (_) =>
+                    onTap: () =>
                         setState(() => _tab = _AdminPromoTab.offers),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           Expanded(
@@ -461,7 +318,7 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
     bool busy,
   ) {
     return bannersAsync.skeletonWhen(
-              onRetry: () => ref.invalidate(adminBannersProvider),
+      onRetry: () => ref.invalidate(adminBannersProvider),
       placeholder: LoadingFixtures.banners,
       error: (err, _) => ListView(
         padding: AppSpacing.page,
@@ -481,7 +338,7 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
             onRefresh: () => ref.refresh(adminBannersProvider.future),
             title: 'لا توجد بنرات بعد',
             message:
-                'أضف بنراً إعلانياً للمنصة أو انتظر بنرات العروض التلقائية للمحلات.',
+                'أضف بنراً إعلانياً مخصصاً للمنصة بألوان وأنماط وجدولة واستهداف ذكي.',
           );
         }
 
@@ -560,95 +417,16 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
                                     ? 'بنر عروض تلقائي'
                                     : 'بنر محل')
                               : 'بنر الإدارة';
-                          return Material(
-                            color: SellerDesign.statCardBackground,
-                            borderRadius: BorderRadius.circular(
-                              CardDesign.radius,
-                            ),
-                            child: InkWell(
-                              onTap: busy
-                                  ? null
-                                  : AppHaptics.action(
-                                      () => _openBannerForm(banner: item),
-                                    ),
-                              borderRadius: BorderRadius.circular(
-                                CardDesign.radius,
-                              ),
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(
-                                    CardDesign.radius,
-                                  ),
-                                  border: Border.all(
-                                    color: SellerDesign.statCardBorder,
-                                  ),
-                                ),
-                                clipBehavior: Clip.antiAlias,
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    _AdminBannerPreview(
-                                      title: item.title,
-                                      subtitle: item.subtitle ?? '',
-                                      imagePath: item.imagePath,
-                                      ctaLabel:
-                                          (item.ctaLabel?.trim().isNotEmpty ??
-                                              false)
-                                          ? item.ctaLabel!.trim()
-                                          : (item.isShopBanner
-                                                ? 'تصفح المحل'.tr
-                                                : 'تسوق الآن'.tr),
-                                      badgeText: originLabel,
-                                      topRoundedOnly: true,
-                                    ),
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: AppSpacing.md,
-                                        vertical: AppSpacing.xs,
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          AppStatusBadge(
-                                            label: item.isActive
-                                                ? 'نشط للعملاء'
-                                                : 'متوقف',
-                                            tone: item.isActive
-                                                ? BadgeTone.success
-                                                : BadgeTone.neutral,
-                                          ),
-                                          const SizedBox(width: AppSpacing.xs),
-                                          AppStatusBadge(
-                                            label: originLabel,
-                                            tone: item.isShopBanner
-                                                ? BadgeTone.primary
-                                                : BadgeTone.neutral,
-                                          ),
-                                          const Spacer(),
-                                          Switch(
-                                            value: AppSkeleton.isActive(context)
-                                                ? false
-                                                : item.isActive,
-                                            activeThumbColor:
-                                                AppSkeleton.isActive(context)
-                                                ? SkeletonDesign.highlight
-                                                : AppColors.primary,
-                                            onChanged: busy
-                                                ? null
-                                                : AppHaptics.change(
-                                                    (v) => _toggleBannerActive(
-                                                      item,
-                                                      v,
-                                                    ),
-                                                  ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                          return BannerManagementCard(
+                            banner: item,
+                            busy: busy,
+                            originLabel: originLabel,
+                            fallbackBadgeLabel: originLabel,
+                            showSortOrder: true,
+                            onEdit: () => _openBannerForm(banner: item),
+                            onToggleActive: (v) =>
+                                _toggleBannerActive(item, v),
+                            onDelete: () => _confirmDeleteBanner(item),
                           );
                         },
                       ),
@@ -665,7 +443,7 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
     bool busy,
   ) {
     return offersAsync.skeletonWhen(
-              onRetry: () => ref.invalidate(adminActiveOffersProvider),
+      onRetry: () => ref.invalidate(adminActiveOffersProvider),
       placeholder: LoadingFixtures.adminProducts,
       error: (err, _) => ListView(
         padding: AppSpacing.page,
@@ -733,13 +511,11 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
                           return Container(
                             padding: const EdgeInsets.all(AppSpacing.md),
                             decoration: BoxDecoration(
-                              color: SellerDesign.statCardBackground,
+                              color: AppColors.surface,
                               borderRadius: BorderRadius.circular(
                                 CardDesign.radius,
                               ),
-                              border: Border.all(
-                                color: SellerDesign.statCardBorder,
-                              ),
+                              border: Border.all(color: AppColors.border),
                             ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -838,36 +614,17 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
                                     const SizedBox(width: AppSpacing.sm),
                                     AppStatusBadge(
                                       label: '-${offer.discountPercent}%',
-                                      tone: BadgeTone.error,
+                                      tone: BadgeTone.primary,
                                     ),
                                   ],
                                 ),
                                 const SizedBox(height: AppSpacing.sm),
-                                OutlinedButton(
-                                  style: OutlinedButton.styleFrom(
-                                    backgroundColor: AppColors.errorSoft,
-                                    foregroundColor: AppColors.error,
-                                    side: BorderSide(
-                                      color: AppColors.error.withValues(
-                                        alpha: 0.25,
-                                      ),
-                                    ),
-                                    minimumSize: const Size(
-                                      double.infinity,
-                                      42,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(
-                                        ButtonDesign.radius,
-                                      ),
-                                    ),
-                                  ),
+                                AppButton(
+                                  label: 'إلغاء هذا العرض'.tr,
+                                  variant: AppButtonVariant.secondary,
                                   onPressed: busy
                                       ? null
-                                      : AppHaptics.action(
-                                          () => _confirmCancelOffer(offer),
-                                        ),
-                                  child: Text('إلغاء هذا العرض'.tr),
+                                      : () => _confirmCancelOffer(offer),
                                 ),
                               ],
                             ),
@@ -883,137 +640,42 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
   }
 }
 
-class _AdminBannerPreview extends StatelessWidget {
-  const _AdminBannerPreview({
-    required this.title,
-    required this.subtitle,
-    required this.imagePath,
-    required this.ctaLabel,
-    required this.badgeText,
-    this.topRoundedOnly = false,
+class _AdminSegmentTab extends StatelessWidget {
+  const _AdminSegmentTab({
+    required this.label,
+    required this.selected,
+    required this.onTap,
   });
 
-  final String title;
-  final String subtitle;
-  final String? imagePath;
-  final String ctaLabel;
-  final String badgeText;
-  final bool topRoundedOnly;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final isSkeleton = AppSkeleton.isActive(context);
-    final hasImage =
-        !isSkeleton && imagePath != null && imagePath!.trim().isNotEmpty;
-    final radius = topRoundedOnly
-        ? BorderRadius.vertical(top: Radius.circular(CardDesign.radius))
-        : BorderRadius.circular(AppRadii.md);
-
-    return Container(
-      height: 140,
-      decoration: BoxDecoration(
-        color: isSkeleton ? SkeletonDesign.base : HomeDesign.bannerBackground,
-        borderRadius: radius,
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (hasImage) ...[
-            AppNetworkImage(
-              imagePath!,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => const SizedBox.shrink(),
-            ),
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: AlignmentDirectional.centerStart,
-                  end: AlignmentDirectional.centerEnd,
-                  colors: [Color(0xB8000000), Color(0x4D000000)],
-                ),
-              ),
-            ),
-          ],
-          Padding(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isSkeleton
-                            ? SkeletonDesign.highlight
-                            : AppPalette.white.withValues(alpha: 0.18),
-                        borderRadius: BorderRadius.circular(AppRadii.pill),
-                      ),
-                      child: Text(
-                        badgeText.tr,
-                        style: const TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: AppFont.bold,
-                          color: HomeDesign.bannerTitle,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      title.tr,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: AppFont.extraBold,
-                        color: HomeDesign.bannerTitle,
-                      ),
-                    ),
-                    if (subtitle.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle.tr,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: HomeDesign.bannerSubtitle,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isSkeleton
-                        ? SkeletonDesign.highlight
-                        : HomeDesign.bannerButtonBackground,
-                    borderRadius: BorderRadius.circular(AppRadii.pill),
-                  ),
-                  child: Text(
-                    ctaLabel.tr,
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: AppFont.bold,
-                      color: HomeDesign.bannerButtonText,
-                    ),
-                  ),
-                ),
-              ],
+    return Expanded(
+      child: GestureDetector(
+        onTap: AppHaptics.action(onTap),
+        child: AnimatedContainer(
+          duration: AppMotion.fast,
+          padding: const EdgeInsets.symmetric(vertical: 9),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.surface : Colors.transparent,
+            borderRadius: BorderRadius.circular(AppRadii.sm),
+            border: selected ? Border.all(color: AppColors.border) : null,
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: selected ? AppFont.bold : AppFont.medium,
+              color: selected ? AppColors.text : AppColors.textMuted,
             ),
           ),
-        ],
+        ),
       ),
     );
   }
