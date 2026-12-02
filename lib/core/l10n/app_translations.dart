@@ -3274,6 +3274,16 @@ class AppLang {
         'Could not analyze the image. Try choosing another photo.',
     'تعذر إكمال التحليل، حاول مرة أخرى.':
         'Could not complete analysis. Please try again.',
+    'تخصيص ألوان التصميم والشعار': 'Customize Theme Colors & Logo',
+    'اختر الطابع اللوني الذي يناسبك لتغيير ألوان التطبيق والشعار فوراً':
+        'Pick your preferred style to instantly update app colors and logo',
+    'التصميم الرجالي': 'Men\'s Theme',
+    'ألوان زرقاء أنيقة مع شعار أزرق': 'Modern royal blue colors & blue logo',
+    'التصميم النسائي': 'Women\'s Theme',
+    'ألوان زهرية ناعمة مع شعار زهري': 'Soft Fulla pink colors & pink logo',
+    'اختر طابع التصميم والألوان': 'Choose your style & colors',
+    'رجالي (أزرق)': 'Men\'s (Blue)',
+    'نسائي (زهري)': 'Women\'s (Pink)',
   };
 }
 

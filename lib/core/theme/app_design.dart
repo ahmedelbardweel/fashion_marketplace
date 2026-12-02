@@ -145,21 +145,69 @@ abstract final class AppIcons {
   static const IconData inbox = IconsaxPlusLinear.direct_inbox;
 }
 
+/// نوع تخصيص التصميم والهوية اللونية للتطبيق (رجالي أزرق أو نسائي زهري).
+enum AppBrandStyle {
+  men('رجالي', 'أزرق أنيق وعصري'),
+  women('نسائي', 'زهري ناعم وجذاب');
+
+  const AppBrandStyle(this.labelAr, this.subtitleAr);
+  final String labelAr;
+  final String subtitleAr;
+}
+
 // =============================================================================
 //  1) لوحة الألوان الخام  —  RAW PALETTE
 // =============================================================================
 abstract final class AppPalette {
-  /// اللون الرئيسي (تركوازي).
-  static const Color primary = Color(0xFF007C83);
+  // --- النمط الرجالي (أزرق ملكي عصري) ---
+  static const Color menPrimary = Color(0xFF1D63DC);
+  static const Color menPrimaryDark = Color(0xFF154BB0);
+  static const Color menPrimarySoft = Color(0xFFEDF4FF);
+  static const Color menPrimaryBorder = Color(0xFFBFDBFE);
+  static const Color menDarkPrimary = Color(0xFF3B82F6);
+  static const Color menDarkPrimaryDark = Color(0xFF60A5FA);
+  static const Color menDarkPrimarySoft = Color(0xFF152540);
+  static const List<Color> menLogoGradientLight = [
+    Color(0xFF0F3D91),
+    Color(0xFF1D63DC),
+    Color(0xFF38BDF8),
+  ];
+  static const List<Color> menLogoGradientDark = [
+    Color(0xFF1D4ED8),
+    Color(0xFF3B82F6),
+    Color(0xFF60A5FA),
+  ];
+
+  // --- النمط النسائي (زهري فُلّة ناعم وأنيق) ---
+  static const Color womenPrimary = Color(0xFFE11D74);
+  static const Color womenPrimaryDark = Color(0xFFBE125D);
+  static const Color womenPrimarySoft = Color(0xFFFFF0F6);
+  static const Color womenPrimaryBorder = Color(0xFFFBCFE8);
+  static const Color womenDarkPrimary = Color(0xFFF43F8E);
+  static const Color womenDarkPrimaryDark = Color(0xFFFB71A8);
+  static const Color womenDarkPrimarySoft = Color(0xFF361527);
+  static const List<Color> womenLogoGradientLight = [
+    Color(0xFF9D174D),
+    Color(0xFFE11D74),
+    Color(0xFFF472B6),
+  ];
+  static const List<Color> womenLogoGradientDark = [
+    Color(0xFFBE185D),
+    Color(0xFFF43F8E),
+    Color(0xFFF9A8D4),
+  ];
+
+  /// اللون الرئيسي الافتراضي (النمط الرجالي الأزرق).
+  static const Color primary = menPrimary;
 
   /// درجة أغمق من اللون الرئيسي (للضغط / النصوص فوق الخلفيات الفاتحة).
-  static const Color primaryDark = Color(0xFF00807C);
+  static const Color primaryDark = menPrimaryDark;
 
-  /// خلفية تركوازية فاتحة جداً (للعناصر المحددة والبطاقات المميزة).
-  static const Color primarySoft = Color(0xFFE6F6F5);
+  /// خلفية فاتحة جداً (للعناصر المحددة والبطاقات المميزة).
+  static const Color primarySoft = menPrimarySoft;
 
-  /// حدود تركوازية فاتحة.
-  static const Color primaryBorder = Color(0xFFADE0DE);
+  /// حدود فاتحة متناسقة مع اللون الرئيسي.
+  static const Color primaryBorder = menPrimaryBorder;
 
   /// لون الحبر (الخط الأساسي) — أسود.
   static const Color ink = Color(0xFF111111);
@@ -191,14 +239,75 @@ class AppColors {
   /// هل الوضع الليلي مفعّل حالياً؟ يتم تحديثه تلقائياً عند تبديل الثيم.
   static bool isDark = false;
 
+  /// نمط التصميم المخصّص المختار حالياً (رجالي أزرق أو نسائي زهري).
+  static AppBrandStyle brandStyle = AppBrandStyle.men;
+
+  static bool get isWomen => brandStyle == AppBrandStyle.women;
+
   // --- اللون الرئيسي ---
-  static Color get primary =>
-      isDark ? const Color(0xFF00A3AB) : AppPalette.primary;
-  static Color get primaryDark =>
-      isDark ? const Color(0xFF38C6CE) : AppPalette.primaryDark;
-  static Color get primarySoft =>
-      isDark ? const Color(0xFF132E32) : AppPalette.primarySoft;
-  static Color get primaryBorder => AppColors.borderStrong;
+  static Color get primary {
+    if (isWomen) {
+      return isDark ? AppPalette.womenDarkPrimary : AppPalette.womenPrimary;
+    }
+    return isDark ? AppPalette.menDarkPrimary : AppPalette.menPrimary;
+  }
+
+  static Color get primaryDark {
+    if (isWomen) {
+      return isDark
+          ? AppPalette.womenDarkPrimaryDark
+          : AppPalette.womenPrimaryDark;
+    }
+    return isDark ? AppPalette.menDarkPrimaryDark : AppPalette.menPrimaryDark;
+  }
+
+  static Color get primarySoft {
+    if (isWomen) {
+      return isDark
+          ? AppPalette.womenDarkPrimarySoft
+          : AppPalette.womenPrimarySoft;
+    }
+    return isDark ? AppPalette.menDarkPrimarySoft : AppPalette.menPrimarySoft;
+  }
+
+  static Color get primaryBorder {
+    if (isDark) return AppColors.borderStrong;
+    return isWomen ? AppPalette.womenPrimaryBorder : AppPalette.menPrimaryBorder;
+  }
+
+  /// ألوان تدرج الشعار المطابقة للنمط والوضع الحاليين.
+  static List<Color> logoGradientFor({
+    AppBrandStyle? style,
+    bool? dark,
+  }) {
+    final effectiveStyle = style ?? brandStyle;
+    final effectiveDark = dark ?? isDark;
+    if (effectiveStyle == AppBrandStyle.women) {
+      return effectiveDark
+          ? AppPalette.womenLogoGradientDark
+          : AppPalette.womenLogoGradientLight;
+    }
+    return effectiveDark
+        ? AppPalette.menLogoGradientDark
+        : AppPalette.menLogoGradientLight;
+  }
+
+  static Color primaryFor(AppBrandStyle style, {bool dark = false}) {
+    if (style == AppBrandStyle.women) {
+      return dark ? AppPalette.womenDarkPrimary : AppPalette.womenPrimary;
+    }
+    return dark ? AppPalette.menDarkPrimary : AppPalette.menPrimary;
+  }
+
+  static Color primarySoftFor(AppBrandStyle style, {bool dark = false}) {
+    if (style == AppBrandStyle.women) {
+      return dark
+          ? AppPalette.womenDarkPrimarySoft
+          : AppPalette.womenPrimarySoft;
+    }
+    return dark ? AppPalette.menDarkPrimarySoft : AppPalette.menPrimarySoft;
+  }
+
   static const Color onPrimary = AppPalette.white;
 
   // --- الخطوط ---
@@ -620,7 +729,7 @@ abstract final class SnackBarDesign {
   static const Color background = AppPalette.ink;
   static const Color errorBackground = AppPalette.red;
   static const Color text = AppPalette.white;
-  static const Color action = AppPalette.primarySoft;
+  static Color get action => AppColors.primarySoft;
   static const double radius = AppRadii.md;
 }
 
@@ -1186,29 +1295,43 @@ abstract final class AdminDesign {
   static Color get navUnselectedIcon => AppColors.iconMuted;
 }
 
-/// شارة شعار التطبيق بدون خلفية (للشريط العلوي وشاشة البداية وتسجيل الدخول).
+/// شارة شعار التطبيق بدون خلفية (للشريط العلوي وشاشة البداية وتسجيل الدخول)
+/// وتتلوّن تلقائياً بتدرّج النمط المختار (رجالي أزرق أو نسائي زهري).
 class AppLogoMark extends StatelessWidget {
   const AppLogoMark({
     super.key,
     this.size = AppBarDesign.logoSize,
     this.fit = BoxFit.contain,
+    this.previewStyle,
   });
 
   final double size;
   final BoxFit fit;
+  final AppBrandStyle? previewStyle;
 
   @override
   Widget build(BuildContext context) {
+    // Subscribe to Theme changes so switching Men's/Women's style repaints every logo instantly.
+    Theme.of(context);
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final decodePx = (size * dpr).round().clamp(32, 512);
-    return Image.asset(
-      AppIcons.logoAsset,
-      width: size,
-      height: size,
-      fit: fit,
-      cacheWidth: decodePx,
-      gaplessPlayback: true,
-      filterQuality: FilterQuality.high,
+    final colors = AppColors.logoGradientFor(style: previewStyle);
+    return ShaderMask(
+      blendMode: BlendMode.srcIn,
+      shaderCallback: (bounds) => LinearGradient(
+        begin: Alignment.bottomLeft,
+        end: Alignment.topRight,
+        colors: colors,
+      ).createShader(bounds),
+      child: Image.asset(
+        AppIcons.logoAsset,
+        width: size,
+        height: size,
+        fit: fit,
+        cacheWidth: decodePx,
+        gaplessPlayback: true,
+        filterQuality: FilterQuality.high,
+      ),
     );
   }
 }

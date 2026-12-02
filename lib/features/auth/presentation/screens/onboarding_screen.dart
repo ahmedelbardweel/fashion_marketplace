@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_design.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/app_haptics.dart';
+import '../../../../core/widgets/app_brand_style_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../router/routes.dart';
 import '../providers/auth_provider.dart';
@@ -125,6 +126,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(brandStyleProvider);
     final isAuthenticated = _isAuthenticated();
     final totalPages = _totalPages;
     final isLast = _stepIndex == totalPages - 1;
@@ -290,7 +292,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                           ),
                         ),
 
-                        const SizedBox(height: AppSpacing.lg),
+                        const SizedBox(height: AppSpacing.md),
+
+                        // Men's (Blue) / Women's (Fulla Pink) Live Style Selector
+                        const OnboardingBrandStyleSelector(),
+
+                        const SizedBox(height: AppSpacing.md),
 
                         // Connected dots / pill indicator matching the reference design
                         Row(
@@ -432,11 +439,11 @@ class _HeroSlideBackground extends StatelessWidget {
         gaplessPlayback: true,
         filterQuality: FilterQuality.medium,
         errorBuilder: (_, _, _) => Container(
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [AppPalette.primary, AppPalette.ink],
+              colors: [AppColors.primary, AppPalette.ink],
             ),
           ),
         ),

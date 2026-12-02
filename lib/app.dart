@@ -202,9 +202,11 @@ class _FashionMarketplaceAppState extends ConsumerState<FashionMarketplaceApp> {
     ref.watch(syncStatusProvider);
     final router = ref.watch(goRouterProvider);
     final themeMode = ref.watch(themeModeProvider);
+    final brandStyle = ref.watch(brandStyleProvider);
     final locale = ref.watch(appLocaleProvider);
     final isDark = themeMode == ThemeMode.dark;
     AppColors.isDark = isDark;
+    AppColors.brandStyle = brandStyle;
     AppLang.isEn = locale.languageCode == 'en';
 
     return MaterialApp.router(
@@ -228,6 +230,7 @@ class _FashionMarketplaceAppState extends ConsumerState<FashionMarketplaceApp> {
       ],
       builder: (context, child) {
         AppColors.isDark = isDark;
+        AppColors.brandStyle = brandStyle;
         AppLang.isEn = locale.languageCode == 'en';
         return AnnotatedRegion<SystemUiOverlayStyle>(
           value: SystemUiOverlayStyle(

@@ -9,6 +9,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/snackbar_utils.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
+import '../../../../core/widgets/app_brand_style_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
@@ -427,6 +428,7 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
   Widget build(BuildContext context) {
     final user = ref.watch(authControllerProvider).user;
     final themeMode = ref.watch(themeModeProvider);
+    final brandStyle = ref.watch(brandStyleProvider);
     final locale = ref.watch(appLocaleProvider);
     final decartStatus = ref.watch(adminDecartStatusProvider).asData?.value;
     final decartCredits = ref.watch(adminDecartCreditsProvider).asData?.value;
@@ -704,6 +706,15 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
                           ? 'الوضع الليلي (Dark Mode)'
                           : 'الوضع النهاري (Light Mode)',
                       onTap: _openThemeSheet,
+                    ),
+                    const Divider(height: 1),
+                    AdminProfileMenuRow(
+                      icon: IconsaxPlusLinear.colorfilter,
+                      title: 'تخصيص ألوان التصميم والشعار',
+                      subtitle: brandStyle == AppBrandStyle.women
+                          ? 'نسائي (زهري)'
+                          : 'رجالي (أزرق)',
+                      onTap: () => showAppBrandStyleSheet(context),
                     ),
                     const Divider(height: 1),
                     AdminProfileMenuRow(

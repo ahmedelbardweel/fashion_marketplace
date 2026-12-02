@@ -13,6 +13,7 @@ class AppPreferences {
   AppPreferences._();
 
   static const _themeKey = 'app_theme_mode';
+  static const _brandStyleKey = 'app_brand_style';
   static const _localeKey = 'app_locale_code';
   static const _readNotificationsKey = 'app_read_notification_ids';
   static const _dismissedNotificationsKey = 'app_dismissed_notification_ids';
@@ -22,6 +23,7 @@ class AppPreferences {
 
   static SharedPreferences? _prefs;
   static ThemeMode initialThemeMode = ThemeMode.light;
+  static AppBrandStyle initialBrandStyle = AppBrandStyle.men;
   static Locale initialLocale = const Locale('ar');
   static bool initialOnboardingCompleted = false;
 
@@ -35,6 +37,15 @@ class AppPreferences {
       } else {
         initialThemeMode = ThemeMode.light;
         AppColors.isDark = false;
+      }
+
+      final savedStyle = _prefs?.getString(_brandStyleKey);
+      if (savedStyle == 'women') {
+        initialBrandStyle = AppBrandStyle.women;
+        AppColors.brandStyle = AppBrandStyle.women;
+      } else {
+        initialBrandStyle = AppBrandStyle.men;
+        AppColors.brandStyle = AppBrandStyle.men;
       }
 
       final savedLocale = _prefs?.getString(_localeKey);
@@ -59,6 +70,13 @@ class AppPreferences {
       _themeKey,
       mode == ThemeMode.dark ? 'dark' : 'light',
     );
+  }
+
+  static Future<void> setBrandStyle(AppBrandStyle style) async {
+    initialBrandStyle = style;
+    final prefs = _prefs ?? await SharedPreferences.getInstance();
+    _prefs = prefs;
+    await prefs.setString(_brandStyleKey, style.name);
   }
 
   static Future<void> setLocale(Locale locale) async {
@@ -151,9 +169,25 @@ class AppLocaleNotifier extends StateNotifier<Locale> {
   }
 }
 
+class BrandStyleNotifier extends StateNotifier<AppBrandStyle> {
+  BrandStyleNotifier() : super(AppPreferences.initialBrandStyle);
+
+  @override
+  set state(AppBrandStyle value) {
+    AppColors.brandStyle = value;
+    super.state = value;
+    unawaited(AppPreferences.setBrandStyle(value));
+  }
+}
+
 final themeModeProvider =
     StateNotifierProvider<ThemeModeNotifier, ThemeMode>((ref) {
   return ThemeModeNotifier();
+});
+
+final brandStyleProvider =
+    StateNotifierProvider<BrandStyleNotifier, AppBrandStyle>((ref) {
+  return BrandStyleNotifier();
 });
 
 final appLocaleProvider =
