@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_design.dart';
+import '../../../../core/ai/assistant_button.dart';
 import '../../../../core/widgets/app_bar_circle_button.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../router/routes.dart';
@@ -43,9 +44,7 @@ class CustomerAppBar extends ConsumerWidget implements PreferredSizeWidget {
       child: Container(
         decoration: BoxDecoration(
           color: AppBarDesign.background,
-          border: Border(
-            bottom: BorderSide(color: AppBarDesign.borderColor),
-          ),
+          border: Border(bottom: BorderSide(color: AppBarDesign.borderColor)),
         ),
         child: SafeArea(
           bottom: false,
@@ -84,6 +83,8 @@ class CustomerAppBar extends ConsumerWidget implements PreferredSizeWidget {
                       action,
                       const SizedBox(width: 6),
                     ],
+                  const AssistantAppBarButton(),
+                  const SizedBox(width: AppSpacing.xs),
                   if (compareCount > 0) ...[
                     AppBarCircleButton(
                       tooltip: 'مقارنة المنتجات'.tr,
@@ -260,14 +261,9 @@ class _CustomerNavItem extends StatelessWidget {
               minWidth: 48,
               minHeight: BottomNavDesign.indicatorHeight,
             ),
-            padding: const EdgeInsets.symmetric(
-              horizontal: 4,
-              vertical: 6,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
             decoration: BoxDecoration(
-              color: selected
-                  ? BottomNavDesign.indicator
-                  : Colors.transparent,
+              color: selected ? BottomNavDesign.indicator : Colors.transparent,
               borderRadius: BorderRadius.circular(
                 BottomNavDesign.indicatorRadius,
               ),

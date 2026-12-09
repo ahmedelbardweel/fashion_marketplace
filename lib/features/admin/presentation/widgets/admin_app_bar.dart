@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../core/theme/app_design.dart';
+import '../../../../core/ai/assistant_button.dart';
 import '../../../../core/widgets/app_bar_circle_button.dart';
 import '../../../../core/widgets/app_empty.dart';
 import 'admin_bottom_nav.dart';
@@ -67,15 +68,15 @@ class AdminAppBar extends StatelessWidget implements PreferredSizeWidget {
               color: AppBarDesign.titleColor,
             ),
           ),
-      actions: actions == null || actions!.isEmpty
-          ? null
-          : [
-              for (final action in actions!) ...[
-                action,
-                const SizedBox(width: 6),
-              ],
-              const SizedBox(width: AppSpacing.xs),
-            ],
+      actions: [
+        const AssistantAppBarButton(),
+        const SizedBox(width: AppSpacing.xs),
+        for (final action in actions ?? <Widget>[]) ...[
+          action,
+          const SizedBox(width: 6),
+        ],
+        const SizedBox(width: AppSpacing.xs),
+      ],
     );
   }
 }

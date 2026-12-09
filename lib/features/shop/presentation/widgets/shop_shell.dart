@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_design.dart';
+import '../../../../core/ai/assistant_button.dart';
 import '../../../../core/widgets/app_bar_circle_button.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
@@ -78,11 +79,10 @@ class ShopAppBar extends ConsumerWidget implements PreferredSizeWidget {
             ),
           ),
       actions: [
+        const AssistantAppBarButton(),
+        const SizedBox(width: AppSpacing.xs),
         if (actions != null)
-          for (final action in actions!) ...[
-            action,
-            const SizedBox(width: 6),
-          ],
+          for (final action in actions!) ...[action, const SizedBox(width: 6)],
         if (showNotifications) ...[
           AppBarCircleButton(
             tooltip: 'الإشعارات'.tr,

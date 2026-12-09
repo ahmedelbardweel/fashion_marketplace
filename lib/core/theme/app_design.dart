@@ -21,6 +21,14 @@ import '../l10n/app_translations.dart';
 export 'package:iconsax_plus/iconsax_plus.dart';
 export '../l10n/app_translations.dart';
 
+abstract final class AssistantDesign {
+  static const double appBarProgressSize = 42;
+  static const double progressSize = 112;
+  static const double centerIconSize = 36;
+  static const double stroke = 5;
+  static const double smallStroke = 2;
+}
+
 // =============================================================================
 //  0) مكتبة الأيقونات الموحّدة  —  UNIFIED APP ICONS (Iconsax Plus)
 // =============================================================================
