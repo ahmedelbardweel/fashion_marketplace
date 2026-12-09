@@ -115,9 +115,7 @@ class CategoryDepartmentGrid extends StatelessWidget {
                         borderRadius: BorderRadius.circular(
                           HomeDesign.departmentCornerRadius,
                         ),
-                        color: AppColors.primary.withValues(
-                          alpha: AppColors.isDark ? 0.14 : 0.08,
-                        ),
+                        color: AppColors.surfaceAlt,
                         border: Border.all(color: AppColors.border),
                       ),
                       child: Center(
@@ -128,7 +126,7 @@ class CategoryDepartmentGrid extends StatelessWidget {
                             painter: _DepartmentIcon(
                               category.iconKey ?? '',
                               AppColors.primary,
-                              AppColors.text,
+                              AppColors.surfaceAlt,
                             ),
                           ),
                         ),
@@ -144,33 +142,37 @@ class CategoryDepartmentGrid extends StatelessWidget {
   }
 }
 
-/// Small vector artwork, so the application palette works in both themes.
+/// Clean flat vector artwork in [fill] without outer white borders.
 class _DepartmentIcon extends CustomPainter {
-  _DepartmentIcon(this.kind, this.fill, this.ink);
+  _DepartmentIcon(this.kind, this.fill, this.cutout);
   final String kind;
-  final Color fill, ink;
+  final Color fill, cutout;
+
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
     canvas.scale(size.width / 64, size.height / 64);
-    final outline = Paint()
-      ..color = ink
+
+    final fillPaint = Paint()..color = fill;
+    final fillStroke = Paint()
+      ..color = fill
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.8
+      ..strokeWidth = 3.6
       ..strokeJoin = StrokeJoin.round
       ..strokeCap = StrokeCap.round;
-    void shape(Path path) {
-      canvas.drawPath(path, Paint()..color = fill);
-      canvas.drawPath(path, outline);
-    }
+    final detailStroke = Paint()
+      ..color = cutout.withValues(alpha: 0.85)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.4
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round;
 
-    void line(double x, double y, double x2, double y2) =>
-        canvas.drawLine(Offset(x, y), Offset(x2, y2), outline);
-    void box(Rect rect, double radius) {
-      final path = Path()
-        ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
-      shape(path);
-    }
+    void shape(Path path) => canvas.drawPath(path, fillPaint);
+
+    void box(Rect rect, double radius) => canvas.drawRRect(
+      RRect.fromRectAndRadius(rect, Radius.circular(radius)),
+      fillPaint,
+    );
 
     switch (kind) {
       case 'clothing':
@@ -208,9 +210,9 @@ class _DepartmentIcon extends CustomPainter {
             ..quadraticBezierTo(2, 48, 7, 42)
             ..close(),
         );
-        line(28, 33, 35, 36);
-        line(33, 27, 40, 30);
-        line(8, 48, 29, 48);
+        canvas.drawLine(const Offset(28, 33), const Offset(35, 36), detailStroke);
+        canvas.drawLine(const Offset(33, 27), const Offset(40, 30), detailStroke);
+        canvas.drawLine(const Offset(9, 48), const Offset(29, 48), detailStroke);
         break;
       case 'accessories':
         box(const Rect.fromLTWH(24, 4, 16, 56), 5);
@@ -218,7 +220,7 @@ class _DepartmentIcon extends CustomPainter {
         canvas.drawCircle(
           const Offset(32, 33),
           11,
-          Paint()..color = ink.withValues(alpha: .8),
+          Paint()..color = cutout.withValues(alpha: 0.9),
         );
         final hand = Paint()
           ..color = fill
@@ -233,45 +235,51 @@ class _DepartmentIcon extends CustomPainter {
             const Rect.fromLTWH(23, 9, 19, 23),
             const Radius.circular(7),
           ),
-          outline,
+          fillStroke,
         );
-        box(const Rect.fromLTWH(7, 24, 50, 32), 5);
-        line(8, 35, 56, 35);
-        box(const Rect.fromLTWH(28, 31, 8, 11), 2);
+        box(const Rect.fromLTWH(7, 24, 50, 32), 6);
+        canvas.drawLine(const Offset(9, 35), const Offset(55, 35), detailStroke);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            const Rect.fromLTWH(28, 31, 8, 10),
+            const Radius.circular(2.5),
+          ),
+          Paint()..color = cutout.withValues(alpha: 0.9),
+        );
         break;
       case 'electronics':
-        box(const Rect.fromLTWH(5, 11, 53, 35), 4);
+        box(const Rect.fromLTWH(5, 11, 53, 35), 5);
         canvas.drawRRect(
           RRect.fromRectAndRadius(
             const Rect.fromLTWH(11, 17, 41, 21),
-            const Radius.circular(2),
+            const Radius.circular(2.5),
           ),
-          Paint()..color = ink.withValues(alpha: .16),
+          Paint()..color = cutout.withValues(alpha: 0.35),
         );
-        line(25, 47, 22, 54);
-        line(39, 47, 42, 54);
-        line(19, 55, 45, 55);
+        canvas.drawLine(const Offset(25, 46), const Offset(22, 54), fillStroke);
+        canvas.drawLine(const Offset(39, 46), const Offset(42, 54), fillStroke);
+        canvas.drawLine(const Offset(19, 55), const Offset(45, 55), fillStroke);
         break;
       case 'beauty':
-        box(const Rect.fromLTWH(24, 5, 16, 12), 2);
-        box(const Rect.fromLTWH(27, 17, 10, 6), 1);
-        box(const Rect.fromLTWH(14, 23, 36, 34), 6);
+        box(const Rect.fromLTWH(24, 5, 16, 11), 2.5);
+        box(const Rect.fromLTWH(27, 18, 10, 4), 1);
+        box(const Rect.fromLTWH(14, 24, 36, 33), 7);
         canvas.drawRRect(
           RRect.fromRectAndRadius(
-            const Rect.fromLTWH(21, 31, 22, 16),
-            const Radius.circular(3),
+            const Rect.fromLTWH(21, 32, 22, 16),
+            const Radius.circular(3.5),
           ),
-          Paint()..color = ink.withValues(alpha: .14),
+          Paint()..color = cutout.withValues(alpha: 0.28),
         );
         canvas.drawPath(
           Path()
-            ..moveTo(32, 33)
-            ..quadraticBezierTo(33, 38, 38, 39)
-            ..quadraticBezierTo(33, 40, 32, 45)
-            ..quadraticBezierTo(31, 40, 26, 39)
-            ..quadraticBezierTo(31, 38, 32, 33)
+            ..moveTo(32, 34)
+            ..quadraticBezierTo(33, 39, 38, 40)
+            ..quadraticBezierTo(33, 41, 32, 46)
+            ..quadraticBezierTo(31, 41, 26, 40)
+            ..quadraticBezierTo(31, 39, 32, 34)
             ..close(),
-          Paint()..color = ink,
+          Paint()..color = cutout.withValues(alpha: 0.9),
         );
         break;
       default:
@@ -286,5 +294,5 @@ class _DepartmentIcon extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _DepartmentIcon old) =>
-      old.kind != kind || old.fill != fill || old.ink != ink;
+      old.kind != kind || old.fill != fill || old.cutout != cutout;
 }

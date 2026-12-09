@@ -79,8 +79,6 @@ class ShopAppBar extends ConsumerWidget implements PreferredSizeWidget {
             ),
           ),
       actions: [
-        const AssistantAppBarButton(),
-        const SizedBox(width: AppSpacing.xs),
         if (actions != null)
           for (final action in actions!) ...[action, const SizedBox(width: 6)],
         if (showNotifications) ...[
@@ -92,6 +90,9 @@ class ShopAppBar extends ConsumerWidget implements PreferredSizeWidget {
           ),
           const SizedBox(width: 6),
         ],
+        const AssistantAppBarDownloadIndicator(
+          padding: EdgeInsetsDirectional.only(end: 6),
+        ),
         if (showNotifications || (actions != null && actions!.isNotEmpty))
           const SizedBox(width: AppSpacing.xs),
       ],
@@ -200,6 +201,7 @@ class ShopBottomNav extends ConsumerWidget {
                     onNavigate: () => context.go(AppRoutes.shopOffers),
                   ),
                 ),
+                const AssistantBottomNavItem(),
                 _Item(
                   label: 'البنرات'.tr,
                   icon: AppIcons.banners,
@@ -275,10 +277,10 @@ class _Item extends StatelessWidget {
           child: AnimatedContainer(
             duration: AppMotion.fast,
             constraints: const BoxConstraints(
-              minWidth: 46,
+              minWidth: 42,
               minHeight: BottomNavDesign.indicatorHeight,
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
             decoration: BoxDecoration(
               color: selected
                   ? SellerDesign.navSelectedBackground
@@ -298,18 +300,21 @@ class _Item extends StatelessWidget {
                   size: BottomNavDesign.iconSize,
                 ),
                 const SizedBox(height: 2),
-                Text(
-                  AppLang.tr(label),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: BottomNavDesign.labelSize,
-                    color: selected
-                        ? BottomNavDesign.selectedLabel
-                        : BottomNavDesign.unselectedLabel,
-                    fontWeight: selected
-                        ? BottomNavDesign.selectedWeight
-                        : BottomNavDesign.unselectedWeight,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    AppLang.tr(label),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: BottomNavDesign.labelSize,
+                      color: selected
+                          ? BottomNavDesign.selectedLabel
+                          : BottomNavDesign.unselectedLabel,
+                      fontWeight: selected
+                          ? BottomNavDesign.selectedWeight
+                          : BottomNavDesign.unselectedWeight,
+                    ),
                   ),
                 ),
               ],

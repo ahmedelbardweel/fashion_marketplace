@@ -23,6 +23,7 @@ export '../l10n/app_translations.dart';
 
 abstract final class AssistantDesign {
   static const double appBarProgressSize = 42;
+  static const double navProgressSize = 28;
   static const double progressSize = 112;
   static const double centerIconSize = 36;
   static const double stroke = 5;
@@ -100,6 +101,9 @@ abstract final class AppIcons {
   static const IconData tryOnFilled = IconsaxPlusBold.d_cube_scan;
   static const IconData sparkles = IconsaxPlusLinear.magic_star;
   static const IconData sparklesFilled = IconsaxPlusBold.magic_star;
+  static const IconData voiceAi = IconsaxPlusLinear.voice_cricle;
+  static const IconData voiceAiActive = IconsaxPlusBold.voice_cricle;
+  static const IconData download = IconsaxPlusLinear.import_2;
   static const IconData camera = IconsaxPlusLinear.camera;
   static const IconData cameraFilled = IconsaxPlusBold.camera;
   static const IconData flipCamera = IconsaxPlusLinear.refresh_2;

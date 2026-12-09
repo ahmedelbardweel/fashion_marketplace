@@ -2,8 +2,8 @@ import 'package:fashion_marketplace/core/utils/app_haptics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../../../core/theme/app_design.dart';
 import '../../../../core/ai/assistant_button.dart';
+import '../../../../core/theme/app_design.dart';
 import '../../../../core/widgets/app_bar_circle_button.dart';
 import '../../../../core/widgets/app_empty.dart';
 import 'admin_bottom_nav.dart';
@@ -69,12 +69,13 @@ class AdminAppBar extends StatelessWidget implements PreferredSizeWidget {
             ),
           ),
       actions: [
-        const AssistantAppBarButton(),
-        const SizedBox(width: AppSpacing.xs),
         for (final action in actions ?? <Widget>[]) ...[
           action,
           const SizedBox(width: 6),
         ],
+        const AssistantAppBarDownloadIndicator(
+          padding: EdgeInsetsDirectional.only(end: 6),
+        ),
         const SizedBox(width: AppSpacing.xs),
       ],
     );

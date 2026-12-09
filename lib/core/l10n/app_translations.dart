@@ -893,6 +893,9 @@ class AppLang {
     'جاري تحميل المزيد...': 'Loading more...',
     'تعذر تحميل الدفعة التالية': 'Could not load the next batch',
     'عرض المزيد': 'Load more',
+    'عروض وخصومات': 'Offers & Discounts',
+    'تصفح جميع العروض': 'Browse all offers',
+    'تصفح جميع المنتجات': 'Browse all products',
 
     // --- Onboarding (Customer & Shop) ---
     'للمتسوّق': 'Shopper',

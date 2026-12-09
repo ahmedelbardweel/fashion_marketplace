@@ -11,7 +11,7 @@ void main() {
   late Directory directory;
   final bytes = utf8.encode('GGUF-model-fixture');
   final digest = sha256.convert(bytes).toString();
-  const filename = 'Qwen3-0.6B-Q4_K_M.gguf';
+  const filename = 'Qwen_Qwen3-0.6B-Q4_K_M.gguf';
 
   setUp(() async {
     directory = await Directory.systemTemp.createTemp(

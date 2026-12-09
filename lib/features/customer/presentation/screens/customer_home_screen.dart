@@ -47,6 +47,7 @@ class CustomerHomeScreen extends ConsumerWidget {
     final brandStyle = ref.watch(brandStyleProvider);
     final categoriesAsync = ref.watch(customerCategoriesProvider);
     final shopsAsync = ref.watch(customerShopsProvider);
+    final homeOffersState = ref.watch(homeOffersPreviewProvider);
     final productsState = ref.watch(homeProductsProvider);
     final homeFilter = ref.watch(homeProductFilterProvider);
     final currentUser = ref.watch(authControllerProvider).user;
@@ -66,11 +67,12 @@ class CustomerHomeScreen extends ConsumerWidget {
             ref.refresh(customerCategoriesProvider.future),
             ref.refresh(customerShopsProvider.future),
             ref.refresh(customerNotificationsProvider.future),
+            ref.read(homeOffersPreviewProvider.notifier).refresh(),
             ref.read(homeProductsProvider.notifier).refresh(),
           ]);
         },
         child: AppPaginationScrollListener(
-          hasMore: productsState.hasMore,
+          hasMore: homeFilter.hasActiveFilters && productsState.hasMore,
                     loadMoreError: productsState.loadMoreError,
           isLoadingMore: productsState.isLoadingMore,
           onLoadMore: ref.read(homeProductsProvider.notifier).loadMore,
@@ -150,7 +152,80 @@ class CustomerHomeScreen extends ConsumerWidget {
                   error: (_, _) => const SizedBox.shrink(),
                 ),
 
-                // 2) Category Department Strip (top 6 categories)
+                // 2) Search Toolbar (below banner, above categories)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.sm),
+                  child: AppFilterToolbar(
+                    searchValue: homeFilter.search ?? '',
+                    searchHint: 'ابحث باسم المنتج، المتجر، اللون...',
+                    enableSearchHistory: true,
+                    showPopularSearches: true,
+                    onFetchSuggestions: ref
+                        .read(customerRepositoryProvider)
+                        .getSearchSuggestions,
+                    onProductSuggestionTap: (product) => context.push(
+                      AppRoutes.customerProductDetailsPath(product.id),
+                    ),
+                    onCategorySuggestionTap: (category) {
+                      ref.read(homeProductFilterProvider.notifier).state =
+                          homeFilter.copyWith(
+                            categoryId: category.id,
+                            clearSearch: true,
+                          );
+                    },
+                    onShopSuggestionTap: (shop) => context.push(
+                      AppRoutes.customerShopProfilePath(shop.id),
+                    ),
+                    onSearchChanged: (val) {
+                      ref.read(homeProductFilterProvider.notifier).state =
+                          val.isEmpty
+                              ? homeFilter.copyWith(clearSearch: true)
+                              : homeFilter.copyWith(search: val);
+                    },
+                    onVoiceIntent: (intent) {
+                      ref.read(homeProductFilterProvider.notifier).state =
+                          intent.applyToProductFilter(homeFilter);
+                    },
+                    quickOptions: const [],
+                    activeTags: buildCustomerProductActiveTags(
+                      filter: homeFilter,
+                      categories: categoriesAsync.value ?? const [],
+                      shops: shopsAsync.value ?? const [],
+                      onChanged: (next) =>
+                          ref.read(homeProductFilterProvider.notifier).state =
+                              next,
+                    ),
+                    activeFacetCount: homeFilter.activeFacetCount,
+                    onOpenAdvancedFilter: () async {
+                      final updated = await showCustomerProductFilterSheet(
+                        context: context,
+                        initial: homeFilter,
+                        sourceProducts: productsState.items,
+                        categories: categoriesAsync.value ?? const [],
+                        shops: shopsAsync.value ?? const [],
+                      );
+                      if (updated != null) {
+                        ref.read(homeProductFilterProvider.notifier).state =
+                            updated;
+                      }
+                    },
+                    totalCount:
+                        productsState.totalCount ??
+                        (productsState.hasMore
+                            ? null
+                            : productsState.items.length),
+                    filteredCount: productsState.isInitialLoading
+                        ? null
+                        : productsState.items.length,
+                    hasActiveCustomization: homeFilter.hasActiveFilters,
+                    showingSimilarFallback: productsState.isSimilarFallback,
+                    onClearAll: () =>
+                        ref.read(homeProductFilterProvider.notifier).state =
+                            ProductFilter.empty,
+                  ),
+                ),
+
+                // 3) Category Department Strip (top 6 categories)
                 categoriesAsync.skeletonWhen(
               onRetry: () => ref.invalidate(customerCategoriesProvider),
                   placeholder: LoadingFixtures.categories,
@@ -180,7 +255,7 @@ class CustomerHomeScreen extends ConsumerWidget {
                       children: [
                         AppSectionHeader(
                           title: 'المتاجر المعتمدة'.tr,
-                          actionLabel: 'تصفح الكل'.tr,
+                          actionLabel: 'عرض المزيد'.tr,
                           onAction: AppHaptics.action(
                             () => context.push(AppRoutes.customerShops),
                           ),
@@ -206,139 +281,56 @@ class CustomerHomeScreen extends ConsumerWidget {
                   error: (_, _) => const SizedBox.shrink(),
                 ),
 
-                // 4) Latest Products Grid
-                AppSectionHeader(
-                  title: 'أحدث الأزياء'.tr,
-                  actionLabel: 'تصفح الكل'.tr,
-                  onAction: AppHaptics.action(
-                    () => context.push(AppRoutes.customerCatalog),
+                // 5) Offers Horizontal Carousel (8 discounted products + View More card)
+                if (!homeFilter.hasActiveFilters)
+                  _HomeHorizontalProductsSection(
+                    title: 'عروض وخصومات'.tr,
+                    viewMoreSubtitle: 'تصفح جميع العروض'.tr,
+                    productsState: homeOffersState,
+                    onToggleFavorite: (product) =>
+                        _toggleFavorite(ref, product),
+                    onViewMore: () {
+                      ref.read(offersFilterProvider.notifier).state =
+                          const OffersFilter();
+                      context.go(AppRoutes.customerOffers);
+                    },
                   ),
-                ),
-                Builder(
-                  builder: (context) {
-                    final homeQuick = buildHierarchicalCategoryQuickOptions(
-                      categories: categoriesAsync.value ?? const [],
-                      selectedCategoryId: homeFilter.categoryId,
-                      idPrefix: 'home_cat',
-                      leadingOptions: [
-                        AppQuickFilterOption(
-                          id: 'home_in_stock',
-                          label: 'متوفر فقط',
-                          icon: AppIcons.checkCircle,
-                          selected: homeFilter.inStockOnly,
-                          onTap: () {
-                            ref
-                                .read(homeProductFilterProvider.notifier)
-                                .state = homeFilter.copyWith(
-                              inStockOnly: !homeFilter.inStockOnly,
-                            );
-                          },
-                        ),
-                      ],
-                      onSelectCategory: (catId) {
-                        ref
-                            .read(homeProductFilterProvider.notifier)
-                            .state = catId == null
-                            ? homeFilter.copyWith(clearCategory: true)
-                            : homeFilter.copyWith(categoryId: catId);
-                      },
-                    );
-                    return AppFilterToolbar(
-                      searchValue: homeFilter.search ?? '',
-                      searchHint: 'ابحث باسم المنتج، المتجر، اللون...',
-                      enableSearchHistory: true,
-                      showPopularSearches: true,
-                      onFetchSuggestions: ref
-                          .read(customerRepositoryProvider)
-                          .getSearchSuggestions,
-                      onProductSuggestionTap: (product) => context.push(
-                        AppRoutes.customerProductDetailsPath(product.id),
-                      ),
-                      onCategorySuggestionTap: (category) {
-                        ref
-                            .read(homeProductFilterProvider.notifier)
-                            .state = homeFilter.copyWith(
-                          categoryId: category.id,
-                          clearSearch: true,
-                        );
-                      },
-                      onShopSuggestionTap: (shop) => context.push(
-                        AppRoutes.customerShopProfilePath(shop.id),
-                      ),
-                      onSearchChanged: (val) {
-                        ref
-                            .read(homeProductFilterProvider.notifier)
-                            .state = val.isEmpty
-                            ? homeFilter.copyWith(clearSearch: true)
-                            : homeFilter.copyWith(search: val);
-                      },
-                      onVoiceIntent: (intent) {
-                        ref.read(homeProductFilterProvider.notifier).state =
-                            intent.applyToProductFilter(homeFilter);
-                      },
-                      quickOptions: homeQuick.mainOptions,
-                      subQuickOptions: homeQuick.subOptions,
-                      activeTags: buildCustomerProductActiveTags(
-                        filter: homeFilter,
-                        categories: categoriesAsync.value ?? const [],
-                        shops: shopsAsync.value ?? const [],
-                        onChanged: (next) =>
-                            ref.read(homeProductFilterProvider.notifier).state =
-                                next,
-                      ),
-                      activeFacetCount: homeFilter.activeFacetCount,
-                      sortLabel: homeFilter.sort.labelAr,
-                      isDefaultSort: homeFilter.sort == ProductSortOption.newest,
-                      onOpenSort: () async {
-                        final selected = await showAppSortSheet<ProductSortOption>(
-                          context: context,
-                          current: homeFilter.sort,
-                          options: kCustomerProductSortChoices,
-                        );
-                        if (selected != null) {
-                          ref.read(homeProductFilterProvider.notifier).state =
-                              homeFilter.copyWith(sort: selected);
-                        }
-                      },
-                      onOpenAdvancedFilter: () async {
-                        final updated = await showCustomerProductFilterSheet(
-                          context: context,
-                          initial: homeFilter,
-                          sourceProducts: productsState.items,
-                          categories: categoriesAsync.value ?? const [],
-                          shops: shopsAsync.value ?? const [],
-                        );
-                        if (updated != null) {
-                          ref.read(homeProductFilterProvider.notifier).state =
-                              updated;
-                        }
-                      },
-                      totalCount:
-                          productsState.totalCount ??
-                          (productsState.hasMore
-                              ? null
-                              : productsState.items.length),
-                      filteredCount: productsState.isInitialLoading
-                          ? null
-                          : productsState.items.length,
-                      hasActiveCustomization: homeFilter.hasActiveFilters,
-                      showingSimilarFallback: productsState.isSimilarFallback,
-                      onClearAll: () =>
-                          ref.read(homeProductFilterProvider.notifier).state =
-                              ProductFilter.empty,
-                    );
-                  },
-                ),
-                    const SizedBox(height: AppSpacing.xs),
+
+                // 6) Latest Fashion Horizontal Carousel (8 products + View More card)
+                if (!homeFilter.hasActiveFilters)
+                  _HomeHorizontalProductsSection(
+                    title: 'أحدث الأزياء'.tr,
+                    viewMoreSubtitle: 'تصفح جميع المنتجات'.tr,
+                    productsState: productsState,
+                    onToggleFavorite: (product) =>
+                        _toggleFavorite(ref, product),
+                    onRetry: ref.read(homeProductsProvider.notifier).refresh,
+                    onViewMore: () {
+                      ref.read(productFilterProvider.notifier).state =
+                          ProductFilter.empty;
+                      context.go(AppRoutes.customerCatalog);
+                    },
+                  )
+                else ...[
+                  AppSectionHeader(
+                    title: 'أحدث الأزياء'.tr,
+                    actionLabel: 'عرض المزيد'.tr,
+                    onAction: AppHaptics.action(
+                      () => context.go(AppRoutes.customerCatalog),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                ],
                   ],
                 ),
               ),
-              ..._buildHomeProductsSlivers(
-                context: context,
-                ref: ref,
-                productsState: productsState,
-                homeFilter: homeFilter,
-              ),
+              if (homeFilter.hasActiveFilters)
+                ..._buildHomeProductsSlivers(
+                  context: context,
+                  ref: ref,
+                  productsState: productsState,
+                  homeFilter: homeFilter,
+                ),
               const SliverToBoxAdapter(
                 child: SizedBox(height: AppSpacing.xs),
               ),
@@ -727,9 +719,7 @@ class _ApprovedShopsStrip extends StatelessWidget {
                         borderRadius: BorderRadius.circular(
                           HomeDesign.departmentCornerRadius,
                         ),
-                        color: AppColors.primary.withValues(
-                          alpha: AppColors.isDark ? 0.14 : 0.08,
-                        ),
+                        color: AppColors.surfaceAlt,
                         border: Border.all(color: AppColors.border),
                       ),
                       child: ClipRRect(
@@ -764,6 +754,204 @@ class _ApprovedShopsStrip extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Horizontal carousel of up to 8 products with a "View More" card at the end
+/// that navigates to the full target list (Offers or Catalog).
+class _HomeHorizontalProductsSection extends StatelessWidget {
+  const _HomeHorizontalProductsSection({
+    required this.title,
+    required this.viewMoreSubtitle,
+    required this.productsState,
+    required this.onToggleFavorite,
+    required this.onViewMore,
+    this.onRetry,
+  });
+
+  final String title;
+  final String viewMoreSubtitle;
+  final PaginatedListState<CustomerProduct> productsState;
+  final Future<void> Function(CustomerProduct) onToggleFavorite;
+  final VoidCallback onViewMore;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final isLoading =
+        productsState.isInitialLoading && productsState.items.isEmpty;
+    final items = isLoading
+        ? LoadingFixtures.products.take(4).toList()
+        : productsState.items.take(8).toList();
+
+    if (!isLoading && items.isEmpty) {
+      if (productsState.initialError != null && onRetry != null) {
+        return Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.md),
+          child: AppEmpty(
+            icon: AppIcons.error,
+            message: AppErrorMapper.message(
+              productsState.initialError!,
+              fallback: 'تعذر تحميل المنتجات حالياً. حاول مرة أخرى.',
+            ),
+            actionLabel: 'إعادة المحاولة'.tr,
+            onAction: onRetry,
+          ),
+        );
+      }
+      return const SizedBox.shrink();
+    }
+
+    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    const cardWidth = 158.0;
+    final imageHeight = cardWidth / ProductCardDesign.imageAspectRatio;
+    final footerHeight = ProductCardDesign.infoHeight + (textScale - 1) * 14;
+    final listHeight = imageHeight + footerHeight;
+
+    final list = SizedBox(
+      height: listHeight,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: AppSpacing.pageHorizontal,
+        itemCount: isLoading ? items.length : items.length + 1,
+        separatorBuilder: (_, _) =>
+            const SizedBox(width: ProductGridDesign.crossSpacing),
+        itemBuilder: (context, index) {
+          if (!isLoading && index == items.length) {
+            return _ViewMoreProductsCard(
+              width: cardWidth,
+              imageHeight: imageHeight,
+              subtitle: viewMoreSubtitle,
+              onTap: onViewMore,
+            );
+          }
+          final product = items[index];
+          return SizedBox(
+            width: cardWidth,
+            child: ProductGridCard(
+              imageUrl: product.coverImage,
+              meta: AppFormat.price(product.price),
+              originalMeta: product.hasOffer
+                  ? AppFormat.price(product.originalPrice!)
+                  : null,
+              discountPercent:
+                  product.hasOffer ? product.discountPercent : null,
+              inStock: product.totalStock > 0,
+              isFavorite: product.isFavorite,
+              onToggleFavorite: () => onToggleFavorite(product),
+              onAddToCart: () => showProductCartSheet(context, product.id),
+              onTap: () => context.push(
+                AppRoutes.customerProductDetailsPath(product.id),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppSectionHeader(
+          title: title,
+          actionLabel: 'عرض المزيد'.tr,
+          onAction: AppHaptics.action(onViewMore),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        if (isLoading) AppSkeleton(child: list) else list,
+        const SizedBox(height: AppSpacing.md),
+      ],
+    );
+  }
+}
+
+class _ViewMoreProductsCard extends StatelessWidget {
+  const _ViewMoreProductsCard({
+    required this.width,
+    required this.imageHeight,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final double width;
+  final double imageHeight;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: width,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: imageHeight,
+            child: Material(
+              color: AppColors.primarySoft,
+              borderRadius: BorderRadius.circular(ProductCardDesign.imageRadius),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(
+                  ProductCardDesign.imageRadius,
+                ),
+                onTap: AppHaptics.action(onTap),
+                child: Container(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(
+                      ProductCardDesign.imageRadius,
+                    ),
+                    border: Border.all(color: AppColors.primaryBorder),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: AppColors.primary,
+                          shape: BoxShape.circle,
+                        ),
+                        alignment: Alignment.center,
+                        child: Icon(
+                          AppIcons.arrowForward,
+                          size: 22,
+                          color: AppColors.onPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        'عرض المزيد'.tr,
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: AppFont.body,
+                          fontWeight: AppFont.extraBold,
+                          color: AppColors.primaryDark,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        subtitle,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: AppFont.small,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -83,8 +83,6 @@ class CustomerAppBar extends ConsumerWidget implements PreferredSizeWidget {
                       action,
                       const SizedBox(width: 6),
                     ],
-                  const AssistantAppBarButton(),
-                  const SizedBox(width: AppSpacing.xs),
                   if (compareCount > 0) ...[
                     AppBarCircleButton(
                       tooltip: 'مقارنة المنتجات'.tr,
@@ -107,6 +105,7 @@ class CustomerAppBar extends ConsumerWidget implements PreferredSizeWidget {
                     badgeCount: cartCount,
                     onTap: () => context.push(AppRoutes.customerCart),
                   ),
+                  const AssistantAppBarDownloadIndicator(),
                 ],
               ),
             ),
@@ -189,6 +188,7 @@ class CustomerBottomNav extends StatelessWidget {
                     onNavigate: () => context.go(AppRoutes.customerOffers),
                   ),
                 ),
+                const AssistantBottomNavItem(),
                 _CustomerNavItem(
                   label: 'المفضلة'.tr,
                   icon: AppIcons.heart,
@@ -258,10 +258,10 @@ class _CustomerNavItem extends StatelessWidget {
           child: AnimatedContainer(
             duration: AppMotion.fast,
             constraints: const BoxConstraints(
-              minWidth: 48,
+              minWidth: 42,
               minHeight: BottomNavDesign.indicatorHeight,
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
             decoration: BoxDecoration(
               color: selected ? BottomNavDesign.indicator : Colors.transparent,
               borderRadius: BorderRadius.circular(

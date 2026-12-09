@@ -567,6 +567,14 @@ void syncFavoriteAcrossProductLists(
           (item) => item.copyWith(isFavorite: isFavorite),
         );
   }
+  if (ref.exists(homeOffersPreviewProvider)) {
+    ref
+        .read(homeOffersPreviewProvider.notifier)
+        .updateWhere(
+          (item) => item.id == product.id,
+          (item) => item.copyWith(isFavorite: isFavorite),
+        );
+  }
 }
 
 /// Filters for the customer offers tab (category + search only; ordering is
@@ -609,6 +617,7 @@ class PaginatedOffersNotifier extends PaginatedListNotifier<CustomerProduct> {
   PaginatedOffersNotifier({
     required CustomerRepository repository,
     OffersFilter initialFilter = const OffersFilter(),
+    int pageSize = kProductPageSize,
   }) : _repository = repository,
        _filter = initialFilter,
        super(
@@ -619,6 +628,7 @@ class PaginatedOffersNotifier extends PaginatedListNotifier<CustomerProduct> {
            limit: limit,
          ),
          itemId: (item) => item.id,
+         pageSize: pageSize,
        );
 
   final CustomerRepository _repository;
@@ -696,6 +706,21 @@ final offersProductsProvider =
       ref.listen<OffersFilter>(
         offersFilterProvider,
         (previous, next) => notifier.updateFilter(next),
+      );
+      ref.recoverReadOnReconnect(reload: notifier.recoverConnection);
+      return notifier;
+    });
+
+/// Home screen horizontal offers strip: top 8 active discounted products.
+final homeOffersPreviewProvider =
+    StateNotifierProvider.autoDispose<
+      PaginatedOffersNotifier,
+      PaginatedListState<CustomerProduct>
+    >((ref) {
+      ref.cacheFor(const Duration(minutes: 5));
+      final notifier = PaginatedOffersNotifier(
+        repository: ref.watch(customerRepositoryProvider),
+        pageSize: 8,
       );
       ref.recoverReadOnReconnect(reload: notifier.recoverConnection);
       return notifier;

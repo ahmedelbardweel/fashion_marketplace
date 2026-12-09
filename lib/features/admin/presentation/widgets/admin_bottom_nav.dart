@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/ai/assistant_button.dart';
 import '../../../../core/theme/app_design.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../router/routes.dart';
@@ -69,6 +70,7 @@ class AdminBottomNav extends ConsumerWidget {
                     onNavigate: () => context.go(AppRoutes.adminShopsManage),
                   ),
                 ),
+                const AssistantBottomNavItem(),
                 _NavItem(
                   label: 'الطلبات'.tr,
                   icon: AppIcons.orders,
@@ -143,10 +145,10 @@ class _NavItem extends StatelessWidget {
           child: AnimatedContainer(
             duration: AppMotion.fast,
             constraints: const BoxConstraints(
-              minWidth: 48,
+              minWidth: 42,
               minHeight: BottomNavDesign.indicatorHeight,
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
             decoration: BoxDecoration(
               color: selected
                   ? AdminDesign.navSelectedBackground
@@ -196,18 +198,21 @@ class _NavItem extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 2),
-                Text(
-                  AppLang.tr(label),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: BottomNavDesign.labelSize,
-                    color: selected
-                        ? BottomNavDesign.selectedLabel
-                        : BottomNavDesign.unselectedLabel,
-                    fontWeight: selected
-                        ? BottomNavDesign.selectedWeight
-                        : BottomNavDesign.unselectedWeight,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    AppLang.tr(label),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: BottomNavDesign.labelSize,
+                      color: selected
+                          ? BottomNavDesign.selectedLabel
+                          : BottomNavDesign.unselectedLabel,
+                      fontWeight: selected
+                          ? BottomNavDesign.selectedWeight
+                          : BottomNavDesign.unselectedWeight,
+                    ),
                   ),
                 ),
               ],

@@ -6,7 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
 const _repo = 'bartowski/Qwen_Qwen3-0.6B-GGUF';
-const _filename = 'Qwen3-0.6B-Q4_K_M.gguf';
+const _filename = 'Qwen_Qwen3-0.6B-Q4_K_M.gguf';
 
 Future<Directory> _directory() async {
   final root = await getApplicationSupportDirectory();
