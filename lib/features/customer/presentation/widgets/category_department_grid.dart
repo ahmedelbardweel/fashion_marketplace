@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_design.dart';
+import '../../../../core/utils/app_haptics.dart';
 import '../../../../core/widgets/app_skeleton.dart';
 import '../../../admin/domain/models/catalog_models.dart';
 
@@ -68,26 +69,17 @@ class CategoryDepartmentGrid extends StatelessWidget {
       height: 1.2,
       color: AppColors.text,
     );
-    final labelWidget = isSkeleton
-        ? Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.clip,
-            textAlign: TextAlign.center,
-            style: labelStyle,
-          )
-        : label.contains(' ')
-        ? Text(
-            label,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: labelStyle,
-          )
-        : FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(label, maxLines: 1, style: labelStyle),
-          );
+    final labelWidget = SizedBox(
+      width: HomeDesign.departmentSquareSize,
+      child: Text(
+        label,
+        maxLines: 1,
+        softWrap: false,
+        overflow: isSkeleton ? TextOverflow.clip : TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
+        style: labelStyle,
+      ),
+    );
 
     return SizedBox(
       width: HomeDesign.departmentSquareSize,
@@ -97,7 +89,7 @@ class CategoryDepartmentGrid extends StatelessWidget {
           borderRadius: BorderRadius.circular(
             HomeDesign.departmentCornerRadius,
           ),
-          onTap: () => onSelected(category),
+          onTap: AppHaptics.action(() => onSelected(category)),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [

@@ -1,6 +1,7 @@
 package com.example.fashion_marketplace
 
 import android.content.ComponentName
+import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.app.ActivityManager
@@ -8,6 +9,9 @@ import android.os.PowerManager
 import android.media.ToneGenerator
 import android.os.Build
 import android.os.Bundle
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -170,6 +174,68 @@ class MainActivity : FlutterActivity() {
                     result.success(false)
                 }
             }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fashion/haptics")
+            .setMethodCallHandler { call, result ->
+                val handled = when (call.method) {
+                    "tap", "selection", "success", "error" -> triggerHaptic(call.method)
+                    else -> {
+                        result.notImplemented()
+                        return@setMethodCallHandler
+                    }
+                }
+                result.success(handled)
+            }
+    }
+
+    private fun getDeviceVibrator(): Vibrator? {
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val manager = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+            manager?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        }
+        return if (vibrator != null && vibrator.hasVibrator()) vibrator else null
+    }
+
+    private fun triggerHaptic(type: String): Boolean {
+        val vibrator = getDeviceVibrator() ?: return false
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val effect = when (type) {
+                    "selection" -> VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK)
+                    "success" -> VibrationEffect.createPredefined(VibrationEffect.EFFECT_DOUBLE_CLICK)
+                    "error" -> VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK)
+                    else -> VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)
+                }
+                vibrator.vibrate(effect)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val effect = when (type) {
+                    "selection" -> VibrationEffect.createOneShot(10L, 110)
+                    "success" -> VibrationEffect.createWaveform(
+                        longArrayOf(0L, 14L, 42L, 18L),
+                        intArrayOf(0, 150, 0, 210),
+                        -1,
+                    )
+                    "error" -> VibrationEffect.createOneShot(26L, 220)
+                    else -> VibrationEffect.createOneShot(15L, 150)
+                }
+                vibrator.vibrate(effect)
+            } else {
+                val duration = when (type) {
+                    "selection" -> 10L
+                    "success" -> 20L
+                    "error" -> 28L
+                    else -> 15L
+                }
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(duration)
+            }
+            true
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     private fun applyLauncherIcon(style: String) {
@@ -219,6 +285,8 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fashion/screen_brightness")
             .setMethodCallHandler(null)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fashion/app_icon")
+            .setMethodCallHandler(null)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fashion/haptics")
             .setMethodCallHandler(null)
         viduLiveRtc?.dispose()
         viduLiveRtc = null

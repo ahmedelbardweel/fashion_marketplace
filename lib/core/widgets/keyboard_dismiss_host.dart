@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/app_design.dart';
+import '../utils/app_haptics.dart';
 
 /// Globally wraps the app so:
 /// 1. Tapping outside any focused input field smoothly hides the keyboard.
@@ -50,7 +51,7 @@ class KeyboardDismissHost extends StatelessWidget {
                 child: Align(
                   alignment: AlignmentDirectional.centerEnd,
                   child: TextButton.icon(
-                    onPressed: hideKeyboard,
+                    onPressed: AppHaptics.action(hideKeyboard),
                     style: TextButton.styleFrom(
                       foregroundColor: AppColors.primaryDark,
                       padding: const EdgeInsets.symmetric(

@@ -77,7 +77,7 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
             (message.data['notification_id'] as String?) ??
             message.messageId ??
             'bg_${DateTime.now().millisecondsSinceEpoch}',
-        title: title.isEmpty ? 'وصلة' : title,
+        title: title.isEmpty ? 'Inshow' : title,
         body: body,
         data: Map<String, dynamic>.from(message.data),
       );
@@ -143,7 +143,7 @@ class PushNotificationService {
   static final PushNotificationService instance = PushNotificationService._();
 
   static const String androidChannelId = 'shopy_notifications';
-  static const String androidChannelName = 'إشعارات وصلة';
+  static const String androidChannelName = 'إشعارات Inshow';
   static const String androidChannelDescription =
       'تنبيهات الطلبات والعروض وإشعارات المتاجر والإدارة';
 
@@ -450,7 +450,7 @@ class PushNotificationService {
         _incomingRefreshController.add(null);
         final title = message.notification?.title ??
             (message.data['title'] as String?) ??
-            'وصلة';
+            'Inshow';
         final body = message.notification?.body ??
             (message.data['body'] as String?) ??
             '';
@@ -1008,9 +1008,9 @@ class PushNotificationService {
         body: <String, dynamic>{
           'action': 'test',
           'delay_seconds': delaySeconds,
-          'title': 'إشعار تجريبي من وصلة 🔔',
+          'title': 'إشعار تجريبي من Inshow 🔔',
           'body':
-              'الإشعارات تعمل حتى عند إغلاق التطبيق — اضغط لفتح وصلة الآن!',
+              'الإشعارات تعمل حتى عند إغلاق التطبيق — اضغط لفتح Inshow الآن!',
         },
       );
       final data = response.data is Map

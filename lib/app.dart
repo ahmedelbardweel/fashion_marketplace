@@ -14,6 +14,7 @@ import 'core/offline/offline_sync_engine.dart';
 import 'core/theme/app_design.dart';
 import 'core/theme/app_launcher_icon_service.dart';
 import 'core/theme/app_theme.dart';
+import 'core/widgets/global_haptics_host.dart';
 import 'core/widgets/keyboard_dismiss_host.dart';
 import 'features/admin/presentation/providers/admin_providers.dart';
 import 'features/auth/domain/models/user_role.dart';
@@ -221,8 +222,8 @@ class _FashionMarketplaceAppState extends ConsumerState<FashionMarketplaceApp>
     AppLang.isEn = locale.languageCode == 'en';
 
     return MaterialApp.router(
-      title: 'وصلة',
-      onGenerateTitle: (_) => 'وصلة',
+      title: 'Inshow',
+      onGenerateTitle: (_) => 'Inshow',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
@@ -260,10 +261,12 @@ class _FashionMarketplaceAppState extends ConsumerState<FashionMarketplaceApp>
                 : TextDirection.rtl,
             child: KeyedSubtree(
               key: ValueKey('${themeMode.name}_${locale.languageCode}'),
-              child: InAppNotificationOverlay(
-                onNotificationTap: _handleNotificationTap,
-                child: KeyboardDismissHost(
-                  child: child ?? const SizedBox.shrink(),
+              child: GlobalHapticsHost(
+                child: InAppNotificationOverlay(
+                  onNotificationTap: _handleNotificationTap,
+                  child: KeyboardDismissHost(
+                    child: child ?? const SizedBox.shrink(),
+                  ),
                 ),
               ),
             ),

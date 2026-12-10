@@ -63,10 +63,6 @@ class _CustomerOrdersScreenState extends ConsumerState<CustomerOrdersScreen> {
                       message:
                           'عندما تشتري أي ملابس ستتمكن من تتبع شحنتها هنا فوراً'
                               .tr,
-                      actionLabel: 'تصفح الأزياء الآن'.tr,
-                      onAction: AppHaptics.action(
-                        () => context.go(AppRoutes.customerCatalog),
-                      ),
                     ),
                   ),
                 ],

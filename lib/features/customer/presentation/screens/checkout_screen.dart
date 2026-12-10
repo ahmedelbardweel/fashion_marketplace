@@ -16,6 +16,7 @@ import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_empty.dart';
 import '../../../../core/widgets/app_skeleton.dart';
 import '../../../../core/widgets/app_text_field.dart';
+import '../../../../core/widgets/curved_bar_surface.dart';
 import '../../../../core/widgets/gaza_region_picker_sheet.dart';
 import '../../../../core/widgets/receipt_image_viewer.dart';
 import '../../../../router/routes.dart';
@@ -44,7 +45,7 @@ const List<PaymentMethod> _kPlaceholderPaymentMethods = [
     type: 'bank',
     accountNumber: '0458-000000-001',
     iban: 'PS00PALS0458000000000001',
-    accountHolder: 'منصة وصلة للتجارة',
+    accountHolder: 'منصة Inshow للتجارة',
   ),
   PaymentMethod(
     id: 'sk_wallet_1',
@@ -52,7 +53,7 @@ const List<PaymentMethod> _kPlaceholderPaymentMethods = [
     nameEn: 'PalPay Wallet',
     type: 'wallet',
     accountNumber: '0599000001',
-    accountHolder: 'منصة وصلة',
+    accountHolder: 'منصة Inshow',
   ),
 ];
 
@@ -1540,23 +1541,20 @@ class _CheckoutStickyFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isMultiShop = shipments.length > 1;
-    return Material(
-      color: AppColors.surface,
-      elevation: 0,
-      child: Container(
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          border: Border(top: BorderSide(color: AppColors.border)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.md,
-              10,
-              AppSpacing.md,
-              10,
-            ),
+    return CurvedBarSurface(
+      edge: CurvedBarEdge.top,
+      radius: BottomNavDesign.topRadius,
+      backgroundColor: AppColors.surface,
+      borderColor: AppColors.border,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            14,
+            AppSpacing.md,
+            10,
+          ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1763,7 +1761,6 @@ class _CheckoutStickyFooter extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
+      );
   }
 }

@@ -12,7 +12,7 @@
 		<string>en</string>
 	</array>
 	<key>CFBundleDisplayName</key>
-	<string>وصلة</string>
+	<string>Inshow</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -20,7 +20,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>وصلة</string>
+	<string>Inshow</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -73,7 +73,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>التقاط صور للمنتجات وتجربة الملابس والبحث بالصورة</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>استخدام الميكروفون للبحث الصوتي عن المنتجات</string>
+	<string>استخدام الميكروفون للتحدث مع مساعد المنتجات والبحث الصوتي</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>تحويل الصوت إلى نص للبحث السريع عن المنتجات</string>
 	<key>FlutterDeepLinkingEnabled</key>

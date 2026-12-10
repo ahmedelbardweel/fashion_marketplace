@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +9,8 @@ import '../theme/app_design.dart';
 import '../utils/app_haptics.dart';
 import '../widgets/app_bottom_sheet.dart';
 import '../widgets/app_button.dart';
+import 'assistant_chat_screen.dart';
+import 'assistant_quick_overlay.dart';
 import 'model_store.dart' as store;
 
 String _label(String ar, String en) => AppLang.isEn ? en : ar;
@@ -36,7 +39,7 @@ class AssistantDownloadController extends ChangeNotifier {
     state = AssistantDownloadState.checking;
     notifyListeners();
     try {
-      state = await store.hasModel()
+      state = await store.hasModelFast()
           ? AssistantDownloadState.downloaded
           : AssistantDownloadState.missing;
     } catch (_) {
@@ -88,25 +91,104 @@ class AssistantDownloadController extends ChangeNotifier {
 
 final _download = AssistantDownloadController();
 final ValueNotifier<bool> _sheetOpen = ValueNotifier<bool>(false);
+final ValueNotifier<bool> _pickerOpen = ValueNotifier<bool>(false);
+bool _checkingNavTap = false;
+OverlayEntry? _pickerEntry;
 
-Future<void> _openAssistantSheet(BuildContext context) async {
+void _dismissModePicker() {
+  final entry = _pickerEntry;
+  _pickerEntry = null;
+  entry?.remove();
+  if (_pickerOpen.value) _pickerOpen.value = false;
+}
+
+void _showModePicker(BuildContext context) {
+  if (_pickerEntry != null) {
+    _dismissModePicker();
+    return;
+  }
+  final overlay = Overlay.maybeOf(context, rootOverlay: true);
+  if (overlay == null) return;
+
+  _pickerOpen.value = true;
+  late final OverlayEntry entry;
+  entry = OverlayEntry(
+    builder: (_) => _AssistantModePickerOverlay(
+      onDismiss: _dismissModePicker,
+      onQuickTalk: () {
+        _dismissModePicker();
+        if (!context.mounted) return;
+        AssistantQuickOverlay.show(
+          context,
+          onExpandToDeepChat: (overlayContext, router) {
+            unawaited(AssistantChatScreen.open(overlayContext, router: router));
+          },
+        );
+      },
+      onDeepChat: () {
+        _dismissModePicker();
+        AssistantQuickOverlay.dismiss();
+        if (!context.mounted) return;
+        unawaited(AssistantChatScreen.open(context));
+      },
+    ),
+  );
+  _pickerEntry = entry;
+  overlay.insert(entry);
+}
+
+Future<void> _onAssistantNavTap(BuildContext context) async {
+  if (_checkingNavTap || _sheetOpen.value) return;
+
+  // If Quick Talk overlay is already open, tapping the nav button closes it.
+  if (AssistantQuickOverlay.isOpen.value) {
+    AssistantQuickOverlay.dismiss();
+    return;
+  }
+  // If Mode Picker is already open, toggle it closed.
+  if (_pickerOpen.value) {
+    _dismissModePicker();
+    return;
+  }
+
+  if (_download.state == AssistantDownloadState.downloaded) {
+    _showModePicker(context);
+    return;
+  }
+
+  _checkingNavTap = true;
+  try {
+    // Instant (<1ms) disk check — never freezes UI or flashes a checking sheet.
+    if (_download.state != AssistantDownloadState.downloading &&
+        _download.state != AssistantDownloadState.verifying) {
+      await _download.check();
+    }
+  } finally {
+    _checkingNavTap = false;
+  }
+  if (!context.mounted) return;
+
+  if (_download.state == AssistantDownloadState.downloaded) {
+    _showModePicker(context);
+    return;
+  }
+
+  await _openDownloadSheet(context);
+}
+
+Future<void> _openDownloadSheet(BuildContext context) async {
   if (_sheetOpen.value) return;
   _sheetOpen.value = true;
-  unawaited(_prepareAssistant());
+  if (!kIsWeb && _download.state == AssistantDownloadState.missing) {
+    unawaited(_download.download());
+  }
   try {
     await AppBottomSheet.show<void>(
       context: context,
-      child: const _AssistantSheet(),
+      child: _AssistantSheet(parentContext: context),
     );
   } finally {
     _sheetOpen.value = false;
-  }
-}
-
-Future<void> _prepareAssistant() async {
-  await _download.check();
-  if (!kIsWeb && _download.state == AssistantDownloadState.missing) {
-    await _download.download();
   }
 }
 
@@ -115,15 +197,27 @@ class AssistantBottomNavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _sheetOpen,
+    listenable: Listenable.merge([
+      _sheetOpen,
+      _pickerOpen,
+      AssistantQuickOverlay.isOpen,
+    ]),
     builder: (context, _) {
-      final active = _sheetOpen.value;
+      final active =
+          _sheetOpen.value ||
+          _pickerOpen.value ||
+          AssistantQuickOverlay.isOpen.value;
 
       return Expanded(
         child: Tooltip(
           message: _label('مساعد AI الصوتي', 'Voice AI assistant'),
           child: InkWell(
-            onTap: AppHaptics.action(() => _openAssistantSheet(context)),
+            onTap: AppHaptics.action(() => unawaited(_onAssistantNavTap(context))),
+            splashColor: Colors.transparent,
+            highlightColor: Colors.transparent,
+            hoverColor: Colors.transparent,
+            focusColor: Colors.transparent,
+            splashFactory: NoSplash.splashFactory,
             child: Center(
               child: AnimatedContainer(
                 duration: AppMotion.fast,
@@ -239,7 +333,7 @@ class AssistantAppBarDownloadIndicator extends StatelessWidget {
                         child: InkWell(
                           customBorder: const CircleBorder(),
                           onTap: AppHaptics.action(
-                            () => _openAssistantSheet(context),
+                            () => _openDownloadSheet(context),
                           ),
                           child: CustomPaint(
                             foregroundPainter: _ProgressBorderPainter(
@@ -320,8 +414,158 @@ class _ProgressBorderPainter extends CustomPainter {
       oldDelegate.strokeWidth != strokeWidth;
 }
 
+class _AssistantModePickerOverlay extends StatefulWidget {
+  const _AssistantModePickerOverlay({
+    required this.onDismiss,
+    required this.onQuickTalk,
+    required this.onDeepChat,
+  });
+
+  final VoidCallback onDismiss;
+  final VoidCallback onQuickTalk;
+  final VoidCallback onDeepChat;
+
+  @override
+  State<_AssistantModePickerOverlay> createState() =>
+      _AssistantModePickerOverlayState();
+}
+
+class _AssistantModePickerOverlayState
+    extends State<_AssistantModePickerOverlay>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _anim;
+  late final Animation<double> _curve;
+
+  @override
+  void initState() {
+    super.initState();
+    _anim = AnimationController(vsync: this, duration: AppMotion.fast)
+      ..forward();
+    _curve = CurvedAnimation(parent: _anim, curve: AppMotion.curve);
+  }
+
+  @override
+  void dispose() {
+    _anim.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset =
+        MediaQuery.paddingOf(context).bottom + BottomNavDesign.height + 10;
+    final radius = BorderRadius.circular(AppRadii.pill);
+    final fill = AppColors.surface.withValues(
+      alpha: AppColors.isDark ? 0.84 : 0.90,
+    );
+
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onDismiss,
+            child: const ColoredBox(color: Colors.transparent),
+          ),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: bottomInset,
+          child: Center(
+            child: FadeTransition(
+              opacity: _curve,
+              child: ScaleTransition(
+                scale: Tween<double>(begin: 0.90, end: 1.0).animate(_curve),
+                alignment: Alignment.bottomCenter,
+                child: RepaintBoundary(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: radius,
+                      boxShadow: AppShadows.soft,
+                    ),
+                    child: ClipRRect(
+                      borderRadius: radius,
+                      child: BackdropFilter(
+                        filter: ImageFilter.blur(
+                          sigmaX: AssistantDesign.quickBlurSigma,
+                          sigmaY: AssistantDesign.quickBlurSigma,
+                        ),
+                        child: Material(
+                          color: fill,
+                          child: Container(
+                            padding: const EdgeInsets.all(3),
+                            decoration: BoxDecoration(
+                              borderRadius: radius,
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _MiniModePillButton(
+                                  label: _label('التحدث السريع', 'Quick Talk'),
+                                  onTap: widget.onQuickTalk,
+                                ),
+                                Container(
+                                  width: 1,
+                                  height: 14,
+                                  color: AppColors.border,
+                                ),
+                                _MiniModePillButton(
+                                  label: _label('التحدث العميق', 'Deep Chat'),
+                                  onTap: widget.onDeepChat,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MiniModePillButton extends StatelessWidget {
+  const _MiniModePillButton({
+    required this.label,
+    required this.onTap,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(AppRadii.pill),
+      onTap: AppHaptics.action(onTap),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: AppFont.semiBold,
+            color: AppColors.text,
+            height: 1.1,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _AssistantSheet extends StatelessWidget {
-  const _AssistantSheet();
+  const _AssistantSheet({required this.parentContext});
+
+  final BuildContext parentContext;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -430,8 +674,8 @@ class _AssistantSheet extends StatelessWidget {
                       )
                     : downloaded
                     ? _label(
-                        'النموذج محفوظ على جهازك. المحادثة الصوتية ستتاح بعد ربط محرك التشغيل.',
-                        'The model is saved on your device. Voice conversation requires the inference engine integration.',
+                        'اكتمل تجهيز النموذج على هاتفك. اختر وضع التحدث المناسب لك.',
+                        'The model is ready on your phone. Choose how you want to talk.',
                       )
                     : failed
                     ? _label(
@@ -468,7 +712,38 @@ class _AssistantSheet extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: AppSpacing.lg),
-              if (!kIsWeb && !checking && !verifying && !downloaded)
+              if (downloaded) ...[
+                AppButton(
+                  label: _label('التحدث السريع', 'Quick Talk'),
+                  leading: Icon(AppIcons.voiceAi, size: 18),
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    if (!parentContext.mounted) return;
+                    AssistantQuickOverlay.show(
+                      parentContext,
+                      onExpandToDeepChat: (overlayContext, router) {
+                        unawaited(
+                          AssistantChatScreen.open(
+                            overlayContext,
+                            router: router,
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                AppButton(
+                  label: _label('التحدث العميق', 'Deep Chat'),
+                  variant: AppButtonVariant.outlined,
+                  leading: Icon(AppIcons.reviews, size: 18),
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    if (!parentContext.mounted) return;
+                    unawaited(AssistantChatScreen.open(parentContext));
+                  },
+                ),
+              ] else if (!kIsWeb && !checking && !verifying)
                 AppButton(
                   label: downloading
                       ? _label('إيقاف مؤقت', 'Pause')

@@ -16,6 +16,7 @@ import '../../../../core/widgets/app_empty.dart';
 import '../../../../core/widgets/app_filter_bar.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/app_skeleton.dart';
+import '../../../../core/widgets/curved_bar_surface.dart';
 import '../../../../core/widgets/loading_fixtures.dart';
 import '../widgets/related_products_section.dart';
 import '../../../../router/routes.dart';
@@ -1820,14 +1821,11 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
             ),
 
             // 3) Sticky Bottom Action Bar: Try-On CTA + Quantity Stepper & Add to Cart CTA
-            bottomNavigationBar: Container(
-              decoration: BoxDecoration(
-                color: ProductDetailsDesign.bottomBarBackground,
-                boxShadow: ProductDetailsDesign.bottomBarShadow,
-                border: Border(
-                  top: BorderSide(color: ProductDetailsDesign.bottomBarBorder),
-                ),
-              ),
+            bottomNavigationBar: CurvedBarSurface(
+              edge: CurvedBarEdge.top,
+              radius: BottomNavDesign.topRadius,
+              backgroundColor: ProductDetailsDesign.bottomBarBackground,
+              borderColor: ProductDetailsDesign.bottomBarBorder,
               child: SafeArea(
                 top: false,
                 child: Padding(
@@ -2604,13 +2602,12 @@ class _HeroGallerySliverDelegate extends SliverPersistentHeaderDelegate {
               right: 0,
               bottom: 0,
               height: capHeight,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: ProductDetailsDesign.contentBackground,
-                  borderRadius: BorderRadius.vertical(
-                    top: Radius.circular(capRadius),
-                  ),
-                ),
+              child: CurvedBarSurface(
+                edge: CurvedBarEdge.top,
+                radius: capRadius,
+                backgroundColor: ProductDetailsDesign.contentBackground,
+                borderColor: BottomNavDesign.borderColor,
+                child: const SizedBox.expand(),
               ),
             ),
 

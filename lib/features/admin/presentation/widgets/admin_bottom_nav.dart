@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/ai/assistant_button.dart';
 import '../../../../core/theme/app_design.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
+import '../../../../core/widgets/curved_bar_surface.dart';
 import '../../../../router/routes.dart';
 import '../providers/admin_providers.dart';
 
@@ -31,19 +32,16 @@ class AdminBottomNav extends ConsumerWidget {
     final pendingShops =
         ref.watch(adminStatsProvider).asData?.value.pendingShops ?? 0;
 
-    return Material(
-      color: BottomNavDesign.background,
-      elevation: 0,
-      child: Container(
-        decoration: BoxDecoration(
-          color: BottomNavDesign.background,
-          border: Border(top: BorderSide(color: BottomNavDesign.borderColor)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: SizedBox(
-            height: BottomNavDesign.height,
-            child: Row(
+    return CurvedBarSurface(
+      edge: CurvedBarEdge.top,
+      radius: BottomNavDesign.topRadius,
+      backgroundColor: BottomNavDesign.background,
+      borderColor: BottomNavDesign.borderColor,
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: BottomNavDesign.height,
+          child: Row(
               children: [
                 _NavItem(
                   label: 'الرئيسية'.tr,
@@ -111,8 +109,7 @@ class AdminBottomNav extends ConsumerWidget {
             ),
           ),
         ),
-      ),
-    );
+      );
   }
 }
 
@@ -141,6 +138,11 @@ class _NavItem extends StatelessWidget {
     return Expanded(
       child: InkWell(
         onTap: AppHaptics.action(onTap),
+        splashColor: Colors.transparent,
+        highlightColor: Colors.transparent,
+        hoverColor: Colors.transparent,
+        focusColor: Colors.transparent,
+        splashFactory: NoSplash.splashFactory,
         child: Center(
           child: AnimatedContainer(
             duration: AppMotion.fast,

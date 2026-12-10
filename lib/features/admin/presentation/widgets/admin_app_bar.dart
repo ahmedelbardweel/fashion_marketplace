@@ -6,6 +6,8 @@ import '../../../../core/ai/assistant_button.dart';
 import '../../../../core/theme/app_design.dart';
 import '../../../../core/widgets/app_bar_circle_button.dart';
 import '../../../../core/widgets/app_empty.dart';
+import '../../../../core/widgets/auto_hide_bars_scaffold.dart';
+import '../../../../core/widgets/curved_bar_surface.dart';
 import 'admin_bottom_nav.dart';
 
 class AdminAppBar extends StatelessWidget implements PreferredSizeWidget {
@@ -32,52 +34,57 @@ class AdminAppBar extends StatelessWidget implements PreferredSizeWidget {
         ? SystemUiOverlayStyle.light
         : SystemUiOverlayStyle.dark;
 
-    return AppBar(
-      toolbarHeight: AppBarDesign.height,
+    return CurvedBarSurface(
+      edge: CurvedBarEdge.bottom,
+      radius: AppBarDesign.bottomRadius,
       backgroundColor: AdminDesign.appBarBackground,
-      foregroundColor: AppBarDesign.titleColor,
-      elevation: 0,
-      scrolledUnderElevation: 0,
-      systemOverlayStyle: overlayStyle,
-      shape: Border(
-        bottom: BorderSide(color: AppBarDesign.borderColor, width: 1),
-      ),
-      automaticallyImplyLeading: false,
-      leading: canPop
-          ? Padding(
-              padding: const EdgeInsetsDirectional.only(start: AppSpacing.sm),
-              child: AppBarCircleButton(
-                tooltip: 'رجوع'.tr,
-                icon: AppIcons.back,
-                onTap: () => Navigator.of(context).maybePop(),
+      borderColor: AppBarDesign.borderColor,
+      child: AppBar(
+        toolbarHeight: AppBarDesign.height,
+        backgroundColor: Colors.transparent,
+        foregroundColor: AppBarDesign.titleColor,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        surfaceTintColor: Colors.transparent,
+        systemOverlayStyle: overlayStyle,
+        shape: const Border(),
+        automaticallyImplyLeading: false,
+        leading: canPop
+            ? Padding(
+                padding: const EdgeInsetsDirectional.only(start: AppSpacing.sm),
+                child: AppBarCircleButton(
+                  tooltip: 'رجوع'.tr,
+                  icon: AppIcons.back,
+                  onTap: () => Navigator.of(context).maybePop(),
+                ),
+              )
+            : null,
+        leadingWidth: canPop ? 56 : null,
+        titleSpacing: canPop ? AppSpacing.xs : AppSpacing.md,
+        centerTitle: false,
+        title:
+            titleWidget ??
+            Text(
+              AppLang.tr(title),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: AppBarDesign.titleSize,
+                fontWeight: AppBarDesign.titleWeight,
+                color: AppBarDesign.titleColor,
               ),
-            )
-          : null,
-      leadingWidth: canPop ? 56 : null,
-      titleSpacing: canPop ? AppSpacing.xs : AppSpacing.md,
-      centerTitle: false,
-      title:
-          titleWidget ??
-          Text(
-            AppLang.tr(title),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: AppBarDesign.titleSize,
-              fontWeight: AppBarDesign.titleWeight,
-              color: AppBarDesign.titleColor,
             ),
+        actions: [
+          for (final action in actions ?? <Widget>[]) ...[
+            action,
+            const SizedBox(width: 6),
+          ],
+          const AssistantAppBarDownloadIndicator(
+            padding: EdgeInsetsDirectional.only(end: 6),
           ),
-      actions: [
-        for (final action in actions ?? <Widget>[]) ...[
-          action,
-          const SizedBox(width: 6),
+          const SizedBox(width: AppSpacing.xs),
         ],
-        const AssistantAppBarDownloadIndicator(
-          padding: EdgeInsetsDirectional.only(end: 6),
-        ),
-        const SizedBox(width: AppSpacing.xs),
-      ],
+      ),
     );
   }
 }
@@ -104,41 +111,41 @@ class AdminScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    final pinnedBottom = bottom == null
+        ? null
+        : CurvedBarSurface(
+            edge: CurvedBarEdge.top,
+            radius: BottomNavDesign.topRadius,
+            backgroundColor: AppColors.surface,
+            borderColor: AppColors.border,
+            child: SafeArea(
+              top: false,
+              bottom: !showBottomNav,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  14,
+                  AppSpacing.md,
+                  AppSpacing.sm,
+                ),
+                child: bottom,
+              ),
+            ),
+          );
+
+    return AutoHideBarsScaffold(
       backgroundColor: SellerDesign.pageBackground,
-      appBar: AdminAppBar(
+      topBarBackgroundColor: AdminDesign.appBarBackground,
+      topBar: AdminAppBar(
         title: title,
         titleWidget: titleWidget,
         showBack: showBack,
         actions: actions,
       ),
-      body: SafeArea(bottom: false, child: body),
-      bottomNavigationBar: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (bottom != null)
-            Container(
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                border: Border(top: AppBorders.side),
-              ),
-              child: SafeArea(
-                top: false,
-                bottom: !showBottomNav,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.md,
-                    AppSpacing.sm,
-                    AppSpacing.md,
-                    AppSpacing.sm,
-                  ),
-                  child: bottom,
-                ),
-              ),
-            ),
-          if (showBottomNav) const AdminBottomNav(),
-        ],
-      ),
+      body: SafeArea(top: false, bottom: false, child: body),
+      pinnedBottom: pinnedBottom,
+      bottomBar: showBottomNav ? const AdminBottomNav() : null,
+      resetKey: title,
     );
   }
 }

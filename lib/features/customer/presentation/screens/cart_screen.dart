@@ -4,10 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_design.dart';
+import '../../../../core/widgets/app_bar_circle_button.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_empty.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/app_skeleton.dart';
+import '../../../../core/widgets/curved_bar_surface.dart';
 import '../../../../router/routes.dart';
 import '../../domain/models/customer_shop.dart';
 import '../providers/customer_providers.dart';
@@ -34,14 +36,127 @@ class CartScreen extends ConsumerWidget {
 
     return CustomerScaffold(
       title: 'سلة المشتريات'.tr,
+      showBottomNav: false,
       actions: [
         if (cartItems.isNotEmpty)
-          TextButton.icon(
-            onPressed: AppHaptics.action(() => cartNotifier.clearCart()),
-            icon: const Icon(AppIcons.delete, size: 18),
-            label: Text('تفريغ'.tr),
+          AppBarCircleButton(
+            tooltip: 'تفريغ'.tr,
+            icon: AppIcons.delete,
+            onTap: () => cartNotifier.clearCart(),
           ),
       ],
+      bottomNavigationBar: cartItems.isEmpty
+          ? null
+          : CurvedBarSurface(
+              edge: CurvedBarEdge.top,
+              radius: BottomNavDesign.topRadius,
+              backgroundColor: CartDesign.summaryBackground,
+              borderColor: CartDesign.summaryBorder,
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.md,
+                    14,
+                    AppSpacing.md,
+                    AppSpacing.md,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'المجموع الفرعي'.tr,
+                            style: TextStyle(color: CartDesign.summaryLabel),
+                          ),
+                          Text(
+                            AppFormat.price(subtotal),
+                            style: TextStyle(
+                              fontWeight: AppFont.semiBold,
+                              color: AppColors.text,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              shopsCount > 1
+                                  ? (AppLang.isEn
+                                        ? 'Delivery ($shopsCount shops)'
+                                        : 'التوصيل ($shopsCount متاجر)')
+                                  : 'التوصيل'.tr,
+                              style: TextStyle(color: CartDesign.summaryLabel),
+                            ),
+                          ),
+                          Text(
+                            estimatedDelivery > 0
+                                ? AppFormat.price(estimatedDelivery)
+                                : 'مجاناً'.tr,
+                            style: TextStyle(
+                              color: estimatedDelivery > 0
+                                  ? AppColors.text
+                                  : AppColors.success,
+                              fontWeight: AppFont.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (estimatedDelivery > 0) ...[
+                        const SizedBox(height: 2),
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(
+                            shopsCount > 1
+                                ? 'يمكنك اختيار التوصيل أو الاستلام لكل محل في الخطوة التالية.'
+                                      .tr
+                                : 'يمكنك اختيار الاستلام الشخصي (مجاناً) في الخطوة التالية.'
+                                      .tr,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                        ),
+                      ],
+                      const Divider(height: AppSpacing.lg),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'الإجمالي النهائي'.tr,
+                            style: TextStyle(
+                              fontSize: CartDesign.totalSize,
+                              fontWeight: CartDesign.totalWeight,
+                              color: AppColors.text,
+                            ),
+                          ),
+                          Text(
+                            AppFormat.price(estimatedTotal),
+                            style: TextStyle(
+                              fontSize: CartDesign.totalSize,
+                              fontWeight: CartDesign.totalWeight,
+                              color: AppColors.text,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      AppButton(
+                        label: 'إتمام الشراء (${cartItems.length})'.tr,
+                        onPressed: () =>
+                            context.push(AppRoutes.customerCheckout),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
       body: AppRefreshIndicator(
         onRefresh: cartNotifier.loadFromRemote,
         child: cartItems.isEmpty
@@ -55,19 +170,12 @@ class CartScreen extends ConsumerWidget {
                       title: 'سلة المشتريات فارغة'.tr,
                       message:
                           'تصفح أحدث الأزياء وأضف القطع المفضلة إلى سلتك'.tr,
-                      actionLabel: 'تصفح المتجر الآن'.tr,
-                      onAction: AppHaptics.action(
-                        () => context.go(AppRoutes.customerCatalog),
-                      ),
                     ),
                   ),
                 ],
               )
-            : Column(
-                children: [
-                  Expanded(
-                    child: ListView.separated(
-                      physics: const AlwaysScrollableScrollPhysics(),
+            : ListView.separated(
+                physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.all(AppSpacing.md),
                       itemCount: cartItems.length,
                     separatorBuilder: (_, _) => Divider(
@@ -264,117 +372,10 @@ class CartScreen extends ConsumerWidget {
                               ),
                             ),
                           ),
-                        ],
-                      );
-                    },
-                  ),
-                ),
-
-                // Cart Summary & Checkout Button
-                Container(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  decoration: BoxDecoration(
-                    color: CartDesign.summaryBackground,
-                    boxShadow: CartDesign.summaryShadow,
-                    border: Border(
-                      top: BorderSide(color: CartDesign.summaryBorder),
+                          ],
+                        );
+                      },
                     ),
-                  ),
-                  child: Column(
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'المجموع الفرعي'.tr,
-                            style: TextStyle(color: CartDesign.summaryLabel),
-                          ),
-                          Text(
-                            AppFormat.price(subtotal),
-                            style: TextStyle(
-                              fontWeight: AppFont.semiBold,
-                              color: AppColors.text,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.xs),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              shopsCount > 1
-                                  ? (AppLang.isEn
-                                        ? 'Delivery ($shopsCount shops)'
-                                        : 'التوصيل ($shopsCount متاجر)')
-                                  : 'التوصيل'.tr,
-                              style: TextStyle(color: CartDesign.summaryLabel),
-                            ),
-                          ),
-                          Text(
-                            estimatedDelivery > 0
-                                ? AppFormat.price(estimatedDelivery)
-                                : 'مجاناً'.tr,
-                            style: TextStyle(
-                              color: estimatedDelivery > 0
-                                  ? AppColors.text
-                                  : AppColors.success,
-                              fontWeight: AppFont.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (estimatedDelivery > 0) ...[
-                        const SizedBox(height: 2),
-                        Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: Text(
-                            shopsCount > 1
-                                ? 'يمكنك اختيار التوصيل أو الاستلام لكل محل في الخطوة التالية.'
-                                      .tr
-                                : 'يمكنك اختيار الاستلام الشخصي (مجاناً) في الخطوة التالية.'
-                                      .tr,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: AppColors.textMuted,
-                            ),
-                          ),
-                        ),
-                      ],
-                      const Divider(height: AppSpacing.lg),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'الإجمالي النهائي'.tr,
-                            style: TextStyle(
-                              fontSize: CartDesign.totalSize,
-                              fontWeight: CartDesign.totalWeight,
-                              color: AppColors.text,
-                            ),
-                          ),
-                          Text(
-                            AppFormat.price(estimatedTotal),
-                            style: TextStyle(
-                              fontSize: CartDesign.totalSize,
-                              fontWeight: CartDesign.totalWeight,
-                              color: AppColors.text,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      AppButton(
-                        label: 'إتمام الشراء (${cartItems.length})'.tr,
-                        onPressed: () =>
-                            context.push(AppRoutes.customerCheckout),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
       ),
     );
   }

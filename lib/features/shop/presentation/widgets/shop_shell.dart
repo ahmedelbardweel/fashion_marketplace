@@ -11,6 +11,8 @@ import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_empty.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
+import '../../../../core/widgets/auto_hide_bars_scaffold.dart';
+import '../../../../core/widgets/curved_bar_surface.dart';
 import '../../../../router/routes.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../providers/shop_catalog_providers.dart';
@@ -44,58 +46,65 @@ class ShopAppBar extends ConsumerWidget implements PreferredSizeWidget {
         ? SystemUiOverlayStyle.light
         : SystemUiOverlayStyle.dark;
 
-    return AppBar(
-      toolbarHeight: AppBarDesign.height,
+    return CurvedBarSurface(
+      edge: CurvedBarEdge.bottom,
+      radius: AppBarDesign.bottomRadius,
       backgroundColor: SellerDesign.appBarBackground,
-      foregroundColor: AppBarDesign.titleColor,
-      elevation: 0,
-      scrolledUnderElevation: 0,
-      systemOverlayStyle: overlayStyle,
-      shape: Border(bottom: BorderSide(color: AppBarDesign.borderColor)),
-      automaticallyImplyLeading: false,
-      leading: canPop
-          ? Padding(
-              padding: const EdgeInsetsDirectional.only(start: AppSpacing.sm),
-              child: AppBarCircleButton(
-                tooltip: 'رجوع'.tr,
-                icon: AppIcons.back,
-                onTap: () => Navigator.of(context).maybePop(),
+      borderColor: AppBarDesign.borderColor,
+      child: AppBar(
+        toolbarHeight: AppBarDesign.height,
+        backgroundColor: Colors.transparent,
+        foregroundColor: AppBarDesign.titleColor,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        surfaceTintColor: Colors.transparent,
+        systemOverlayStyle: overlayStyle,
+        shape: const Border(),
+        automaticallyImplyLeading: false,
+        leading: canPop
+            ? Padding(
+                padding: const EdgeInsetsDirectional.only(start: AppSpacing.sm),
+                child: AppBarCircleButton(
+                  tooltip: 'رجوع'.tr,
+                  icon: AppIcons.back,
+                  onTap: () => Navigator.of(context).maybePop(),
+                ),
+              )
+            : null,
+        leadingWidth: canPop ? 56 : null,
+        titleSpacing: canPop ? AppSpacing.xs : AppSpacing.md,
+        centerTitle: false,
+        title:
+            titleWidget ??
+            Text(
+              AppLang.tr(title),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: AppBarDesign.titleSize,
+                fontWeight: AppBarDesign.titleWeight,
+                color: AppBarDesign.titleColor,
               ),
-            )
-          : null,
-      leadingWidth: canPop ? 56 : null,
-      titleSpacing: canPop ? AppSpacing.xs : AppSpacing.md,
-      centerTitle: false,
-      title:
-          titleWidget ??
-          Text(
-            AppLang.tr(title),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: AppBarDesign.titleSize,
-              fontWeight: AppBarDesign.titleWeight,
-              color: AppBarDesign.titleColor,
             ),
+        actions: [
+          if (actions != null)
+            for (final action in actions!) ...[action, const SizedBox(width: 6)],
+          if (showNotifications) ...[
+            AppBarCircleButton(
+              tooltip: 'الإشعارات'.tr,
+              icon: AppIcons.bell,
+              badgeCount: unreadCount,
+              onTap: () => context.push(AppRoutes.shopNotifications),
+            ),
+            const SizedBox(width: 6),
+          ],
+          const AssistantAppBarDownloadIndicator(
+            padding: EdgeInsetsDirectional.only(end: 6),
           ),
-      actions: [
-        if (actions != null)
-          for (final action in actions!) ...[action, const SizedBox(width: 6)],
-        if (showNotifications) ...[
-          AppBarCircleButton(
-            tooltip: 'الإشعارات'.tr,
-            icon: AppIcons.bell,
-            badgeCount: unreadCount,
-            onTap: () => context.push(AppRoutes.shopNotifications),
-          ),
-          const SizedBox(width: 6),
+          if (showNotifications || (actions != null && actions!.isNotEmpty))
+            const SizedBox(width: AppSpacing.xs),
         ],
-        const AssistantAppBarDownloadIndicator(
-          padding: EdgeInsetsDirectional.only(end: 6),
-        ),
-        if (showNotifications || (actions != null && actions!.isNotEmpty))
-          const SizedBox(width: AppSpacing.xs),
-      ],
+      ),
     );
   }
 }
@@ -152,18 +161,16 @@ class ShopBottomNav extends ConsumerWidget {
     final pendingOrders =
         ref.watch(shopStatsProvider).asData?.value.pendingOrders ?? 0;
 
-    return Material(
-      color: BottomNavDesign.background,
-      child: Container(
-        decoration: BoxDecoration(
-          color: BottomNavDesign.background,
-          border: Border(top: BorderSide(color: BottomNavDesign.borderColor)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: SizedBox(
-            height: BottomNavDesign.height,
-            child: Row(
+    return CurvedBarSurface(
+      edge: CurvedBarEdge.top,
+      radius: BottomNavDesign.topRadius,
+      backgroundColor: BottomNavDesign.background,
+      borderColor: BottomNavDesign.borderColor,
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: BottomNavDesign.height,
+          child: Row(
               children: [
                 _Item(
                   label: 'الرئيسية'.tr,
@@ -243,8 +250,7 @@ class ShopBottomNav extends ConsumerWidget {
             ),
           ),
         ),
-      ),
-    );
+      );
   }
 }
 
@@ -273,6 +279,11 @@ class _Item extends StatelessWidget {
     return Expanded(
       child: InkWell(
         onTap: AppHaptics.action(onTap),
+        splashColor: Colors.transparent,
+        highlightColor: Colors.transparent,
+        hoverColor: Colors.transparent,
+        focusColor: Colors.transparent,
+        splashFactory: NoSplash.splashFactory,
         child: Center(
           child: AnimatedContainer(
             duration: AppMotion.fast,
@@ -350,42 +361,42 @@ class ShopScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    final pinnedBottom = bottom == null
+        ? null
+        : CurvedBarSurface(
+            edge: CurvedBarEdge.top,
+            radius: BottomNavDesign.topRadius,
+            backgroundColor: AppColors.surface,
+            borderColor: AppColors.border,
+            child: SafeArea(
+              top: false,
+              bottom: !showBottomNav,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  14,
+                  AppSpacing.md,
+                  AppSpacing.sm,
+                ),
+                child: bottom,
+              ),
+            ),
+          );
+
+    return AutoHideBarsScaffold(
       backgroundColor: SellerDesign.pageBackground,
-      appBar: ShopAppBar(
+      topBarBackgroundColor: SellerDesign.appBarBackground,
+      topBar: ShopAppBar(
         title: title,
         titleWidget: titleWidget,
         showBack: showBack,
         showNotifications: showNotifications,
         actions: actions,
       ),
-      body: SafeArea(bottom: false, child: body),
-      bottomNavigationBar: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (bottom != null)
-            Container(
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                border: Border(top: AppBorders.side),
-              ),
-              child: SafeArea(
-                top: false,
-                bottom: !showBottomNav,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.md,
-                    AppSpacing.sm,
-                    AppSpacing.md,
-                    AppSpacing.sm,
-                  ),
-                  child: bottom,
-                ),
-              ),
-            ),
-          if (showBottomNav) const ShopBottomNav(),
-        ],
-      ),
+      body: SafeArea(top: false, bottom: false, child: body),
+      pinnedBottom: pinnedBottom,
+      bottomBar: showBottomNav ? const ShopBottomNav() : null,
+      resetKey: title,
     );
   }
 }

@@ -46,10 +46,6 @@ class ProductComparisonScreen extends ConsumerWidget {
               title: 'قائمة المقارنة فارغة'.tr,
               message:
                   'أضف منتجين أو أكثر من صفحة المنتج للمقارنة جنباً إلى جنب'.tr,
-              actionLabel: 'تصفح المنتجات'.tr,
-              onAction: AppHaptics.action(
-                () => context.go(AppRoutes.customerCatalog),
-              ),
             )
           : SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(

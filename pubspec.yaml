@@ -48,6 +48,9 @@ dependencies:
   synchronized: ^3.3.0
   image: ^4.2.0
   speech_to_text: ^7.0.0
+  flutter_tts: ^4.2.5
+  llamadart: 0.27.0
+  llamadart_llama_cpp_flutter: 0.27.0
   translator: ^1.0.4+1
 
 dev_dependencies:

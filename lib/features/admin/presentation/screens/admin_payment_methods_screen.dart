@@ -28,7 +28,7 @@ const List<PaymentMethod> _kAdminPaymentMethodPlaceholders = [
     type: 'bank',
     accountNumber: '0458-000000-001',
     iban: 'PS00PALS0458000000000001',
-    accountHolder: 'منصة وصلة للتجارة',
+    accountHolder: 'منصة Inshow للتجارة',
     isActive: true,
   ),
   PaymentMethod(
@@ -36,7 +36,7 @@ const List<PaymentMethod> _kAdminPaymentMethodPlaceholders = [
     name: 'محفظة بال باي (PalPay)',
     type: 'wallet',
     accountNumber: '0599000001',
-    accountHolder: 'منصة وصلة',
+    accountHolder: 'منصة Inshow',
     isActive: true,
   ),
   PaymentMethod(
@@ -44,7 +44,7 @@ const List<PaymentMethod> _kAdminPaymentMethodPlaceholders = [
     name: 'محفظة جوال باي (Jawwal Pay)',
     type: 'wallet',
     accountNumber: '0599000002',
-    accountHolder: 'منصة وصلة',
+    accountHolder: 'منصة Inshow',
     isActive: true,
   ),
 ];
@@ -69,7 +69,7 @@ class _AdminPaymentMethodsScreenState
     );
     final ibanCtrl = TextEditingController(text: method?.iban ?? '');
     final holderCtrl = TextEditingController(
-      text: method?.accountHolder ?? 'منصة وصلة للتجارة',
+      text: method?.accountHolder ?? 'منصة Inshow للتجارة',
     );
     final instructionsCtrl = TextEditingController(
       text: method?.instructions ?? '',

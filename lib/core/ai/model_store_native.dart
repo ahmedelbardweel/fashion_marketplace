@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
@@ -13,6 +14,21 @@ Future<Directory> _directory() async {
   return Directory('${root.path}/local_assistant').create(recursive: true);
 }
 
+/// Instant (<1ms) check using the verified receipt written after full SHA-256
+/// validation during download. Avoids re-hashing 484 MB on every button tap.
+Future<bool> hasModelFast({Directory? directory}) async {
+  final dir = directory ?? await _directory();
+  final file = File('${dir.path}/$_filename');
+  final receipt = File('${dir.path}/verified.json');
+  if (!await file.exists() || !await receipt.exists()) return false;
+  try {
+    final metadata = jsonDecode(await receipt.readAsString()) as Map;
+    return await file.length() == metadata['size'];
+  } catch (_) {
+    return false;
+  }
+}
+
 Future<bool> hasModel({Directory? directory}) async {
   final dir = directory ?? await _directory();
   final file = File('${dir.path}/$_filename');
@@ -21,11 +37,23 @@ Future<bool> hasModel({Directory? directory}) async {
   try {
     final metadata = jsonDecode(await receipt.readAsString()) as Map;
     if (await file.length() != metadata['size']) return false;
-    return (await sha256.bind(file.openRead()).first).toString() ==
-        metadata['sha256'];
+    final expected = metadata['sha256'];
+    final path = file.path;
+    final actual = await Isolate.run(
+      () async => (await sha256.bind(File(path).openRead()).first).toString(),
+    );
+    return actual == expected;
   } catch (_) {
     return false;
   }
+}
+
+Future<String> verifiedModelPath() async {
+  final directory = await _directory();
+  if (!await hasModelFast(directory: directory)) {
+    throw StateError('The local model is missing or damaged.');
+  }
+  return '${directory.path}/$_filename';
 }
 
 /// Pin each download to the repository revision and verify its LFS SHA-256.

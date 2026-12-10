@@ -68,10 +68,6 @@ class _CustomerFavoritesScreenState
                       message:
                           'احفظ الأزياء التي تنال إعجابك للرجوع إليها في أي وقت'
                               .tr,
-                      actionLabel: 'تصفح الأزياء الآن'.tr,
-                      onAction: AppHaptics.action(
-                        () => context.go(AppRoutes.customerCatalog),
-                      ),
                     ),
                   ),
                 ],

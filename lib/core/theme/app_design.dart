@@ -22,6 +22,14 @@ export 'package:iconsax_plus/iconsax_plus.dart';
 export '../l10n/app_translations.dart';
 
 abstract final class AssistantDesign {
+  static const double conversationHeightFactor = 0.85;
+  static const double statusIndicatorSize = 16;
+  static const double thumbnailSize = 52;
+  static const int thumbnailCacheSize = 160;
+  static const double quickBlurSigma = 10;
+  static const double quickCardRadius = 24;
+  static const double quickThumbSize = 42;
+  static const int quickThumbCacheSize = 120;
   static const double appBarProgressSize = 42;
   static const double navProgressSize = 28;
   static const double progressSize = 112;
@@ -565,6 +573,7 @@ abstract final class AppFormat {
 // -----------------------------------------------------------------------------
 abstract final class AppBarDesign {
   static const double height = 64;
+  static const double bottomRadius = 20;
   static const double logoSize = 36;
   static Color get background => AppColors.white;
   static Color get iconColor => AppColors.icon;
@@ -595,7 +604,7 @@ abstract final class AppBarDesign {
 abstract final class BottomNavDesign {
   static Color get background => AppColors.white;
   static Color get borderColor => AppColors.border;
-  static const double topRadius = 0;
+  static const double topRadius = 26;
   static const double height = 68;
   static const double iconSize = 22;
   static Color get selectedIcon => AppColors.icon;
@@ -908,8 +917,8 @@ abstract final class ProductDetailsDesign {
   static const double thumbSpacing = 8;
 
   // --- ورقة المحتوى المتداخلة مع الصورة ---
-  static const double contentOverlap = 34;
-  static const double contentRadius = 36;
+  static const double contentOverlap = BottomNavDesign.topRadius;
+  static const double contentRadius = BottomNavDesign.topRadius;
   static Color get contentBackground => AppColors.white;
   static const EdgeInsets contentPadding = EdgeInsets.fromLTRB(20, 22, 20, 0);
 

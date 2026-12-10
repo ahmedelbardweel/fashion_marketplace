@@ -3,32 +3,57 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// Native system haptics; does not intercept gestures or delay app actions.
+/// Premium native system haptics across iOS (Taptic Engine) and Android
+/// (VibrationEffect predefined click/tick/double-click/heavy-click with
+/// HapticFeedback fallback). Never intercepts gestures or delays actions.
 class AppHaptics {
   AppHaptics._();
+
+  static const MethodChannel _androidChannel = MethodChannel('fashion/haptics');
+
   static final _clock = Stopwatch()..start();
   static int _lastTap = -1000;
   static int _lastResult = -1000;
+
   static bool get _supported =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.iOS ||
           defaultTargetPlatform == TargetPlatform.android);
 
-  static void _emit(Future<void> Function() effect, {bool result = false}) {
+  static void _emit(
+    String nativeName,
+    Future<void> Function() fallback, {
+    bool result = false,
+  }) {
     if (!_supported) return;
     final now = _clock.elapsedMilliseconds;
-    if (now - (result ? _lastResult : _lastTap) < (result ? 250 : 80)) return;
+    if (now - (result ? _lastResult : _lastTap) < (result ? 220 : 60)) return;
     if (result) {
       _lastResult = now;
+      // Prevent a trailing global tap microtask from overriding a result haptic.
+      _lastTap = now;
     } else {
       _lastTap = now;
     }
-    unawaited(_tryEffect(effect));
+    unawaited(_tryEffect(nativeName, fallback));
   }
 
-  static Future<void> _tryEffect(Future<void> Function() effect) async {
+  static Future<void> _tryEffect(
+    String nativeName,
+    Future<void> Function() fallback,
+  ) async {
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        final handled = await _androidChannel.invokeMethod<bool>(nativeName);
+        if (handled == true) return;
+      } on PlatformException {
+        // Fall through to Flutter's system HapticFeedback.
+      } on MissingPluginException {
+        // Unit tests or hot-reloaded session before native rebuild.
+      }
+    }
     try {
-      await effect();
+      await fallback();
     } on PlatformException {
       /* Unsupported device/engine. */
     } on MissingPluginException {
@@ -36,10 +61,19 @@ class AppHaptics {
     }
   }
 
-  static void tap() => _emit(HapticFeedback.lightImpact);
-  static void selection() => _emit(HapticFeedback.selectionClick);
-  static void success() => _emit(HapticFeedback.mediumImpact, result: true);
-  static void error() => _emit(HapticFeedback.heavyImpact, result: true);
+  /// Crisp tactile click for buttons, cards, and navigation taps.
+  static void tap() => _emit('tap', HapticFeedback.lightImpact);
+
+  /// Delicate tick for switches, chips, filters, tabs, and selectors.
+  static void selection() => _emit('selection', HapticFeedback.selectionClick);
+
+  /// Rich confirmation pulse for saves, cart adds, and completed actions.
+  static void success() =>
+      _emit('success', HapticFeedback.mediumImpact, result: true);
+
+  /// Firm feedback pulse for errors, validation issues, or destructive actions.
+  static void error() =>
+      _emit('error', HapticFeedback.heavyImpact, result: true);
 
   static VoidCallback? action(VoidCallback? callback) => callback == null
       ? null
@@ -47,6 +81,7 @@ class AppHaptics {
           tap();
           callback();
         };
+
   static ValueChanged<T>? change<T>(ValueChanged<T>? callback) =>
       callback == null
       ? null
@@ -54,11 +89,13 @@ class AppHaptics {
           selection();
           callback(value);
         };
+
   static Future<void> Function() refresh(Future<void> Function() callback) =>
       () async {
         selection();
         await callback();
       };
+
   @visibleForTesting
   static void resetThrottle() {
     _lastTap = -1000;
