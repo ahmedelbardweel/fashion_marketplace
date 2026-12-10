@@ -68,6 +68,22 @@
                     android:scheme="io.supabase.shopy"
                     android:host="login-callback" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="inshow"
+                    android:host="product" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="inshow"
+                    android:host="p" />
+            </intent-filter>
         </activity>
         <activity-alias
             android:name=".MainActivityMen"

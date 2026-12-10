@@ -13,6 +13,9 @@ import MediaPipeTasksVision
   private var apnsChannel: FlutterMethodChannel?
   private var apnsToken: String?
   private var savedScreenBrightness: CGFloat?
+  private var tapImpactGenerator: UIImpactFeedbackGenerator?
+  private var selectionImpactGenerator: UIImpactFeedbackGenerator?
+  private var notificationFeedbackGenerator: UINotificationFeedbackGenerator?
 
   override func application(
     _ application: UIApplication,
@@ -74,6 +77,57 @@ import MediaPipeTasksVision
       self?.apnsChannel?.invokeMethod("onMessage", arguments: userInfo)
     }
     super.application(application, didReceiveRemoteNotification: userInfo, fetchCompletionHandler: completionHandler)
+  }
+
+  private func prepareHapticGenerators() {
+    if #available(iOS 13.0, *) {
+      try? AVAudioSession.sharedInstance().setAllowHapticsAndSystemSoundsDuringRecording(true)
+      if tapImpactGenerator == nil {
+        tapImpactGenerator = UIImpactFeedbackGenerator(style: .rigid)
+      }
+      if selectionImpactGenerator == nil {
+        selectionImpactGenerator = UIImpactFeedbackGenerator(style: .light)
+      }
+    } else {
+      if tapImpactGenerator == nil {
+        tapImpactGenerator = UIImpactFeedbackGenerator(style: .medium)
+      }
+      if selectionImpactGenerator == nil {
+        selectionImpactGenerator = UIImpactFeedbackGenerator(style: .light)
+      }
+    }
+    if notificationFeedbackGenerator == nil {
+      notificationFeedbackGenerator = UINotificationFeedbackGenerator()
+    }
+    tapImpactGenerator?.prepare()
+    selectionImpactGenerator?.prepare()
+    notificationFeedbackGenerator?.prepare()
+  }
+
+  private func triggerHaptic(_ type: String) {
+    prepareHapticGenerators()
+    switch type {
+    case "selection":
+      if #available(iOS 13.0, *) {
+        selectionImpactGenerator?.impactOccurred(intensity: 0.78)
+      } else {
+        selectionImpactGenerator?.impactOccurred()
+      }
+      selectionImpactGenerator?.prepare()
+    case "success":
+      notificationFeedbackGenerator?.notificationOccurred(.success)
+      notificationFeedbackGenerator?.prepare()
+    case "error":
+      notificationFeedbackGenerator?.notificationOccurred(.error)
+      notificationFeedbackGenerator?.prepare()
+    default:
+      if #available(iOS 13.0, *) {
+        tapImpactGenerator?.impactOccurred(intensity: 0.85)
+      } else {
+        tapImpactGenerator?.impactOccurred()
+      }
+      tapImpactGenerator?.prepare()
+    }
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
@@ -182,6 +236,27 @@ import MediaPipeTasksVision
           UIApplication.shared.setAlternateIconName(targetName) { error in
             result(error == nil)
           }
+        }
+      }
+    }
+
+    if let hapticsRegistrar = engineBridge.pluginRegistry.registrar(forPlugin: "FashionHaptics") {
+      let hapticsChannel = FlutterMethodChannel(
+        name: "fashion/haptics",
+        binaryMessenger: hapticsRegistrar.messenger()
+      )
+      DispatchQueue.main.async { [weak self] in
+        self?.prepareHapticGenerators()
+      }
+      hapticsChannel.setMethodCallHandler { [weak self] call, result in
+        switch call.method {
+        case "tap", "selection", "success", "error":
+          DispatchQueue.main.async {
+            self?.triggerHaptic(call.method)
+            result(true)
+          }
+        default:
+          result(FlutterMethodNotImplemented)
         }
       }
     }

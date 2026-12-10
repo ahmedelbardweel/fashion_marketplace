@@ -69,50 +69,37 @@ class CustomerOffersScreen extends ConsumerWidget {
       title: 'العروض'.tr,
       currentNavIndex: navIndex,
       showBack: false,
-      body: Column(
-        children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: CatalogDesign.toolbarBackground,
-              border: Border(
-                bottom: BorderSide(color: CatalogDesign.toolbarBorder),
-              ),
-            ),
-            child: AppFilterToolbar(
-              searchValue: filter.search,
-              searchHint: 'ابحث في العروض...',
-              enableSearchHistory: true,
-              showPopularSearches: true,
-              onFetchSuggestions: ref
-                  .read(customerRepositoryProvider)
-                  .getSearchSuggestions,
-              onProductSuggestionTap: (product) => context.push(
-                AppRoutes.customerProductDetailsPath(product.id),
-              ),
-              onCategorySuggestionTap: (category) => setFilter(
-                filter.copyWith(categoryId: category.id, search: ''),
-              ),
-              onShopSuggestionTap: (shop) => context.push(
-                AppRoutes.customerShopProfilePath(shop.id),
-              ),
-              onSearchChanged: (value) =>
-                  setFilter(filter.copyWith(search: value)),
-              quickOptions: quick.mainOptions,
-              subQuickOptions: quick.subOptions,
-              activeTags: const [],
-              activeFacetCount: 0,
-              totalCount: state.totalCount ??
-                  (state.hasMore ? null : state.items.length),
-              filteredCount: state.isInitialLoading ? null : state.items.length,
-              hasActiveCustomization: filter.hasActiveFilters,
-              onClearAll: () => setFilter(const OffersFilter()),
-              showCountWhenUnfiltered:
-                  !state.isInitialLoading &&
-                  (state.totalCount != null || !state.hasMore),
-            ),
-          ),
-          Expanded(
-            child: state.skeletonWhen(
+      appBarBottom: AppFilterToolbar(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, AppSpacing.xs),
+        searchValue: filter.search,
+        searchHint: 'ابحث في العروض...',
+        enableSearchHistory: true,
+        showPopularSearches: true,
+        onFetchSuggestions: ref
+            .read(customerRepositoryProvider)
+            .getSearchSuggestions,
+        onProductSuggestionTap: (product) =>
+            context.push(AppRoutes.customerProductDetailsPath(product.id)),
+        onCategorySuggestionTap: (category) => setFilter(
+          filter.copyWith(categoryId: category.id, search: ''),
+        ),
+        onShopSuggestionTap: (shop) =>
+            context.push(AppRoutes.customerShopProfilePath(shop.id)),
+        onSearchChanged: (value) => setFilter(filter.copyWith(search: value)),
+        quickOptions: quick.mainOptions,
+        subQuickOptions: quick.subOptions,
+        activeTags: const [],
+        activeFacetCount: 0,
+        totalCount:
+            state.totalCount ?? (state.hasMore ? null : state.items.length),
+        filteredCount: state.isInitialLoading ? null : state.items.length,
+        hasActiveCustomization: filter.hasActiveFilters,
+        onClearAll: () => setFilter(const OffersFilter()),
+        showCountWhenUnfiltered:
+            !state.isInitialLoading &&
+            (state.totalCount != null || !state.hasMore),
+      ),
+      body: state.skeletonWhen(
               placeholder: LoadingFixtures.products,
               error: (err) => AppEmpty(
                 icon: AppIcons.error,
@@ -215,9 +202,6 @@ class CustomerOffersScreen extends ConsumerWidget {
                 );
               },
             ),
-          ),
-        ],
-      ),
     );
   }
 }

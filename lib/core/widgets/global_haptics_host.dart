@@ -8,10 +8,10 @@ import '../utils/app_haptics.dart';
 
 enum _HapticHitKind { none, tap, selection }
 
-/// App-wide zero-interference haptic layer: detects genuine taps on any enabled
-/// interactive control (buttons, cards, chips, switches, tabs, tiles, links)
-/// and delivers a crisp tactile click if the widget didn't already trigger its
-/// own specialized haptic (`AppHaptics.success` / `error` / `tap`).
+/// App-wide zero-interference haptic layer: detects genuine taps on ANY enabled
+/// interactive control (buttons, custom GestureDetector icons/cards, text
+/// inputs, chips, switches, tabs, tiles, links) and delivers a crisp tactile
+/// pulse if the widget didn't already trigger its own specialized haptic.
 ///
 /// Never vibrates on blank space, disabled buttons, or scrolling/swiping.
 class GlobalHapticsHost extends StatefulWidget {
@@ -26,6 +26,7 @@ class GlobalHapticsHost extends StatefulWidget {
 class _GlobalHapticsHostState extends State<GlobalHapticsHost> {
   static const Duration _maxTapDuration = Duration(milliseconds: 550);
 
+  final GlobalKey _listenerKey = GlobalKey();
   int? _activePointer;
   Offset _downPosition = Offset.zero;
   Duration _downTime = Duration.zero;
@@ -39,19 +40,27 @@ class _GlobalHapticsHostState extends State<GlobalHapticsHost> {
   }
 
   _HapticHitKind _classifyHit(PointerDownEvent event) {
+    final screenSize = MediaQuery.sizeOf(context);
+    final ownRender = _listenerKey.currentContext?.findRenderObject();
     final result = HitTestResult();
     WidgetsBinding.instance.hitTestInView(result, event.position, event.viewId);
+
+    var passedViewport = false;
     for (final entry in result.path) {
       final target = entry.target;
+      if (identical(target, ownRender)) break;
+
       if (target is RenderEditable) {
         return _HapticHitKind.selection;
       }
+
       if (target is RenderSemanticsAnnotations) {
         final props = target.properties;
         if (props.enabled == false) {
           return _HapticHitKind.none;
         }
-        if (props.toggled != null ||
+        if (props.textField == true ||
+            props.toggled != null ||
             props.checked != null ||
             props.selected != null ||
             props.slider == true) {
@@ -60,6 +69,25 @@ class _GlobalHapticsHostState extends State<GlobalHapticsHost> {
         if (props.button == true ||
             props.onTap != null ||
             props.link == true) {
+          return _HapticHitKind.tap;
+        }
+      }
+
+      if (target is RenderAbstractViewport || target is RenderSliver) {
+        passedViewport = true;
+      }
+
+      // Catch custom GestureDetector icons, cards, chips, swatches, and pills
+      // that don't emit a RenderSemanticsAnnotations node when screen readers
+      // are off — while ignoring Scrollable and full-screen dismiss listeners.
+      if (!passedViewport &&
+          target is RenderPointerListener &&
+          target.onPointerDown != null) {
+        final isFullScreenBackdrop =
+            target.hasSize &&
+            target.size.width > screenSize.width * 0.92 &&
+            target.size.height > screenSize.height * 0.55;
+        if (!isFullScreenBackdrop) {
           return _HapticHitKind.tap;
         }
       }
@@ -118,6 +146,7 @@ class _GlobalHapticsHostState extends State<GlobalHapticsHost> {
   @override
   Widget build(BuildContext context) {
     return Listener(
+      key: _listenerKey,
       behavior: HitTestBehavior.translucent,
       onPointerDown: _onPointerDown,
       onPointerMove: _onPointerMove,

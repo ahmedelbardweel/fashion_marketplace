@@ -11,6 +11,7 @@ import 'core/notifications/push_notification_service.dart';
 import 'core/offline/background_preloader_service.dart';
 import 'core/offline/offline_providers.dart';
 import 'core/offline/offline_sync_engine.dart';
+import 'core/sharing/deep_link_service.dart';
 import 'core/theme/app_design.dart';
 import 'core/theme/app_launcher_icon_service.dart';
 import 'core/theme/app_theme.dart';
@@ -21,6 +22,7 @@ import 'features/auth/domain/models/user_role.dart';
 import 'features/auth/presentation/providers/auth_provider.dart';
 import 'features/auth/presentation/screens/splash_screen.dart';
 import 'features/customer/presentation/providers/customer_providers.dart';
+import 'features/customer/presentation/screens/product_details_screen.dart';
 import 'features/shop/presentation/providers/shop_catalog_providers.dart';
 import 'router/app_router.dart';
 import 'router/routes.dart';
@@ -36,7 +38,9 @@ class FashionMarketplaceApp extends ConsumerStatefulWidget {
 class _FashionMarketplaceAppState extends ConsumerState<FashionMarketplaceApp>
     with WidgetsBindingObserver {
   StreamSubscription<Map<String, dynamic>>? _tapSub;
+  StreamSubscription<String>? _deepLinkSub;
   Map<String, dynamic>? _deferredTapData;
+  String? _deferredProductId;
 
   @override
   void initState() {
@@ -45,12 +49,21 @@ class _FashionMarketplaceAppState extends ConsumerState<FashionMarketplaceApp>
     _tapSub = PushNotificationService.instance.onNotificationTap.listen((data) {
       _handleNotificationTap(data);
     });
+    _deepLinkSub = DeepLinkService.instance.onProductId.listen((productId) {
+      _handleProductDeepLink(productId);
+    });
+    unawaited(DeepLinkService.instance.initialize());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final pendingTap =
           PushNotificationService.instance.consumePendingLaunchTap();
       if (pendingTap != null) {
         _handleNotificationTap(pendingTap);
+      }
+      final pendingProduct =
+          DeepLinkService.instance.consumePendingProductId();
+      if (pendingProduct != null) {
+        _handleProductDeepLink(pendingProduct);
       }
       final auth = ref.read(authControllerProvider);
       if (auth.isAuthenticated && auth.user != null) {
@@ -80,6 +93,7 @@ class _FashionMarketplaceAppState extends ConsumerState<FashionMarketplaceApp>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_tapSub?.cancel());
+    unawaited(_deepLinkSub?.cancel());
     super.dispose();
   }
 
@@ -139,20 +153,58 @@ class _FashionMarketplaceAppState extends ConsumerState<FashionMarketplaceApp>
     }
   }
 
+  void _handleProductDeepLink(String productId) {
+    final cleanId = productId.trim();
+    if (!mounted || cleanId.isEmpty) return;
+
+    final auth = ref.read(authControllerProvider);
+    final splashDone = ref.read(splashCompletedProvider);
+    final user = auth.user;
+    if (!auth.isAuthenticated || user == null || !splashDone) {
+      _deferredProductId = cleanId;
+      return;
+    }
+    _deferredProductId = null;
+
+    final router = ref.read(goRouterProvider);
+    if (user.role == UserRole.customer) {
+      router.push(AppRoutes.customerProductDetailsPath(cleanId));
+      return;
+    }
+
+    // Shop/admin users can still preview shared products directly.
+    final nav = router.routerDelegate.navigatorKey.currentState;
+    nav?.push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => ProductDetailsScreen(productId: cleanId),
+      ),
+    );
+  }
+
   void _flushDeferredTapIfReady() {
     final deferred =
         _deferredTapData ??
         PushNotificationService.instance.consumePendingLaunchTap();
-    if (deferred == null) return;
+    final deferredProduct =
+        _deferredProductId ?? DeepLinkService.instance.consumePendingProductId();
+    if (deferred == null && deferredProduct == null) return;
     final auth = ref.read(authControllerProvider);
     final splashDone = ref.read(splashCompletedProvider);
     if (!auth.isAuthenticated || auth.user == null || !splashDone) {
-      _deferredTapData = deferred;
+      if (deferred != null) _deferredTapData = deferred;
+      if (deferredProduct != null) _deferredProductId = deferredProduct;
       return;
     }
     _deferredTapData = null;
+    _deferredProductId = null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _handleNotificationTap(deferred);
+      if (!mounted) return;
+      if (deferredProduct != null) {
+        _handleProductDeepLink(deferredProduct);
+      }
+      if (deferred != null) {
+        _handleNotificationTap(deferred);
+      }
     });
   }
 

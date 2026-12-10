@@ -421,6 +421,8 @@ class AppLang {
     'ملابسي': 'Inshow',
     'وصلة': 'Inshow',
     'Inshow': 'Inshow',
+    'مشاركة المنتج': 'Share Product',
+    'تعذر مشاركة المنتج حالياً': 'Unable to share product right now',
     'أو': 'OR',
     'المتابعة باستخدام Google': 'Continue with Google',
     'تعذر تسجيل الدخول عبر Google': 'Failed to sign in with Google',

@@ -101,6 +101,7 @@ abstract final class AppIcons {
   static const IconData searchOff = IconsaxPlusLinear.search_status;
   static const IconData filter = IconsaxPlusLinear.setting_4;
   static const IconData compare = IconsaxPlusLinear.arrow_swap_horizontal;
+  static const IconData share = IconsaxPlusLinear.export_1;
 
   // --- الأزياء والمنتجات والتجربة الافتراضية (AR / AI Try-On) ---
   static const IconData garment = IconsaxPlusLinear.shopping_bag;

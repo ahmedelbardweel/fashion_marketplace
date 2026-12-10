@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/network/network_guard.dart';
 import '../../../../core/offline/network_monitor_service.dart';
+import '../../../../core/sharing/product_share_service.dart';
 import '../../../../core/theme/app_design.dart';
 import '../../../../core/utils/fashion_color_palette.dart';
 import '../../../../core/utils/snackbar_utils.dart';
@@ -46,6 +47,7 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
   String? _selectedSize;
   int _quantity = 1;
   bool _togglingFavorite = false;
+  bool _sharingProduct = false;
   bool _checkingTryon = false;
   bool _isOnline = NetworkMonitorService.instance.isOnline;
   StreamSubscription<bool>? _networkSub;
@@ -1748,6 +1750,47 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                             onTap: () => Navigator.of(context).maybePop(),
                           ),
                           const Spacer(),
+                          Builder(
+                            builder: (btnContext) => _FloatingCircleButton(
+                              icon: AppIcons.share,
+                              tooltip: 'مشاركة المنتج'.tr,
+                              onTap: _sharingProduct
+                                  ? null
+                                  : () async {
+                                      setState(() => _sharingProduct = true);
+                                      try {
+                                        final currentImg =
+                                            product.images.isNotEmpty &&
+                                                _currentImageIndex <
+                                                    product.images.length
+                                            ? product
+                                                .images[_currentImageIndex]
+                                                .filePath
+                                            : product.coverImage;
+                                        await ProductShareService.shareProduct(
+                                          btnContext,
+                                          product,
+                                          preferredImageUrl: currentImg,
+                                        );
+                                      } catch (_) {
+                                        if (btnContext.mounted) {
+                                          showAppSnackBar(
+                                            btnContext,
+                                            'تعذر مشاركة المنتج حالياً'.tr,
+                                            isError: true,
+                                          );
+                                        }
+                                      } finally {
+                                        if (mounted) {
+                                          setState(
+                                            () => _sharingProduct = false,
+                                          );
+                                        }
+                                      }
+                                    },
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
                           _FloatingCircleButton(
                             icon: AppIcons.compare,
                             tooltip: isInCompare

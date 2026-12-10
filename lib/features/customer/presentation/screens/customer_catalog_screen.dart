@@ -115,66 +115,58 @@ class _CustomerCatalogScreenState extends ConsumerState<CustomerCatalogScreen> {
       title: 'المنتجات'.tr,
       currentNavIndex: 1,
       showBack: false,
+      appBarBottom: AppFilterToolbar(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, AppSpacing.xs),
+        searchValue: filter.search ?? '',
+        searchHint: 'بحث في الكتالوج، الماركة، اللون...',
+        enableSearchHistory: true,
+        showPopularSearches: true,
+        onFetchSuggestions: ref
+            .read(customerRepositoryProvider)
+            .getSearchSuggestions,
+        onProductSuggestionTap: (product) =>
+            context.push(AppRoutes.customerProductDetailsPath(product.id)),
+        onCategorySuggestionTap: (category) {
+          ref.read(productFilterProvider.notifier).state = filter.copyWith(
+            categoryId: category.id,
+            clearSearch: true,
+          );
+        },
+        onShopSuggestionTap: (shop) =>
+            context.push(AppRoutes.customerShopProfilePath(shop.id)),
+        onSearchChanged: (value) {
+          ref.read(productFilterProvider.notifier).state = value.isEmpty
+              ? filter.copyWith(clearSearch: true)
+              : filter.copyWith(search: value);
+        },
+        onVoiceIntent: (intent) {
+          ref.read(productFilterProvider.notifier).state = intent
+              .applyToProductFilter(filter);
+        },
+        quickOptions: catalogQuick.mainOptions,
+        subQuickOptions: catalogQuick.subOptions,
+        activeTags: activeTags,
+        activeFacetCount: filter.activeFacetCount,
+        onOpenAdvancedFilter: _openFilterBottomSheet,
+        sortLabel: filter.sort.labelAr,
+        isDefaultSort: filter.sort == ProductSortOption.newest,
+        onOpenSort: _openSortSheet,
+        totalCount:
+            productsState.totalCount ??
+            (productsState.hasMore ? null : productsState.items.length),
+        filteredCount: productsState.isInitialLoading
+            ? null
+            : productsState.items.length,
+        hasActiveCustomization: filter.hasActiveFilters,
+        showingSimilarFallback: productsState.isSimilarFallback,
+        onClearAll: () =>
+            ref.read(productFilterProvider.notifier).state = ProductFilter.empty,
+        showCountWhenUnfiltered:
+            !productsState.isInitialLoading &&
+            (productsState.totalCount != null || !productsState.hasMore),
+      ),
       body: Column(
         children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: CatalogDesign.toolbarBackground,
-              border: Border(
-                bottom: BorderSide(color: CatalogDesign.toolbarBorder),
-              ),
-            ),
-            child: AppFilterToolbar(
-              searchValue: filter.search ?? '',
-              searchHint: 'بحث في الكتالوج، الماركة، اللون...',
-              enableSearchHistory: true,
-              showPopularSearches: true,
-              onFetchSuggestions: ref
-                  .read(customerRepositoryProvider)
-                  .getSearchSuggestions,
-              onProductSuggestionTap: (product) => context.push(
-                AppRoutes.customerProductDetailsPath(product.id),
-              ),
-              onCategorySuggestionTap: (category) {
-                ref.read(productFilterProvider.notifier).state = filter
-                    .copyWith(categoryId: category.id, clearSearch: true);
-              },
-              onShopSuggestionTap: (shop) => context.push(
-                AppRoutes.customerShopProfilePath(shop.id),
-              ),
-              onSearchChanged: (value) {
-                ref.read(productFilterProvider.notifier).state = value.isEmpty
-                    ? filter.copyWith(clearSearch: true)
-                    : filter.copyWith(search: value);
-              },
-              onVoiceIntent: (intent) {
-                ref.read(productFilterProvider.notifier).state =
-                    intent.applyToProductFilter(filter);
-              },
-              quickOptions: catalogQuick.mainOptions,
-              subQuickOptions: catalogQuick.subOptions,
-              activeTags: activeTags,
-              activeFacetCount: filter.activeFacetCount,
-              onOpenAdvancedFilter: _openFilterBottomSheet,
-              sortLabel: filter.sort.labelAr,
-              isDefaultSort: filter.sort == ProductSortOption.newest,
-              onOpenSort: _openSortSheet,
-              totalCount:
-                  productsState.totalCount ??
-                  (productsState.hasMore ? null : productsState.items.length),
-              filteredCount: productsState.isInitialLoading
-                  ? null
-                  : productsState.items.length,
-              hasActiveCustomization: filter.hasActiveFilters,
-              showingSimilarFallback: productsState.isSimilarFallback,
-              onClearAll: () => ref.read(productFilterProvider.notifier).state =
-                  ProductFilter.empty,
-              showCountWhenUnfiltered:
-                  !productsState.isInitialLoading &&
-                  (productsState.totalCount != null || !productsState.hasMore),
-            ),
-          ),
-
           // Products Grid
           Expanded(
             child: productsState.skeletonWhen(

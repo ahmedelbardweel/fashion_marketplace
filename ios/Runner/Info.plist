@@ -92,6 +92,7 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>io.supabase.shopy</string>
+				<string>inshow</string>
 				<string>com.googleusercontent.apps.756058625665-3e50kcqh5ebkd08v6e34sj95o53jda0t</string>
 			</array>
 		</dict>

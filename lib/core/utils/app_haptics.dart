@@ -3,17 +3,19 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// Premium native system haptics across iOS (Taptic Engine) and Android
-/// (VibrationEffect predefined click/tick/double-click/heavy-click with
-/// HapticFeedback fallback). Never intercepts gestures or delays actions.
+/// Premium native system haptics across iOS (pre-warmed UIImpactFeedbackGenerator
+/// `.rigid`/`.light` + UINotificationFeedbackGenerator via `fashion/haptics`)
+/// and Android (VibrationEffect predefined click/tick/double-click/heavy-click
+/// via `fashion/haptics`), with automatic Flutter `HapticFeedback` fallback.
 class AppHaptics {
   AppHaptics._();
 
-  static const MethodChannel _androidChannel = MethodChannel('fashion/haptics');
+  static const MethodChannel _nativeChannel = MethodChannel('fashion/haptics');
 
   static final _clock = Stopwatch()..start();
   static int _lastTap = -1000;
   static int _lastResult = -1000;
+  static bool? _nativeChannelSupported;
 
   static bool get _supported =>
       !kIsWeb &&
@@ -42,16 +44,28 @@ class AppHaptics {
     String nativeName,
     Future<void> Function() fallback,
   ) async {
-    if (defaultTargetPlatform == TargetPlatform.android) {
-      try {
-        final handled = await _androidChannel.invokeMethod<bool>(nativeName);
-        if (handled == true) return;
-      } on PlatformException {
-        // Fall through to Flutter's system HapticFeedback.
-      } on MissingPluginException {
-        // Unit tests or hot-reloaded session before native rebuild.
-      }
+    if (_nativeChannelSupported == true) {
+      unawaited(
+        _nativeChannel
+            .invokeMethod<bool>(nativeName)
+            .catchError((Object _) => false),
+      );
+      return;
     }
+
+    if (_nativeChannelSupported == null) {
+      unawaited(
+        _nativeChannel
+            .invokeMethod<bool>(nativeName)
+            .then((handled) {
+              _nativeChannelSupported = handled == true;
+            })
+            .catchError((Object _) {
+              _nativeChannelSupported = false;
+            }),
+      );
+    }
+
     try {
       await fallback();
     } on PlatformException {
@@ -64,7 +78,7 @@ class AppHaptics {
   /// Crisp tactile click for buttons, cards, and navigation taps.
   static void tap() => _emit('tap', HapticFeedback.lightImpact);
 
-  /// Delicate tick for switches, chips, filters, tabs, and selectors.
+  /// Delicate tick for switches, chips, filters, tabs, and text inputs.
   static void selection() => _emit('selection', HapticFeedback.selectionClick);
 
   /// Rich confirmation pulse for saves, cart adds, and completed actions.
@@ -100,5 +114,6 @@ class AppHaptics {
   static void resetThrottle() {
     _lastTap = -1000;
     _lastResult = -1000;
+    _nativeChannelSupported = null;
   }
 }
