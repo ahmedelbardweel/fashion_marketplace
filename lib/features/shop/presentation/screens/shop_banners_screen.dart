@@ -208,10 +208,68 @@ class _ShopBannersScreenState extends ConsumerState<ShopBannersScreen> {
     final bannersAsync = ref.watch(shopBannersProvider);
     final busy = ref.watch(shopCatalogActionProvider).isLoading;
 
+    final loadedBanners = bannersAsync.valueOrNull ?? const [];
+    final loadedActiveCount = loadedBanners.where((b) => b.isActive).length;
+    final loadedPausedCount = loadedBanners.length - loadedActiveCount;
+    final loadedQuery = _search.trim().toLowerCase();
+    final loadedFilteredBanners = loadedBanners.where((item) {
+      if (_filter == _ShopBannerFilter.active && !item.isActive) return false;
+      if (_filter == _ShopBannerFilter.paused && item.isActive) return false;
+      if (loadedQuery.isNotEmpty) {
+        final haystack =
+            '${item.title} ${item.subtitle ?? ''} ${item.styleConfig.badgeText ?? ''}'
+                .toLowerCase();
+        if (!haystack.contains(loadedQuery)) return false;
+      }
+      return true;
+    }).toList();
+
     return ShopScaffold(
       title: 'بنرات المتجر'.tr,
       showBack: false,
       showBottomNav: true,
+      appBarBottom: !approved || loadedBanners.isEmpty
+          ? null
+          : AppFilterToolbar(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, AppSpacing.xs),
+              searchValue: _search,
+              searchHint: 'ابحث في بنرات متجرك...',
+              onSearchChanged: (val) => setState(() => _search = val),
+              quickOptions: [
+                AppQuickFilterOption(
+                  id: 'shop_banner_all',
+                  label: 'الكل',
+                  count: loadedBanners.length,
+                  selected: _filter == _ShopBannerFilter.all,
+                  onTap: () => setState(() => _filter = _ShopBannerFilter.all),
+                ),
+                AppQuickFilterOption(
+                  id: 'shop_banner_active',
+                  label: 'نشط',
+                  count: loadedActiveCount,
+                  selected: _filter == _ShopBannerFilter.active,
+                  onTap: () =>
+                      setState(() => _filter = _ShopBannerFilter.active),
+                ),
+                AppQuickFilterOption(
+                  id: 'shop_banner_paused',
+                  label: 'متوقف',
+                  count: loadedPausedCount,
+                  selected: _filter == _ShopBannerFilter.paused,
+                  onTap: () =>
+                      setState(() => _filter = _ShopBannerFilter.paused),
+                ),
+              ],
+              totalCount: loadedBanners.length,
+              filteredCount: loadedFilteredBanners.length,
+              hasActiveCustomization:
+                  _filter != _ShopBannerFilter.all || _search.trim().isNotEmpty,
+              onClearAll: () => setState(() {
+                _filter = _ShopBannerFilter.all;
+                _search = '';
+              }),
+              showCountWhenUnfiltered: true,
+            ),
       bottom: approved
           ? AppButton(
               label: 'إضافة بنر جديد'.tr,
@@ -270,8 +328,6 @@ class _ShopBannersScreenState extends ConsumerState<ShopBannersScreen> {
                   );
                 }
 
-                final activeCount = items.where((b) => b.isActive).length;
-                final pausedCount = items.length - activeCount;
                 final q = _search.trim().toLowerCase();
                 final filtered = items.where((item) {
                   if (_filter == _ShopBannerFilter.active && !item.isActive) {
@@ -289,92 +345,39 @@ class _ShopBannersScreenState extends ConsumerState<ShopBannersScreen> {
                   return true;
                 }).toList();
 
-                return Column(
-                  children: [
-                    AppFilterToolbar(
-                      searchValue: _search,
-                      searchHint: 'ابحث في بنرات متجرك...',
-                      onSearchChanged: (val) => setState(() => _search = val),
-                      quickOptions: [
-                        AppQuickFilterOption(
-                          id: 'shop_banner_all',
-                          label: 'الكل',
-                          count: items.length,
-                          selected: _filter == _ShopBannerFilter.all,
-                          onTap: () =>
-                              setState(() => _filter = _ShopBannerFilter.all),
+                return filtered.isEmpty
+                    ? ShopCenteredEmptyView(
+                        onRefresh: () => ref.refresh(shopBannersProvider.future),
+                        title: 'لا توجد نتائج مطابقة',
+                        message: 'جرّب تغيير البحث أو اختيار عرض الكل.',
+                      )
+                    : AppRefreshIndicator(
+                        onRefresh: () => ref.refresh(shopBannersProvider.future),
+                        child: ListView.separated(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: AppSpacing.page,
+                          itemCount: filtered.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: AppSpacing.md),
+                          itemBuilder: (context, index) {
+                            final item = filtered[index];
+                            return BannerManagementCard(
+                              banner: item,
+                              busy: busy,
+                              originLabel: item.isAutoOffer
+                                  ? 'بنر عروض تلقائي'
+                                  : null,
+                              fallbackBadgeLabel: item.isAutoOffer
+                                  ? 'عروض المحل'
+                                  : 'بنر المتجر',
+                              onEdit: () => _openBannerSheet(banner: item),
+                              onToggleActive: (val) =>
+                                  _toggleBannerActive(item, val),
+                              onDelete: () => _confirmDeleteBanner(item),
+                            );
+                          },
                         ),
-                        AppQuickFilterOption(
-                          id: 'shop_banner_active',
-                          label: 'نشط',
-                          count: activeCount,
-                          selected: _filter == _ShopBannerFilter.active,
-                          onTap: () => setState(
-                            () => _filter = _ShopBannerFilter.active,
-                          ),
-                        ),
-                        AppQuickFilterOption(
-                          id: 'shop_banner_paused',
-                          label: 'متوقف',
-                          count: pausedCount,
-                          selected: _filter == _ShopBannerFilter.paused,
-                          onTap: () => setState(
-                            () => _filter = _ShopBannerFilter.paused,
-                          ),
-                        ),
-                      ],
-                      totalCount: items.length,
-                      filteredCount: filtered.length,
-                      hasActiveCustomization:
-                          _filter != _ShopBannerFilter.all ||
-                          _search.trim().isNotEmpty,
-                      onClearAll: () => setState(() {
-                        _filter = _ShopBannerFilter.all;
-                        _search = '';
-                      }),
-                      showCountWhenUnfiltered: true,
-                    ),
-                    Expanded(
-                      child: filtered.isEmpty
-                          ? ShopCenteredEmptyView(
-                              onRefresh: () =>
-                                  ref.refresh(shopBannersProvider.future),
-                              title: 'لا توجد نتائج مطابقة',
-                              message: 'جرّب تغيير البحث أو اختيار عرض الكل.',
-                            )
-                          : AppRefreshIndicator(
-                              onRefresh: () =>
-                                  ref.refresh(shopBannersProvider.future),
-                              child: ListView.separated(
-                                physics: const AlwaysScrollableScrollPhysics(),
-                                padding: AppSpacing.page,
-                                itemCount: filtered.length,
-                                separatorBuilder: (_, _) =>
-                                    const SizedBox(height: AppSpacing.md),
-                                itemBuilder: (context, index) {
-                                  final item = filtered[index];
-                                  return BannerManagementCard(
-                                    banner: item,
-                                    busy: busy,
-                                    originLabel: item.isAutoOffer
-                                        ? 'بنر عروض تلقائي'
-                                        : null,
-                                    fallbackBadgeLabel: item.isAutoOffer
-                                        ? 'عروض المحل'
-                                        : 'بنر المتجر',
-                                    onEdit: () =>
-                                        _openBannerSheet(banner: item),
-                                    onToggleActive: (val) =>
-                                        _toggleBannerActive(item, val),
-                                    onDelete: () =>
-                                        _confirmDeleteBanner(item),
-                                  );
-                                },
-                              ),
-                            ),
-                    ),
-                  ],
-                );
+                      );
               },
             ),
     );

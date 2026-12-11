@@ -10,6 +10,7 @@ import '../utils/app_haptics.dart';
 import '../widgets/app_bottom_sheet.dart';
 import '../widgets/app_button.dart';
 import 'assistant_chat_screen.dart';
+import 'assistant_cloud.dart';
 import 'assistant_quick_overlay.dart';
 import 'model_store.dart' as store;
 
@@ -151,7 +152,7 @@ Future<void> _onAssistantNavTap(BuildContext context) async {
     return;
   }
 
-  if (_download.state == AssistantDownloadState.downloaded) {
+  if (assistantCloudEnabled || _download.state == AssistantDownloadState.downloaded) {
     _showModePicker(context);
     return;
   }

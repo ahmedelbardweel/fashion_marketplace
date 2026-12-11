@@ -24,6 +24,7 @@ class ShopAppBar extends ConsumerWidget implements PreferredSizeWidget {
     this.titleWidget,
     this.showBack = true,
     this.showNotifications = true,
+    this.showBottomBorder = true,
     this.actions,
   });
 
@@ -31,10 +32,13 @@ class ShopAppBar extends ConsumerWidget implements PreferredSizeWidget {
   final Widget? titleWidget;
   final bool showBack;
   final bool showNotifications;
+  final bool showBottomBorder;
   final List<Widget>? actions;
 
   @override
-  Size get preferredSize => const Size.fromHeight(AppBarDesign.height);
+  Size get preferredSize => Size.fromHeight(
+    showBottomBorder ? AppBarDesign.height : AppBarDesign.height - 10,
+  );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -46,13 +50,18 @@ class ShopAppBar extends ConsumerWidget implements PreferredSizeWidget {
         ? SystemUiOverlayStyle.light
         : SystemUiOverlayStyle.dark;
 
+    final barHeight = showBottomBorder
+        ? AppBarDesign.height
+        : AppBarDesign.height - 10;
+
     return CurvedBarSurface(
       edge: CurvedBarEdge.bottom,
       radius: AppBarDesign.bottomRadius,
       backgroundColor: SellerDesign.appBarBackground,
       borderColor: AppBarDesign.borderColor,
+      showBorder: showBottomBorder,
       child: AppBar(
-        toolbarHeight: AppBarDesign.height,
+        toolbarHeight: barHeight,
         backgroundColor: Colors.transparent,
         foregroundColor: AppBarDesign.titleColor,
         elevation: 0,
@@ -342,6 +351,7 @@ class ShopScaffold extends StatelessWidget {
     super.key,
     required this.title,
     required this.body,
+    this.appBarBottom,
     this.titleWidget,
     this.showBack = true,
     this.showBottomNav = true,
@@ -353,6 +363,7 @@ class ShopScaffold extends StatelessWidget {
   final String title;
   final Widget? titleWidget;
   final Widget body;
+  final Widget? appBarBottom;
   final bool showBack;
   final bool showBottomNav;
   final bool showNotifications;
@@ -361,6 +372,19 @@ class ShopScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pinnedTopBar = appBarBottom == null
+        ? null
+        : CurvedBarSurface(
+            edge: CurvedBarEdge.bottom,
+            radius: AppBarDesign.bottomRadius,
+            backgroundColor: SellerDesign.appBarBackground,
+            borderColor: AppBarDesign.borderColor,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: appBarBottom!,
+            ),
+          );
+
     final pinnedBottom = bottom == null
         ? null
         : CurvedBarSurface(
@@ -391,8 +415,10 @@ class ShopScaffold extends StatelessWidget {
         titleWidget: titleWidget,
         showBack: showBack,
         showNotifications: showNotifications,
+        showBottomBorder: appBarBottom == null,
         actions: actions,
       ),
+      pinnedTopBar: pinnedTopBar,
       body: SafeArea(top: false, bottom: false, child: body),
       pinnedBottom: pinnedBottom,
       bottomBar: showBottomNav ? const ShopBottomNav() : null,

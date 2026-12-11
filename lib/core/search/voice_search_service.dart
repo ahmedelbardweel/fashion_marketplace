@@ -829,6 +829,7 @@ class VoiceSearchService {
     void Function(String status)? onStatus,
     void Function(String errorMsg)? onError,
     VoiceSearchLocaleMode? mode,
+    bool conversational = false,
   }) async {
     _activeOnStatus = onStatus;
     _activeOnError = onError;
@@ -849,16 +850,16 @@ class VoiceSearchService {
     await _speech.listen(
       listenOptions: SpeechListenOptions(
         localeId: resolvedLocale,
-        listenFor: const Duration(seconds: 25),
-        pauseFor: const Duration(milliseconds: 2200),
+        listenFor: Duration(seconds: conversational ? 60 : 25),
+        pauseFor: Duration(milliseconds: conversational ? 3500 : 2200),
         partialResults: true,
         cancelOnError: false,
-        listenMode: ListenMode.search,
-        contextualPhrases: _kVoiceContextualPhrases,
+        listenMode: conversational ? ListenMode.dictation : ListenMode.search,
+        contextualPhrases: conversational ? const [] : _kVoiceContextualPhrases,
       ),
       onSoundLevelChange: onSoundLevelChange,
       onResult: (SpeechRecognitionResult result) {
-        final raw = result.finalResult && result.alternates.length > 1
+        final raw = !conversational && result.finalResult && result.alternates.length > 1
             ? pickBestVoiceTranscript([
                 for (final alt in result.alternates)
                   (text: alt.recognizedWords.trim(), confidence: alt.confidence),

@@ -109,9 +109,100 @@ class _CustomerShopsScreenState extends ConsumerState<CustomerShopsScreen> {
   @override
   Widget build(BuildContext context) {
     final shopsAsync = ref.watch(customerShopsProvider);
+    final loadedShops = shopsAsync.valueOrNull ?? const [];
+    final loadedCities = extractDistinctValues(loadedShops.map((s) => s.city));
+    final loadedFiltered = filterCustomerShops(loadedShops, _filter);
 
     return CustomerScaffold(
       title: 'المتاجر المعتمدة'.tr,
+      appBarBottom: loadedShops.isEmpty
+          ? null
+          : AppFilterToolbar(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, AppSpacing.xs),
+              searchValue: _filter.search,
+              searchHint: 'ابحث باسم المتجر، المدينة، الوصف...',
+              onSearchChanged: (val) =>
+                  setState(() => _filter = _filter.copyWith(search: val)),
+              sortLabel: _filter.sort.labelAr,
+              isDefaultSort: _filter.sort == ShopSortOption.defaultOrder,
+              onOpenSort: () async {
+                final selected = await showAppSortSheet<ShopSortOption>(
+                  context: context,
+                  current: _filter.sort,
+                  options: _sortChoices,
+                );
+                if (selected != null && mounted) {
+                  setState(() => _filter = _filter.copyWith(sort: selected));
+                }
+              },
+              onOpenAdvancedFilter: () => _openFilterSheet(loadedCities),
+              activeFacetCount: _filter.activeFacetCount,
+              quickOptions: [
+                AppQuickFilterOption(
+                  id: 'shop_with_products',
+                  label: 'متاجر لديها منتجات فقط',
+                  icon: AppIcons.garment,
+                  selected: _filter.onlyWithProducts,
+                  onTap: () => setState(
+                    () => _filter = _filter.copyWith(
+                      onlyWithProducts: !_filter.onlyWithProducts,
+                    ),
+                  ),
+                ),
+                if (loadedCities.isNotEmpty) ...[
+                  AppQuickFilterOption(
+                    id: 'city_all',
+                    label: 'الكل',
+                    selected: _filter.city == null,
+                    onTap: () => setState(
+                      () => _filter = _filter.copyWith(clearCity: true),
+                    ),
+                  ),
+                  for (final city in loadedCities)
+                    AppQuickFilterOption(
+                      id: 'city_$city',
+                      label: city,
+                      icon: AppIcons.city,
+                      selected:
+                          normalizeSearchText(_filter.city) ==
+                          normalizeSearchText(city),
+                      onTap: () => setState(() {
+                        final same =
+                            normalizeSearchText(_filter.city) ==
+                            normalizeSearchText(city);
+                        _filter = same
+                            ? _filter.copyWith(clearCity: true)
+                            : _filter.copyWith(city: city);
+                      }),
+                    ),
+                ],
+              ],
+              activeTags: [
+                if (_filter.city != null && _filter.city!.isNotEmpty)
+                  AppActiveFilterTag(
+                    label: 'المدينة: ${_filter.city!}'.tr,
+                    onRemove: () => setState(
+                      () => _filter = _filter.copyWith(clearCity: true),
+                    ),
+                  ),
+                if (_filter.onlyWithProducts)
+                  AppActiveFilterTag(
+                    label: 'متاجر لديها منتجات فقط'.tr,
+                    onRemove: () => setState(
+                      () => _filter = _filter.copyWith(
+                        onlyWithProducts: false,
+                      ),
+                    ),
+                  ),
+              ],
+              totalCount: loadedShops.length,
+              filteredCount: loadedFiltered.length,
+              hasActiveCustomization: _filter.hasActiveFilters,
+              onClearAll: () => setState(
+                () => _filter = CustomerShopFilter.empty,
+              ),
+              showCountWhenUnfiltered: true,
+            ),
       body: AppRefreshIndicator(
         onRefresh: () => ref.refresh(customerShopsProvider.future),
         child: shopsAsync.skeletonWhen(
@@ -133,197 +224,104 @@ class _CustomerShopsScreenState extends ConsumerState<CustomerShopsScreen> {
               );
             }
 
-            final cities = extractDistinctValues(shops.map((s) => s.city));
             final filtered = filterCustomerShops(shops, _filter);
 
-            return Column(
-              children: [
-                AppFilterToolbar(
-                  searchValue: _filter.search,
-                  searchHint: 'ابحث باسم المتجر، المدينة، الوصف...',
-                  onSearchChanged: (val) =>
-                      setState(() => _filter = _filter.copyWith(search: val)),
-                  sortLabel: _filter.sort.labelAr,
-                  isDefaultSort: _filter.sort == ShopSortOption.defaultOrder,
-                  onOpenSort: () async {
-                    final selected = await showAppSortSheet<ShopSortOption>(
-                      context: context,
-                      current: _filter.sort,
-                      options: _sortChoices,
-                    );
-                    if (selected != null && mounted) {
-                      setState(() => _filter = _filter.copyWith(sort: selected));
-                    }
-                  },
-                  onOpenAdvancedFilter: () => _openFilterSheet(cities),
-                  activeFacetCount: _filter.activeFacetCount,
-                  quickOptions: [
-                    AppQuickFilterOption(
-                      id: 'shop_with_products',
-                      label: 'متاجر لديها منتجات فقط',
-                      icon: AppIcons.garment,
-                      selected: _filter.onlyWithProducts,
-                      onTap: () => setState(
-                        () => _filter = _filter.copyWith(
-                          onlyWithProducts: !_filter.onlyWithProducts,
+            return filtered.isEmpty
+                ? ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: AppSpacing.page,
+                    children: [
+                      AppFilterEmptyState(
+                        onReset: () => setState(
+                          () => _filter = CustomerShopFilter.empty,
                         ),
                       ),
-                    ),
-                    if (cities.isNotEmpty) ...[
-                      AppQuickFilterOption(
-                        id: 'city_all',
-                        label: 'الكل',
-                        selected: _filter.city == null,
-                        onTap: () => setState(
-                          () => _filter = _filter.copyWith(clearCity: true),
-                        ),
-                      ),
-                      for (final city in cities)
-                        AppQuickFilterOption(
-                          id: 'city_$city',
-                          label: city,
-                          icon: AppIcons.city,
-                          selected:
-                              normalizeSearchText(_filter.city) ==
-                              normalizeSearchText(city),
-                          onTap: () => setState(() {
-                            final same =
-                                normalizeSearchText(_filter.city) ==
-                                normalizeSearchText(city);
-                            _filter = same
-                                ? _filter.copyWith(clearCity: true)
-                                : _filter.copyWith(city: city);
-                          }),
-                        ),
                     ],
-                  ],
-                  activeTags: [
-                    if (_filter.city != null && _filter.city!.isNotEmpty)
-                      AppActiveFilterTag(
-                        label: 'المدينة: ${_filter.city!}'.tr,
-                        onRemove: () => setState(
-                          () => _filter = _filter.copyWith(clearCity: true),
+                  )
+                : ListView.separated(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    itemCount: filtered.length,
+                    separatorBuilder: (_, _) =>
+                        const SizedBox(height: AppSpacing.sm),
+                    itemBuilder: (context, index) {
+                      final shop = filtered[index];
+                      return AppCard(
+                        onTap: () => context.push(
+                          AppRoutes.customerShopProfilePath(shop.id),
                         ),
-                      ),
-                    if (_filter.onlyWithProducts)
-                      AppActiveFilterTag(
-                        label: 'متاجر لديها منتجات فقط'.tr,
-                        onRemove: () => setState(
-                          () => _filter = _filter.copyWith(
-                            onlyWithProducts: false,
-                          ),
-                        ),
-                      ),
-                  ],
-                  totalCount: shops.length,
-                  filteredCount: filtered.length,
-                  hasActiveCustomization: _filter.hasActiveFilters,
-                  onClearAll: () => setState(
-                    () => _filter = CustomerShopFilter.empty,
-                  ),
-                  showCountWhenUnfiltered: true,
-                ),
-                Expanded(
-                  child: filtered.isEmpty
-                      ? ListView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: AppSpacing.page,
+                        child: Row(
                           children: [
-                            AppFilterEmptyState(
-                              onReset: () => setState(
-                                () => _filter = CustomerShopFilter.empty,
+                            Container(
+                              width: ShopProfileDesign.listLogoSize,
+                              height: ShopProfileDesign.listLogoSize,
+                              decoration: BoxDecoration(
+                                color: AppColors.surfaceAlt,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: AppColors.primaryBorder,
+                                  width: 1.5,
+                                ),
                               ),
+                              clipBehavior: Clip.antiAlias,
+                              child:
+                                  shop.logoPath != null &&
+                                      shop.logoPath!.isNotEmpty
+                                  ? AppNetworkImage(
+                                      shop.logoPath!,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, _, _) => Icon(
+                                        AppIcons.shopActive,
+                                        color: AppColors.icon,
+                                      ),
+                                    )
+                                  : Icon(
+                                      AppIcons.shopActive,
+                                      color: AppColors.icon,
+                                    ),
                             ),
-                          ],
-                        )
-                      : ListView.separated(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.all(AppSpacing.md),
-                          itemCount: filtered.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: AppSpacing.sm),
-                          itemBuilder: (context, index) {
-                            final shop = filtered[index];
-                            return AppCard(
-                              onTap: () => context.push(
-                                AppRoutes.customerShopProfilePath(shop.id),
-                              ),
-                              child: Row(
+                            const SizedBox(width: AppSpacing.md),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Container(
-                                    width: ShopProfileDesign.listLogoSize,
-                                    height: ShopProfileDesign.listLogoSize,
-                                    decoration: BoxDecoration(
-                                      color: AppColors.surfaceAlt,
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: AppColors.primaryBorder,
-                                        width: 1.5,
+                                  Text(
+                                    shop.name,
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: AppFont.bold,
+                                      color: AppColors.text,
+                                    ),
+                                  ),
+                                  if (shop.description != null &&
+                                      shop.description!.isNotEmpty)
+                                    Text(
+                                      shop.description!,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: AppColors.textMuted,
                                       ),
                                     ),
-                                    clipBehavior: Clip.antiAlias,
-                                    child:
-                                        shop.logoPath != null &&
-                                            shop.logoPath!.isNotEmpty
-                                        ? AppNetworkImage(
-                                            shop.logoPath!,
-                                            fit: BoxFit.cover,
-                                            errorBuilder: (_, _, _) => Icon(
-                                              AppIcons.shopActive,
-                                              color: AppColors.icon,
-                                            ),
-                                          )
-                                        : Icon(
-                                            AppIcons.shopActive,
-                                            color: AppColors.icon,
-                                          ),
-                                  ),
-                                  const SizedBox(width: AppSpacing.md),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          shop.name,
-                                          style: TextStyle(
-                                            fontSize: 15,
-                                            fontWeight: AppFont.bold,
-                                            color: AppColors.text,
-                                          ),
-                                        ),
-                                        if (shop.description != null &&
-                                            shop.description!.isNotEmpty)
-                                          Text(
-                                            shop.description!,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              color: AppColors.textMuted,
-                                            ),
-                                          ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          '${shop.city ?? 'متجر أزياء'.tr} · ${shop.productsCount} منتج',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: AppFont.semiBold,
-                                            color: AppColors.primaryDark,
-                                          ),
-                                        ),
-                                      ],
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '${shop.city ?? 'متجر أزياء'.tr} · ${shop.productsCount} منتج',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: AppFont.semiBold,
+                                      color: AppColors.primaryDark,
                                     ),
                                   ),
-                                  Icon(AppIcons.forward, color: AppColors.icon),
                                 ],
                               ),
-                            );
-                          },
+                            ),
+                            Icon(AppIcons.forward, color: AppColors.icon),
+                          ],
                         ),
-                ),
-              ],
-            );
+                      );
+                    },
+                  );
           },
           error: (err, _) => AppEmpty(
             icon: AppIcons.error,

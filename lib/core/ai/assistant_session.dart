@@ -9,6 +9,7 @@ import 'assistant_catalog.dart';
 import 'assistant_controller.dart';
 import 'assistant_model.dart';
 import 'assistant_voice.dart';
+import 'assistant_cloud.dart';
 
 /// Manages a single shared on-device AI session across Quick Talk and Deep Chat
 /// so the 0.6B GGUF model is NEVER loaded twice in RAM, and automatically
@@ -46,6 +47,9 @@ class AssistantSessionManager with WidgetsBindingObserver {
       _disposeNow();
       _sessionKey = nextKey;
       _controller = AssistantController(
+        cloud: assistantCloudEnabled
+            ? AssistantCloudClient(SupabaseConfig.client, userId: user.id)
+            : null,
         model: LocalAssistantModel(),
         catalog: AssistantCatalog(
           SupabaseConfig.client,

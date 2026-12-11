@@ -174,6 +174,54 @@ class _AdminProductsScreenState extends ConsumerState<AdminProductsScreen> {
       title: 'جميع المنتجات'.tr,
       showBack: true,
       showBottomNav: false,
+      appBarBottom: AppFilterToolbar(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, AppSpacing.xs),
+        searchValue: filter.search,
+        searchHint: 'ابحث باسم المنتج أو المحل...',
+        enableSearchHistory: true,
+        onSearchChanged: (val) =>
+            ref.read(adminProductFilterProvider.notifier).state = filter
+                .copyWith(search: val),
+        onVoiceIntent: (intent) =>
+            ref.read(adminProductFilterProvider.notifier).state = intent
+                .applyToAdminFilter(filter),
+        quickOptions: [
+          AppQuickFilterOption(
+            id: 'adm_prod_all',
+            label: 'الكل',
+            selected: filter.status == null,
+            onTap: () => ref.read(adminProductFilterProvider.notifier).state =
+                filter.copyWith(clearStatus: true),
+          ),
+          AppQuickFilterOption(
+            id: 'adm_prod_published',
+            label: 'منشور',
+            selected: filter.status == 'published',
+            onTap: () => ref.read(adminProductFilterProvider.notifier).state =
+                filter.copyWith(status: 'published'),
+          ),
+          AppQuickFilterOption(
+            id: 'adm_prod_hidden',
+            label: 'مخفي',
+            selected: filter.status == 'hidden',
+            onTap: () => ref.read(adminProductFilterProvider.notifier).state =
+                filter.copyWith(status: 'hidden'),
+          ),
+          AppQuickFilterOption(
+            id: 'adm_prod_draft',
+            label: 'مسودة',
+            selected: filter.status == 'draft',
+            onTap: () => ref.read(adminProductFilterProvider.notifier).state =
+                filter.copyWith(status: 'draft'),
+          ),
+        ],
+        totalCount: productsState.items.length,
+        filteredCount: productsState.items.length,
+        hasActiveCustomization: filter.hasActiveFilters,
+        onClearAll: () => ref.read(adminProductFilterProvider.notifier).state =
+            AdminProductFilterState.empty,
+        showCountWhenUnfiltered: !productsState.isInitialLoading,
+      ),
       body: productsState.skeletonWhen(
         placeholder: LoadingFixtures.adminProducts,
         error: (err) => ListView(
@@ -191,81 +239,26 @@ class _AdminProductsScreenState extends ConsumerState<AdminProductsScreen> {
           ],
         ),
         data: (items) {
-          return Column(
-            children: [
-              AppFilterToolbar(
-                searchValue: filter.search,
-                searchHint: 'ابحث باسم المنتج أو المحل...',
-                enableSearchHistory: true,
-                onSearchChanged: (val) =>
-                    ref.read(adminProductFilterProvider.notifier).state =
-                        filter.copyWith(search: val),
-                onVoiceIntent: (intent) =>
-                    ref.read(adminProductFilterProvider.notifier).state =
-                        intent.applyToAdminFilter(filter),
-                quickOptions: [
-                  AppQuickFilterOption(
-                    id: 'adm_prod_all',
-                    label: 'الكل',
-                    selected: filter.status == null,
-                    onTap: () =>
-                        ref.read(adminProductFilterProvider.notifier).state =
-                            filter.copyWith(clearStatus: true),
-                  ),
-                  AppQuickFilterOption(
-                    id: 'adm_prod_published',
-                    label: 'منشور',
-                    selected: filter.status == 'published',
-                    onTap: () =>
-                        ref.read(adminProductFilterProvider.notifier).state =
-                            filter.copyWith(status: 'published'),
-                  ),
-                  AppQuickFilterOption(
-                    id: 'adm_prod_hidden',
-                    label: 'مخفي',
-                    selected: filter.status == 'hidden',
-                    onTap: () =>
-                        ref.read(adminProductFilterProvider.notifier).state =
-                            filter.copyWith(status: 'hidden'),
-                  ),
-                  AppQuickFilterOption(
-                    id: 'adm_prod_draft',
-                    label: 'مسودة',
-                    selected: filter.status == 'draft',
-                    onTap: () =>
-                        ref.read(adminProductFilterProvider.notifier).state =
-                            filter.copyWith(status: 'draft'),
-                  ),
-                ],
-                totalCount: items.length,
-                filteredCount: items.length,
-                hasActiveCustomization: filter.hasActiveFilters,
-                onClearAll: () =>
-                    ref.read(adminProductFilterProvider.notifier).state =
-                        AdminProductFilterState.empty,
-                showCountWhenUnfiltered: true,
-              ),
-              Expanded(
-                child: items.isEmpty && !productsState.isInitialLoading
-                    ? AdminCenteredEmptyView(
-                        onRefresh: ref
-                            .read(adminProductsPaginatedProvider.notifier)
-                            .refresh,
-                        title: 'لا توجد منتجات مطابقة',
-                        message: 'جرّب تعديل الفلاتر أو البحث بكلمة أخرى.',
-                      )
-                    : AppRefreshIndicator(
-                        onRefresh: ref
-                            .read(adminProductsPaginatedProvider.notifier)
-                            .refresh,
-                        child: AppPaginationScrollListener(
-                          hasMore: productsState.hasMore,
+          return items.isEmpty && !productsState.isInitialLoading
+              ? AdminCenteredEmptyView(
+                  onRefresh: ref
+                      .read(adminProductsPaginatedProvider.notifier)
+                      .refresh,
+                  title: 'لا توجد منتجات مطابقة',
+                  message: 'جرّب تعديل الفلاتر أو البحث بكلمة أخرى.',
+                )
+              : AppRefreshIndicator(
+                  onRefresh: ref
+                      .read(adminProductsPaginatedProvider.notifier)
+                      .refresh,
+                  child: AppPaginationScrollListener(
+                    hasMore: productsState.hasMore,
                     loadMoreError: productsState.loadMoreError,
-                          isLoadingMore: productsState.isLoadingMore,
-                          onLoadMore: ref
-                              .read(adminProductsPaginatedProvider.notifier)
-                              .loadMore,
-                          child: ListView.separated(
+                    isLoadingMore: productsState.isLoadingMore,
+                    onLoadMore: ref
+                        .read(adminProductsPaginatedProvider.notifier)
+                        .loadMore,
+                    child: ListView.separated(
                             physics: const AlwaysScrollableScrollPhysics(),
                             padding: AppSpacing.page,
                             itemCount: items.length + 1,
@@ -416,10 +409,7 @@ class _AdminProductsScreenState extends ConsumerState<AdminProductsScreen> {
                             },
                           ),
                         ),
-                      ),
-              ),
-            ],
-          );
+                      );
         },
       ),
     );

@@ -881,12 +881,18 @@ abstract final class ProductDetailsDesign {
   static Color get galleryBackground => AppColors.surfaceSubtle;
   static const BoxFit galleryImageFit = BoxFit.contain;
 
-  /// خلفية استوديو بيضاء نقية تبرز الملابس بمختلف ألوانها في الوضعين الليلي والنهاري.
-  static const RadialGradient studioGradient = RadialGradient(
-    center: Alignment(0, -0.08),
-    radius: 0.95,
-    colors: [Color(0xFFFFFFFF), Color(0xFFF7F8FA)],
-  );
+  /// خلفية استوديو متكيّفة مع الوضع النهاري والليلي.
+  static RadialGradient get studioGradient => AppColors.isDark
+      ? const RadialGradient(
+          center: Alignment(0, -0.08),
+          radius: 0.95,
+          colors: [Color(0xFF1F1F1F), Color(0xFF141414)],
+        )
+      : const RadialGradient(
+          center: Alignment(0, -0.08),
+          radius: 0.95,
+          colors: [Color(0xFFFFFFFF), Color(0xFFF7F8FA)],
+        );
 
   static Color get studioBorderColor =>
       AppColors.isDark ? const Color(0x1FFFFFFF) : AppColors.border;

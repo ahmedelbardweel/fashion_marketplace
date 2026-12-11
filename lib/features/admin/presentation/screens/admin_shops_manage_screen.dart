@@ -177,10 +177,134 @@ class _AdminShopsManageScreenState
   Widget build(BuildContext context) {
     final shopsAsync = ref.watch(adminManagedShopsProvider);
     final busy = ref.watch(adminActionProvider).isLoading;
+    final loadedShops = shopsAsync.valueOrNull ?? const [];
+    final loadedRegions =
+        ref.watch(adminGazaRegionsProvider).asData?.value ??
+        kDefaultGazaRegions;
+    final loadedGovGroups = groupGazaRegions(loadedRegions);
+    final loadedPendingCount = loadedShops
+        .where((s) => s.status == ShopStatus.pending)
+        .length;
+    final loadedApprovedCount = loadedShops
+        .where((s) => s.status == ShopStatus.approved)
+        .length;
+    final loadedSuspendedCount = loadedShops
+        .where((s) => s.status == ShopStatus.suspended)
+        .length;
+    final loadedRejectedCount = loadedShops
+        .where((s) => s.status == ShopStatus.rejected)
+        .length;
+    var loadedFilteredShops = filterAdminShops(loadedShops, _filter);
+    if (_selectedRegion != null) {
+      final region = _selectedRegion!;
+      final matchedGov = loadedGovGroups
+          .where((g) => g.governorate.id == region.id)
+          .firstOrNull;
+      if (matchedGov != null) {
+        loadedFilteredShops = loadedFilteredShops
+            .where(
+              (s) =>
+                  matchesGazaGovernorate(s.city, matchedGov) ||
+                  matchesGazaGovernorate(s.address, matchedGov),
+            )
+            .toList();
+      } else {
+        final qAr = region.name.split('·').last.trim().toLowerCase();
+        final qEn = region.nameEn?.trim().toLowerCase() ?? '';
+        loadedFilteredShops = loadedFilteredShops.where((s) {
+          final text = '${s.city ?? ''} ${s.address ?? ''}'.toLowerCase();
+          return (qAr.isNotEmpty && text.contains(qAr)) ||
+              (qEn.isNotEmpty && text.contains(qEn));
+        }).toList();
+      }
+    }
 
     return AdminScaffold(
       title: 'المحلات والطلبات'.tr,
       showBack: false,
+      appBarBottom: loadedShops.isEmpty
+          ? null
+          : AppFilterToolbar(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, AppSpacing.xs),
+              searchValue: _filter.search,
+              searchHint: 'ابحث باسم المحل، المالك، أو منطقة غزة...',
+              onSearchChanged: (v) =>
+                  setState(() => _filter = _filter.copyWith(search: v)),
+              onOpenAdvancedFilter: _pickGazaRegionFilter,
+              activeFacetCount: _selectedRegion != null ? 1 : 0,
+              quickOptions: [
+                AppQuickFilterOption(
+                  id: 'shop_all',
+                  label: 'الكل',
+                  count: loadedShops.length,
+                  selected: _filter.status == null,
+                  onTap: () => setState(
+                    () => _filter = _filter.copyWith(clearStatus: true),
+                  ),
+                ),
+                AppQuickFilterOption(
+                  id: 'shop_pending',
+                  label: 'قيد المراجعة',
+                  count: loadedPendingCount,
+                  selected: _filter.status == ShopStatus.pending,
+                  onTap: () => setState(
+                    () => _filter = _filter.copyWith(
+                      status: ShopStatus.pending,
+                    ),
+                  ),
+                ),
+                AppQuickFilterOption(
+                  id: 'shop_approved',
+                  label: 'معتمد',
+                  count: loadedApprovedCount,
+                  selected: _filter.status == ShopStatus.approved,
+                  onTap: () => setState(
+                    () => _filter = _filter.copyWith(
+                      status: ShopStatus.approved,
+                    ),
+                  ),
+                ),
+                AppQuickFilterOption(
+                  id: 'shop_suspended',
+                  label: 'معلّق',
+                  count: loadedSuspendedCount,
+                  selected: _filter.status == ShopStatus.suspended,
+                  onTap: () => setState(
+                    () => _filter = _filter.copyWith(
+                      status: ShopStatus.suspended,
+                    ),
+                  ),
+                ),
+                AppQuickFilterOption(
+                  id: 'shop_rejected',
+                  label: 'مرفوض',
+                  count: loadedRejectedCount,
+                  selected: _filter.status == ShopStatus.rejected,
+                  onTap: () => setState(
+                    () => _filter = _filter.copyWith(
+                      status: ShopStatus.rejected,
+                    ),
+                  ),
+                ),
+              ],
+              activeTags: [
+                if (_selectedRegion != null)
+                  AppActiveFilterTag(
+                    label:
+                        '${'المنطقة'.tr}: ${AppLang.isEn ? (_selectedRegion!.nameEn ?? _selectedRegion!.name) : _selectedRegion!.name}',
+                    onRemove: () => setState(() => _selectedRegion = null),
+                  ),
+              ],
+              totalCount: loadedShops.length,
+              filteredCount: loadedFilteredShops.length,
+              hasActiveCustomization:
+                  _filter.hasActiveFilters || _selectedRegion != null,
+              onClearAll: () => setState(() {
+                _filter = AdminShopFilterState.empty;
+                _selectedRegion = null;
+              }),
+              showCountWhenUnfiltered: true,
+            ),
       body: shopsAsync.skeletonWhen(
               onRetry: () => ref.invalidate(adminManagedShopsProvider),
         placeholder: LoadingFixtures.shops,
@@ -252,101 +376,18 @@ class _AdminShopsManageScreenState
             }
           }
 
-          return Column(
-            children: [
-              AppFilterToolbar(
-                searchValue: _filter.search,
-                searchHint: 'ابحث باسم المحل، المالك، أو منطقة غزة...',
-                onSearchChanged: (v) =>
-                    setState(() => _filter = _filter.copyWith(search: v)),
-                onOpenAdvancedFilter: _pickGazaRegionFilter,
-                activeFacetCount: _selectedRegion != null ? 1 : 0,
-                quickOptions: [
-                  AppQuickFilterOption(
-                    id: 'shop_all',
-                    label: 'الكل',
-                    count: items.length,
-                    selected: _filter.status == null,
-                    onTap: () => setState(
-                      () => _filter = _filter.copyWith(clearStatus: true),
-                    ),
-                  ),
-                  AppQuickFilterOption(
-                    id: 'shop_pending',
-                    label: 'قيد المراجعة',
-                    count: pendingCount,
-                    selected: _filter.status == ShopStatus.pending,
-                    onTap: () => setState(
-                      () => _filter = _filter.copyWith(
-                        status: ShopStatus.pending,
-                      ),
-                    ),
-                  ),
-                  AppQuickFilterOption(
-                    id: 'shop_approved',
-                    label: 'معتمد',
-                    count: approvedCount,
-                    selected: _filter.status == ShopStatus.approved,
-                    onTap: () => setState(
-                      () => _filter = _filter.copyWith(
-                        status: ShopStatus.approved,
-                      ),
-                    ),
-                  ),
-                  AppQuickFilterOption(
-                    id: 'shop_suspended',
-                    label: 'معلّق',
-                    count: suspendedCount,
-                    selected: _filter.status == ShopStatus.suspended,
-                    onTap: () => setState(
-                      () => _filter = _filter.copyWith(
-                        status: ShopStatus.suspended,
-                      ),
-                    ),
-                  ),
-                  AppQuickFilterOption(
-                    id: 'shop_rejected',
-                    label: 'مرفوض',
-                    count: rejectedCount,
-                    selected: _filter.status == ShopStatus.rejected,
-                    onTap: () => setState(
-                      () => _filter = _filter.copyWith(
-                        status: ShopStatus.rejected,
-                      ),
-                    ),
-                  ),
-                ],
-                activeTags: [
-                  if (_selectedRegion != null)
-                    AppActiveFilterTag(
-                      label:
-                          '${'المنطقة'.tr}: ${AppLang.isEn ? (_selectedRegion!.nameEn ?? _selectedRegion!.name) : _selectedRegion!.name}',
-                      onRemove: () => setState(() => _selectedRegion = null),
-                    ),
-                ],
-                totalCount: items.length,
-                filteredCount: filtered.length,
-                hasActiveCustomization:
-                    _filter.hasActiveFilters || _selectedRegion != null,
-                onClearAll: () => setState(() {
-                  _filter = AdminShopFilterState.empty;
-                  _selectedRegion = null;
-                }),
-                showCountWhenUnfiltered: true,
-              ),
-              Expanded(
-                child: filtered.isEmpty
-                    ? AdminCenteredEmptyView(
-                        onRefresh: () =>
-                            ref.refresh(adminManagedShopsProvider.future),
-                        title: 'لا توجد محلات مطابقة',
-                        message:
-                            'جرّب إزالة الفلاتر أو اختيار منطقة أخرى في قطاع غزة.',
-                      )
-                    : AppRefreshIndicator(
-                        onRefresh: () =>
-                            ref.refresh(adminManagedShopsProvider.future),
-                        child: ListView.separated(
+          return filtered.isEmpty
+              ? AdminCenteredEmptyView(
+                  onRefresh: () =>
+                      ref.refresh(adminManagedShopsProvider.future),
+                  title: 'لا توجد محلات مطابقة',
+                  message:
+                      'جرّب إزالة الفلاتر أو اختيار منطقة أخرى في قطاع غزة.',
+                )
+              : AppRefreshIndicator(
+                  onRefresh: () =>
+                      ref.refresh(adminManagedShopsProvider.future),
+                  child: ListView.separated(
                           physics: const AlwaysScrollableScrollPhysics(),
                           padding: AppSpacing.page,
                           itemCount: filtered.length,
@@ -435,10 +476,7 @@ class _AdminShopsManageScreenState
                             );
                           },
                         ),
-                      ),
-              ),
-            ],
-          );
+                      );
         },
       ),
     );

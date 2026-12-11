@@ -183,11 +183,99 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
   Widget build(BuildContext context) {
     final usersAsync = ref.watch(adminUsersProvider);
     final busy = ref.watch(adminActionProvider).isLoading;
+    final loadedUsers = usersAsync.valueOrNull ?? const [];
+    final loadedFilteredUsers = filterAdminUsers(loadedUsers, _filter);
+    final loadedCustomerCount = loadedUsers
+        .where((u) => u.role == UserRole.customer)
+        .length;
+    final loadedShopOwnerCount = loadedUsers
+        .where((u) => u.role == UserRole.shop)
+        .length;
+    final loadedSuspendedCount = loadedUsers.where((u) => !u.isActive).length;
 
     return AdminScaffold(
       title: 'إدارة المستخدمين'.tr,
       showBack: true,
       showBottomNav: false,
+      appBarBottom: loadedUsers.isEmpty
+          ? null
+          : AppFilterToolbar(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, AppSpacing.xs),
+              searchValue: _filter.search,
+              searchHint: 'ابحث بالاسم، البريد، الهاتف، أو منطقة غزة...',
+              onSearchChanged: (v) =>
+                  setState(() => _filter = _filter.copyWith(search: v)),
+              onOpenAdvancedFilter: _pickGazaRegion,
+              activeFacetCount:
+                  (_filter.city != null && _filter.city!.isNotEmpty) ? 1 : 0,
+              quickOptions: [
+                AppQuickFilterOption(
+                  id: 'u_all',
+                  label: 'الكل',
+                  count: loadedUsers.length,
+                  selected:
+                      _filter.role == null &&
+                      _filter.activeFilter == ActiveStateFilter.all,
+                  onTap: () => setState(
+                    () => _filter = _filter.copyWith(
+                      clearRole: true,
+                      activeFilter: ActiveStateFilter.all,
+                    ),
+                  ),
+                ),
+                AppQuickFilterOption(
+                  id: 'u_customer',
+                  label: 'عملاء',
+                  count: loadedCustomerCount,
+                  selected: _filter.role == UserRole.customer,
+                  onTap: () => setState(
+                    () => _filter = _filter.copyWith(
+                      role: UserRole.customer,
+                      activeFilter: ActiveStateFilter.all,
+                    ),
+                  ),
+                ),
+                AppQuickFilterOption(
+                  id: 'u_shop',
+                  label: 'أصحاب محلات',
+                  count: loadedShopOwnerCount,
+                  selected: _filter.role == UserRole.shop,
+                  onTap: () => setState(
+                    () => _filter = _filter.copyWith(
+                      role: UserRole.shop,
+                      activeFilter: ActiveStateFilter.all,
+                    ),
+                  ),
+                ),
+                AppQuickFilterOption(
+                  id: 'u_suspended',
+                  label: 'معلّقون',
+                  count: loadedSuspendedCount,
+                  selected: _filter.activeFilter == ActiveStateFilter.inactive,
+                  onTap: () => setState(
+                    () => _filter = _filter.copyWith(
+                      clearRole: true,
+                      activeFilter: ActiveStateFilter.inactive,
+                    ),
+                  ),
+                ),
+              ],
+              activeTags: [
+                if (_filter.city != null && _filter.city!.isNotEmpty)
+                  AppActiveFilterTag(
+                    label: '${'المنطقة'.tr}: ${_filter.city}',
+                    onRemove: () => setState(
+                      () => _filter = _filter.copyWith(clearCity: true),
+                    ),
+                  ),
+              ],
+              totalCount: loadedUsers.length,
+              filteredCount: loadedFilteredUsers.length,
+              hasActiveCustomization: _filter.hasActiveFilters,
+              onClearAll: () =>
+                  setState(() => _filter = AdminUserFilterState.empty),
+              showCountWhenUnfiltered: true,
+            ),
       body: usersAsync.skeletonWhen(
               onRetry: () => ref.invalidate(adminUsersProvider),
         placeholder: LoadingFixtures.users,
@@ -213,106 +301,17 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
           }
 
           final filtered = filterAdminUsers(items, _filter);
-          final customerCount = items
-              .where((u) => u.role == UserRole.customer)
-              .length;
-          final shopOwnerCount = items
-              .where((u) => u.role == UserRole.shop)
-              .length;
-          final suspendedCount = items.where((u) => !u.isActive).length;
 
-          return Column(
-            children: [
-              AppFilterToolbar(
-                searchValue: _filter.search,
-                searchHint: 'ابحث بالاسم، البريد، الهاتف، أو منطقة غزة...',
-                onSearchChanged: (v) =>
-                    setState(() => _filter = _filter.copyWith(search: v)),
-                onOpenAdvancedFilter: _pickGazaRegion,
-                activeFacetCount:
-                    (_filter.city != null && _filter.city!.isNotEmpty) ? 1 : 0,
-                quickOptions: [
-                  AppQuickFilterOption(
-                    id: 'u_all',
-                    label: 'الكل',
-                    count: items.length,
-                    selected:
-                        _filter.role == null &&
-                        _filter.activeFilter == ActiveStateFilter.all,
-                    onTap: () => setState(
-                      () => _filter = _filter.copyWith(
-                        clearRole: true,
-                        activeFilter: ActiveStateFilter.all,
-                      ),
-                    ),
-                  ),
-                  AppQuickFilterOption(
-                    id: 'u_customer',
-                    label: 'عملاء',
-                    count: customerCount,
-                    selected: _filter.role == UserRole.customer,
-                    onTap: () => setState(
-                      () => _filter = _filter.copyWith(
-                        role: UserRole.customer,
-                        activeFilter: ActiveStateFilter.all,
-                      ),
-                    ),
-                  ),
-                  AppQuickFilterOption(
-                    id: 'u_shop',
-                    label: 'أصحاب محلات',
-                    count: shopOwnerCount,
-                    selected: _filter.role == UserRole.shop,
-                    onTap: () => setState(
-                      () => _filter = _filter.copyWith(
-                        role: UserRole.shop,
-                        activeFilter: ActiveStateFilter.all,
-                      ),
-                    ),
-                  ),
-                  AppQuickFilterOption(
-                    id: 'u_suspended',
-                    label: 'معلّقون',
-                    count: suspendedCount,
-                    selected:
-                        _filter.activeFilter == ActiveStateFilter.inactive,
-                    onTap: () => setState(
-                      () => _filter = _filter.copyWith(
-                        clearRole: true,
-                        activeFilter: ActiveStateFilter.inactive,
-                      ),
-                    ),
-                  ),
-                ],
-                activeTags: [
-                  if (_filter.city != null && _filter.city!.isNotEmpty)
-                    AppActiveFilterTag(
-                      label: '${'المنطقة'.tr}: ${_filter.city}',
-                      onRemove: () => setState(
-                        () => _filter = _filter.copyWith(clearCity: true),
-                      ),
-                    ),
-                ],
-                totalCount: items.length,
-                filteredCount: filtered.length,
-                hasActiveCustomization: _filter.hasActiveFilters,
-                onClearAll: () =>
-                    setState(() => _filter = AdminUserFilterState.empty),
-                showCountWhenUnfiltered: true,
-              ),
-              Expanded(
-                child: filtered.isEmpty
-                    ? AdminCenteredEmptyView(
-                        onRefresh: () =>
-                            ref.refresh(adminUsersProvider.future),
-                        title: 'لا يوجد مستخدمون مطابقون',
-                        message:
-                            'جرّب إزالة الفلاتر أو اختيار منطقة أخرى في قطاع غزة.',
-                      )
-                    : AppRefreshIndicator(
-                        onRefresh: () =>
-                            ref.refresh(adminUsersProvider.future),
-                        child: ListView.separated(
+          return filtered.isEmpty
+              ? AdminCenteredEmptyView(
+                  onRefresh: () => ref.refresh(adminUsersProvider.future),
+                  title: 'لا يوجد مستخدمون مطابقون',
+                  message:
+                      'جرّب إزالة الفلاتر أو اختيار منطقة أخرى في قطاع غزة.',
+                )
+              : AppRefreshIndicator(
+                  onRefresh: () => ref.refresh(adminUsersProvider.future),
+                  child: ListView.separated(
                           physics: const AlwaysScrollableScrollPhysics(),
                           padding: AppSpacing.page,
                           itemCount: filtered.length,
@@ -415,10 +414,7 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                             );
                           },
                         ),
-                      ),
-              ),
-            ],
-          );
+                      );
         },
       ),
     );

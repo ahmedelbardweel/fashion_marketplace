@@ -1,12 +1,21 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/app_design.dart';
 
+enum _BarSlot { body, topBar, bottomBar }
+
 /// A scaffold shell that smoothly collapses its [topBar] and [bottomBar] when
 /// the user scrolls down (expanding the center [body] to fill the screen) and
 /// reveals both immediately as soon as the user scrolls back up.
+///
+/// Uses a [CustomMultiChildLayout] overlay stack so [body] extends cleanly
+/// behind the rounded bottom corners of the AppBar and the rounded top corners
+/// of the Bottom Navigation / sticky bottom bars — eliminating solid corner
+/// cutouts while keeping scroll=0 and list-end content 100% unclipped.
 class AutoHideBarsScaffold extends StatefulWidget {
   const AutoHideBarsScaffold({
     super.key,
@@ -47,10 +56,15 @@ class _AutoHideBarsScaffoldState extends State<AutoHideBarsScaffold>
 
   late final AnimationController _controller;
   late final CurvedAnimation _curve;
+  final ValueNotifier<({double top, double bottom})> _overlapNotifier =
+      ValueNotifier((top: 0.0, bottom: 0.0));
+  late final Listenable _layoutRepaint;
 
   bool _barsVisible = true;
   double _downAccum = 0.0;
   double _upAccum = 0.0;
+  bool _pendingOverlapFrame = false;
+  ({double top, double bottom})? _queuedOverlap;
 
   @override
   void initState() {
@@ -65,6 +79,7 @@ class _AutoHideBarsScaffoldState extends State<AutoHideBarsScaffold>
       curve: Curves.easeOutCubic,
       reverseCurve: Curves.easeOutCubic,
     );
+    _layoutRepaint = Listenable.merge([_curve, _overlapNotifier]);
   }
 
   @override
@@ -72,6 +87,9 @@ class _AutoHideBarsScaffoldState extends State<AutoHideBarsScaffold>
     super.didUpdateWidget(oldWidget);
     if (!widget.enableAutoHide || widget.resetKey != oldWidget.resetKey) {
       _showBars();
+      if (widget.resetKey != oldWidget.resetKey) {
+        _scheduleOverlapUpdate(0.0, 0.0, defer: true);
+      }
     }
   }
 
@@ -79,6 +97,7 @@ class _AutoHideBarsScaffoldState extends State<AutoHideBarsScaffold>
   void dispose() {
     _curve.dispose();
     _controller.dispose();
+    _overlapNotifier.dispose();
     super.dispose();
   }
 
@@ -98,17 +117,74 @@ class _AutoHideBarsScaffoldState extends State<AutoHideBarsScaffold>
     _controller.forward();
   }
 
+  void _scheduleOverlapUpdate(
+    double topOverlap,
+    double bottomOverlap, {
+    required bool defer,
+  }) {
+    final next = (
+      top: topOverlap.clamp(0.0, AppBarDesign.bottomRadius),
+      bottom: bottomOverlap.clamp(0.0, BottomNavDesign.topRadius),
+    );
+    final current = _queuedOverlap ?? _overlapNotifier.value;
+    if ((next.top - current.top).abs() < 0.5 &&
+        (next.bottom - current.bottom).abs() < 0.5) {
+      return;
+    }
+    if (!defer) {
+      _queuedOverlap = null;
+      _overlapNotifier.value = next;
+      return;
+    }
+    _queuedOverlap = next;
+    if (_pendingOverlapFrame) return;
+    _pendingOverlapFrame = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _pendingOverlapFrame = false;
+      final queued = _queuedOverlap;
+      _queuedOverlap = null;
+      if (mounted && queued != null) {
+        _overlapNotifier.value = queued;
+      }
+    });
+  }
+
+  void _updateCornerOverlaps(ScrollMetrics metrics, {required bool defer}) {
+    final pixels = metrics.pixels.isFinite ? metrics.pixels : 0.0;
+    final maxExtent = metrics.maxScrollExtent.isFinite
+        ? metrics.maxScrollExtent
+        : 0.0;
+    final topOverlap = pixels <= 0 ? 0.0 : pixels;
+    final remainingBelow = maxExtent <= 0 ? 0.0 : (maxExtent - pixels);
+    final bottomOverlap = remainingBelow <= 0 ? 0.0 : remainingBelow;
+    _scheduleOverlapUpdate(topOverlap, bottomOverlap, defer: defer);
+  }
+
   bool _handleScrollNotification(ScrollNotification notification) {
-    if (!widget.enableAutoHide) return false;
     if (notification.metrics.axis != Axis.vertical) return false;
+
+    final metrics = notification.metrics;
+
+    if (notification is ScrollMetricsNotification) {
+      _updateCornerOverlaps(metrics, defer: true);
+      if (metrics.pixels <= 0 ||
+          metrics.maxScrollExtent < _minScrollableExtent) {
+        _showBars();
+      }
+      return false;
+    }
+
+    if (notification is ScrollUpdateNotification) {
+      _updateCornerOverlaps(metrics, defer: false);
+    }
+
+    if (!widget.enableAutoHide) return false;
 
     // Keep bars visible whenever the on-screen keyboard is open (e.g. searching).
     if (MediaQuery.viewInsetsOf(context).bottom > 0) {
       _showBars();
       return false;
     }
-
-    final metrics = notification.metrics;
 
     // Always reveal when back at the top or if content isn't tall enough to scroll.
     if (metrics.pixels <= 0 || metrics.maxScrollExtent < _minScrollableExtent) {
@@ -183,89 +259,167 @@ class _AutoHideBarsScaffoldState extends State<AutoHideBarsScaffold>
       child: widget.topBar,
     );
 
+    final bodyHost = NotificationListener<ScrollNotification>(
+      onNotification: _handleScrollNotification,
+      child: widget.body,
+    );
+
+    final hasAnyBottom = widget.pinnedBottom != null || widget.bottomBar != null;
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: overlayStyle.copyWith(statusBarColor: Colors.transparent),
       child: Scaffold(
         backgroundColor: widget.backgroundColor,
         floatingActionButton: widget.floatingActionButton,
         bottomSheet: widget.bottomSheet,
-        body: Column(
-          children: [
-            AnimatedBuilder(
-              animation: _curve,
-              child: topBarWithoutStatusPadding,
-              builder: (context, child) {
-                final t = _curve.value;
-                final statusBarColor = widget.pinnedTopBar != null
-                    ? widget.topBarBackgroundColor
-                    : (Color.lerp(
-                            widget.backgroundColor,
-                            widget.topBarBackgroundColor,
-                            t,
-                          ) ??
-                          widget.backgroundColor);
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (topInset > 0)
-                      ColoredBox(
-                        color: statusBarColor,
-                        child: SizedBox(
-                          width: double.infinity,
-                          height: topInset,
-                        ),
-                      ),
-                    ClipRect(
-                      child: Align(
-                        alignment: Alignment.bottomCenter,
-                        heightFactor: t,
-                        child: IgnorePointer(
-                          ignoring: t < 0.05,
-                          child: child,
-                        ),
-                      ),
+        body: AnimatedBuilder(
+          animation: _layoutRepaint,
+          child: bodyHost,
+          builder: (context, cachedBody) {
+            final t = _curve.value;
+            final overlap = _overlapNotifier.value;
+
+            final statusBarColor = widget.pinnedTopBar != null
+                ? widget.topBarBackgroundColor
+                : (Color.lerp(
+                        widget.backgroundColor,
+                        widget.topBarBackgroundColor,
+                        t,
+                      ) ??
+                      widget.backgroundColor);
+
+            final topOverlay = Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (topInset > 0)
+                  ColoredBox(
+                    color: statusBarColor,
+                    child: SizedBox(width: double.infinity, height: topInset),
+                  ),
+                ClipRect(
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    heightFactor: t,
+                    child: IgnorePointer(
+                      ignoring: t < 0.05,
+                      child: topBarWithoutStatusPadding,
                     ),
-                    if (widget.pinnedTopBar != null && t < 1.0)
-                      ColoredBox(
-                        color: widget.topBarBackgroundColor,
-                        child: SizedBox(
-                          width: double.infinity,
-                          height: (1.0 - t) * 6.0,
-                        ),
-                      ),
-                  ],
-                );
-              },
-            ),
-            if (widget.pinnedTopBar != null) widget.pinnedTopBar!,
-            Expanded(
-              child: NotificationListener<ScrollNotification>(
-                onNotification: _handleScrollNotification,
-                child: widget.body,
-              ),
-            ),
-            if (widget.pinnedBottom != null) widget.pinnedBottom!,
-            if (widget.bottomBar != null)
-              AnimatedBuilder(
-                animation: _curve,
-                child: widget.bottomBar,
-                builder: (context, child) {
-                  final t = _curve.value;
-                  return ClipRect(
-                    child: Align(
-                      alignment: Alignment.topCenter,
-                      heightFactor: t,
-                      child: IgnorePointer(
-                        ignoring: t < 0.05,
-                        child: child,
-                      ),
+                  ),
+                ),
+                if (widget.pinnedTopBar != null && t < 1.0)
+                  ColoredBox(
+                    color: widget.topBarBackgroundColor,
+                    child: SizedBox(
+                      width: double.infinity,
+                      height: (1.0 - t) * 6.0,
                     ),
+                  ),
+                if (widget.pinnedTopBar != null) widget.pinnedTopBar!,
+              ],
+            );
+
+            final bottomOverlay = !hasAnyBottom
+                ? const SizedBox.shrink()
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (widget.pinnedBottom != null) widget.pinnedBottom!,
+                      if (widget.bottomBar != null)
+                        ClipRect(
+                          child: Align(
+                            alignment: Alignment.topCenter,
+                            heightFactor: t,
+                            child: IgnorePointer(
+                              ignoring: t < 0.05,
+                              child: widget.bottomBar!,
+                            ),
+                          ),
+                        ),
+                    ],
                   );
-                },
+
+            return CustomMultiChildLayout(
+              delegate: _AutoHideBarsLayoutDelegate(
+                topInset: topInset,
+                topOverlap: overlap.top,
+                bottomOverlap: overlap.bottom,
+                topCornerMax: AppBarDesign.bottomRadius,
+                bottomCornerMax: BottomNavDesign.topRadius,
               ),
-          ],
+              children: [
+                // Painted first (underneath the rounded corners of top & bottom bars)
+                LayoutId(id: _BarSlot.body, child: cachedBody!),
+                LayoutId(id: _BarSlot.topBar, child: topOverlay),
+                LayoutId(id: _BarSlot.bottomBar, child: bottomOverlay),
+              ],
+            );
+          },
         ),
       ),
     );
+  }
+}
+
+class _AutoHideBarsLayoutDelegate extends MultiChildLayoutDelegate {
+  _AutoHideBarsLayoutDelegate({
+    required this.topInset,
+    required this.topOverlap,
+    required this.bottomOverlap,
+    required this.topCornerMax,
+    required this.bottomCornerMax,
+  });
+
+  final double topInset;
+  final double topOverlap;
+  final double bottomOverlap;
+  final double topCornerMax;
+  final double bottomCornerMax;
+
+  @override
+  void performLayout(Size size) {
+    final loose = BoxConstraints(
+      minWidth: size.width,
+      maxWidth: size.width,
+      minHeight: 0,
+      maxHeight: size.height,
+    );
+
+    final topSize = layoutChild(_BarSlot.topBar, loose);
+    final bottomSize = layoutChild(_BarSlot.bottomBar, loose);
+
+    final visibleTopBarHeight = math.max(0.0, topSize.height - topInset);
+    final effectiveTopOverlap = math.min(
+      topOverlap,
+      math.min(topCornerMax, visibleTopBarHeight),
+    );
+    final effectiveBottomOverlap = math.min(
+      bottomOverlap,
+      math.min(bottomCornerMax, bottomSize.height),
+    );
+
+    final bodyTop = math.max(topInset, topSize.height - effectiveTopOverlap);
+    final bodyBottom = math.max(
+      0.0,
+      bottomSize.height - effectiveBottomOverlap,
+    );
+    final bodyHeight = math.max(0.0, size.height - bodyTop - bodyBottom);
+
+    layoutChild(
+      _BarSlot.body,
+      BoxConstraints.tightFor(width: size.width, height: bodyHeight),
+    );
+
+    positionChild(_BarSlot.body, Offset(0, bodyTop));
+    positionChild(_BarSlot.topBar, Offset.zero);
+    positionChild(_BarSlot.bottomBar, Offset(0, size.height - bottomSize.height));
+  }
+
+  @override
+  bool shouldRelayout(covariant _AutoHideBarsLayoutDelegate oldDelegate) {
+    return oldDelegate.topInset != topInset ||
+        oldDelegate.topOverlap != topOverlap ||
+        oldDelegate.bottomOverlap != bottomOverlap ||
+        oldDelegate.topCornerMax != topCornerMax ||
+        oldDelegate.bottomCornerMax != bottomCornerMax;
   }
 }

@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:path/path.dart' as p;
 
+import '../../../../core/brands/brand_picker_field.dart';
+import '../../../../core/brands/fashion_brands.dart';
 import '../../../../core/network/network_guard.dart';
 import '../../../../core/theme/app_design.dart';
 import '../../../../core/utils/background_removal_service.dart';
@@ -125,6 +127,7 @@ class _ShopProductFormScreenState extends ConsumerState<ShopProductFormScreen> {
   String? _categoryId;
   String? _newCategory;
   bool _seeded = false;
+  bool _isCustomBrand = false;
   bool _processing = false;
   bool _dirty = false;
   bool _leaving = false;
@@ -175,6 +178,9 @@ class _ShopProductFormScreenState extends ConsumerState<ShopProductFormScreen> {
     _categoryId = product.categoryId;
     _existingDetails = product.details;
     _brand.text = product.details['brand']?.toString() ?? '';
+    _isCustomBrand =
+        _brand.text.trim().isNotEmpty &&
+        FashionBrands.findByName(_brand.text) == null;
     _material.text = product.details['material']?.toString() ?? '';
     _care.text = product.details['care']?.toString() ?? '';
     _sku.text = product.details['sku']?.toString() ?? '';
@@ -1304,10 +1310,11 @@ class _ShopProductFormScreenState extends ConsumerState<ShopProductFormScreen> {
       'مواصفات إضافية (اختياري)'.tr,
       'اختر من الخيارات الجاهزة بلمسة واحدة، أو اضغط التالي للتخطي.'.tr,
       [
-        AppTextField(
+        BrandPickerField(
           controller: _brand,
-          label: 'الماركة'.tr,
-          hint: 'اختياري — اسم العلامة أو المتجر'.tr,
+          isCustom: _isCustomBrand,
+          onCustomChanged: (v) => setState(() => _isCustomBrand = v),
+          onChanged: () => setState(() => _dirty = true),
         ),
         const SizedBox(height: AppSpacing.md),
         AppTextField(

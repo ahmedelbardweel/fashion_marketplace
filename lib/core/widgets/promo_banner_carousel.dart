@@ -72,12 +72,17 @@ class _PromoBannerCarouselState extends State<PromoBannerCarousel> {
   @override
   Widget build(BuildContext context) {
     if (widget.banners.isEmpty) return const SizedBox.shrink();
+    final isSkeleton = AppSkeleton.isActive(context);
+    final activeBanner = widget.banners[_index.clamp(0, widget.banners.length - 1)];
+    final isActiveFramed =
+        activeBanner.styleConfig.layout == BannerLayoutStyle.framed;
 
-    return Column(
-      children: [
-        SizedBox(
-          height: HomeDesign.bannerHeight,
-          child: PageView.builder(
+    return SizedBox(
+      height: HomeDesign.bannerHeight,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          PageView.builder(
             controller: _controller,
             itemCount: widget.banners.length,
             onPageChanged: (i) => setState(() => _index = i),
@@ -101,36 +106,59 @@ class _PromoBannerCarouselState extends State<PromoBannerCarousel> {
               );
             },
           ),
-        ),
-        if (widget.banners.length > 1) ...[
-          const SizedBox(height: 6),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: List.generate(widget.banners.length, (i) {
-              final active = i == _index;
-              return GestureDetector(
-                onTap: () => _controller.animateToPage(
-                  i,
-                  duration: AppMotion.fast,
-                  curve: AppMotion.curve,
-                ),
-                child: AnimatedContainer(
-                  duration: AppMotion.fast,
-                  width: active ? 20 : 6,
-                  height: 6,
-                  margin: const EdgeInsets.symmetric(horizontal: 2.5),
+          if (!isSkeleton && widget.banners.length > 1)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: isActiveFramed ? 14 : 10,
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 5,
+                  ),
                   decoration: BoxDecoration(
-                    color: active
-                        ? HomeDesign.bannerDotActive
-                        : HomeDesign.bannerDotInactive,
+                    color: const Color(0x80000000),
                     borderRadius: BorderRadius.circular(AppRadii.pill),
+                    border: Border.all(
+                      color: const Color(0x33FFFFFF),
+                      width: 0.8,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: List.generate(widget.banners.length, (i) {
+                      final active = i == _index;
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () {
+                          AppHaptics.selection();
+                          _controller.animateToPage(
+                            i,
+                            duration: AppMotion.fast,
+                            curve: AppMotion.curve,
+                          );
+                        },
+                        child: AnimatedContainer(
+                          duration: AppMotion.fast,
+                          width: active ? 18 : 5.5,
+                          height: 5.5,
+                          margin: const EdgeInsets.symmetric(horizontal: 2.5),
+                          decoration: BoxDecoration(
+                            color: active
+                                ? AppPalette.white
+                                : const Color(0x88FFFFFF),
+                            borderRadius: BorderRadius.circular(AppRadii.pill),
+                          ),
+                        ),
+                      );
+                    }),
                   ),
                 ),
-              );
-            }),
-          ),
+              ),
+            ),
         ],
-      ],
+      ),
     );
   }
 }

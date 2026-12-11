@@ -9,6 +9,7 @@ import '../theme/app_design.dart';
 import '../utils/app_haptics.dart';
 import '../widgets/app_bottom_sheet.dart';
 import '../widgets/app_button.dart';
+import '../widgets/app_skeleton.dart';
 import 'visual_search_service.dart';
 import 'voice_search_service.dart';
 
@@ -912,39 +913,58 @@ class _VisualSearchSheetBodyState extends State<_VisualSearchSheetBody> {
 
     return AppBottomSheetScaffold(
       title: hasImage ? 'تحديد القطعة للبحث'.tr : 'البحث الذكي بالصورة'.tr,
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (!hasImage) ...[
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!hasImage) ...[
+            Text(
+              'صوّر المنتج بالكاميرا أو ارفع صورته من جهازك للعثور عليه أو على المنتجات المشابهة له'
+                  .tr,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.45,
+                color: AppColors.textMuted,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            if (_analyzing) ...[
+              const SizedBox(height: AppSpacing.sm),
+              AppSkeleton(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Bone(
+                      width: double.infinity,
+                      height: 112,
+                      borderRadius: BorderRadius.circular(AppRadii.lg),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Bone(
+                      width: 190,
+                      height: 14,
+                      borderRadius: BorderRadius.circular(AppRadii.pill),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
               Text(
-                'صوّر المنتج بالكاميرا أو ارفع صورته من جهازك للعثور عليه أو على المنتجات المشابهة له'
-                    .tr,
+                'جارٍ تحليل ألوان وتفاصيل المنتج في الصورة...'.tr,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 12.5,
-                  color: AppColors.textMuted,
+                  fontSize: 13.5,
+                  fontWeight: AppFont.semiBold,
+                  color: AppColors.textSecondary,
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
-              if (_analyzing) ...[
-                const SizedBox(height: AppSpacing.lg),
-                const Center(child: CircularProgressIndicator()),
-                const SizedBox(height: AppSpacing.md),
-                Text(
-                  'جارٍ تحليل ألوان وتفاصيل المنتج في الصورة...'.tr,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: AppFont.semiBold,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-              ] else ...[
-                if (_errorMessage != null) _buildErrorBanner(_errorMessage!),
-                Row(
+            ] else ...[
+              if (_errorMessage != null) _buildErrorBanner(_errorMessage!),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Expanded(
                       child: _VisualSourceCard(
@@ -957,7 +977,7 @@ class _VisualSearchSheetBodyState extends State<_VisualSearchSheetBody> {
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: _VisualSourceCard(
-                        icon: Icons.photo_library_outlined,
+                        icon: AppIcons.banners,
                         title: 'رفع من الهاتف'.tr,
                         subtitle: 'اختر صورة من المعرض'.tr,
                         onTap: () => _pickImage(ImageSource.gallery),
@@ -965,8 +985,9 @@ class _VisualSearchSheetBodyState extends State<_VisualSearchSheetBody> {
                     ),
                   ],
                 ),
-              ],
-            ] else ...[
+              ),
+            ],
+          ] else ...[
               if (_errorMessage != null) _buildErrorBanner(_errorMessage!),
 
               // Crop instruction & quick reset
@@ -1035,15 +1056,15 @@ class _VisualSearchSheetBodyState extends State<_VisualSearchSheetBody> {
                     Row(
                       children: [
                         if (_analyzing) ...[
-                          const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                          const AppSkeleton(
+                            child: Bone.circle(size: 16),
                           ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               'جارٍ تحليل القطعة المحددة...'.tr,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 12.5,
                                 color: AppColors.textMuted,
@@ -1327,8 +1348,7 @@ class _VisualSearchSheetBodyState extends State<_VisualSearchSheetBody> {
                 ],
               ),
             ],
-          ],
-        ),
+        ],
       ),
     );
   }
@@ -1609,6 +1629,7 @@ class _VisualSourceCard extends StatelessWidget {
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
                 width: 54,
@@ -1624,8 +1645,11 @@ class _VisualSourceCard extends StatelessWidget {
               Text(
                 title,
                 textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 14,
+                  fontSize: 13.5,
+                  height: 1.25,
                   fontWeight: AppFont.bold,
                   color: AppColors.text,
                 ),
@@ -1634,8 +1658,11 @@ class _VisualSourceCard extends StatelessWidget {
               Text(
                 subtitle,
                 textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 11.5,
+                  height: 1.35,
                   color: AppColors.textMuted,
                 ),
               ),

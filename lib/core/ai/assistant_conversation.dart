@@ -16,6 +16,7 @@ import 'assistant_controller.dart';
 import 'assistant_model.dart';
 import 'assistant_reply.dart';
 import 'assistant_voice.dart';
+import 'assistant_cloud.dart';
 
 class AssistantConversation extends ConsumerWidget {
   const AssistantConversation({super.key});
@@ -51,6 +52,7 @@ class _ConversationBodyState extends State<_ConversationBody> with WidgetsBindin
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     controller = AssistantController(
+      cloud: assistantCloudEnabled ? AssistantCloudClient(SupabaseConfig.client, userId: widget.user.id) : null,
       model: LocalAssistantModel(),
       catalog: AssistantCatalog(SupabaseConfig.client, userId: widget.user.id, role: widget.user.role),
       voice: DeviceAssistantVoice(), english: AppLang.isEn,

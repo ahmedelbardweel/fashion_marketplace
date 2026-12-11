@@ -38,10 +38,81 @@ class _ShopOrdersScreenState extends ConsumerState<ShopOrdersScreen> {
         : ref.watch(shopOrdersProvider);
     final busy = ref.watch(shopCatalogActionProvider).isLoading;
     final approved = shop?.visibleStatus == ShopStatus.approved;
+    final loadedOrders = orders.valueOrNull ?? const [];
+    final loadedFiltered = filterShopOrders(loadedOrders, _filter);
+    final loadedStatusCounts = <String, int>{};
+    for (final o in loadedOrders) {
+      loadedStatusCounts[o.status] = (loadedStatusCounts[o.status] ?? 0) + 1;
+    }
 
     return ShopScaffold(
       title: 'طلبات المحل'.tr,
       showBack: false,
+      appBarBottom: !approved || loadedOrders.isEmpty
+          ? null
+          : AppFilterToolbar(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, AppSpacing.xs),
+              searchValue: _filter.search,
+              searchHint: 'ابحث برقم الطلب، العميل، البريد...',
+              onSearchChanged: (val) =>
+                  setState(() => _filter = _filter.copyWith(search: val)),
+              sortLabel: _filter.sort.labelAr,
+              isDefaultSort: _filter.sort == OrderSortOption.newest,
+              onOpenSort: () async {
+                final selected = await showAppSortSheet<OrderSortOption>(
+                  context: context,
+                  current: _filter.sort,
+                  options: kOrderSortChoices,
+                );
+                if (selected != null && mounted) {
+                  setState(() => _filter = _filter.copyWith(sort: selected));
+                }
+              },
+              onOpenAdvancedFilter: () async {
+                final updated = await showOrderFilterSheet(
+                  context: context,
+                  initial: _filter,
+                );
+                if (updated != null && mounted) {
+                  setState(() => _filter = updated);
+                }
+              },
+              activeFacetCount: _filter.activeFacetCount,
+              quickOptions: [
+                AppQuickFilterOption(
+                  id: 'shop_order_all',
+                  label: 'الكل',
+                  count: loadedOrders.length,
+                  selected: _filter.status == null,
+                  onTap: () => setState(
+                    () => _filter = _filter.copyWith(clearStatus: true),
+                  ),
+                ),
+                for (final entry in kOrderStatusFilters)
+                  AppQuickFilterOption(
+                    id: 'shop_order_${entry.$1}',
+                    label: entry.$2,
+                    count: loadedStatusCounts[entry.$1] ?? 0,
+                    selected: _filter.status == entry.$1,
+                    onTap: () => setState(() {
+                      final same = _filter.status == entry.$1;
+                      _filter = same
+                          ? _filter.copyWith(clearStatus: true)
+                          : _filter.copyWith(status: entry.$1);
+                    }),
+                  ),
+              ],
+              activeTags: buildOrderActiveTags(
+                filter: _filter,
+                onChanged: (next) => setState(() => _filter = next),
+              ),
+              totalCount: loadedOrders.length,
+              filteredCount: loadedFiltered.length,
+              hasActiveCustomization: _filter.hasActiveFilters,
+              onClearAll: () =>
+                  setState(() => _filter = OrderFilterState.empty),
+              showCountWhenUnfiltered: true,
+            ),
       body: shopState.hasError && !shopState.hasValue
           ? AppEmpty(icon: AppIcons.error,
               message: ref.read(shopRepositoryProvider).mapError(shopState.error!),
@@ -95,118 +166,39 @@ class _ShopOrdersScreenState extends ConsumerState<ShopOrdersScreen> {
                 }
 
                 final filtered = filterShopOrders(items, _filter);
-                final statusCounts = <String, int>{};
-                for (final o in items) {
-                  statusCounts[o.status] = (statusCounts[o.status] ?? 0) + 1;
-                }
 
-                return Column(
-                  children: [
-                    AppFilterToolbar(
-                      searchValue: _filter.search,
-                      searchHint: 'ابحث برقم الطلب، العميل، البريد...',
-                      onSearchChanged: (val) => setState(
-                        () => _filter = _filter.copyWith(search: val),
-                      ),
-                      sortLabel: _filter.sort.labelAr,
-                      isDefaultSort: _filter.sort == OrderSortOption.newest,
-                      onOpenSort: () async {
-                        final selected = await showAppSortSheet<OrderSortOption>(
-                          context: context,
-                          current: _filter.sort,
-                          options: kOrderSortChoices,
-                        );
-                        if (selected != null && mounted) {
-                          setState(
-                            () => _filter = _filter.copyWith(sort: selected),
-                          );
-                        }
-                      },
-                      onOpenAdvancedFilter: () async {
-                        final updated = await showOrderFilterSheet(
-                          context: context,
-                          initial: _filter,
-                        );
-                        if (updated != null && mounted) {
-                          setState(() => _filter = updated);
-                        }
-                      },
-                      activeFacetCount: _filter.activeFacetCount,
-                      quickOptions: [
-                        AppQuickFilterOption(
-                          id: 'shop_order_all',
-                          label: 'الكل',
-                          count: items.length,
-                          selected: _filter.status == null,
-                          onTap: () => setState(
-                            () =>
-                                _filter = _filter.copyWith(clearStatus: true),
-                          ),
-                        ),
-                        for (final entry in kOrderStatusFilters)
-                          AppQuickFilterOption(
-                            id: 'shop_order_${entry.$1}',
-                            label: entry.$2,
-                            count: statusCounts[entry.$1] ?? 0,
-                            selected: _filter.status == entry.$1,
-                            onTap: () => setState(() {
-                              final same = _filter.status == entry.$1;
-                              _filter = same
-                                  ? _filter.copyWith(clearStatus: true)
-                                  : _filter.copyWith(status: entry.$1);
-                            }),
-                          ),
-                      ],
-                      activeTags: buildOrderActiveTags(
-                        filter: _filter,
-                        onChanged: (next) => setState(() => _filter = next),
-                      ),
-                      totalCount: items.length,
-                      filteredCount: filtered.length,
-                      hasActiveCustomization: _filter.hasActiveFilters,
-                      onClearAll: () => setState(
-                        () => _filter = OrderFilterState.empty,
-                      ),
-                      showCountWhenUnfiltered: true,
-                    ),
-                    Expanded(
-                      child: AppRefreshIndicator(
-                        onRefresh: handleRefresh,
-                        child: filtered.isEmpty
-                            ? ListView(
-                                physics: const AlwaysScrollableScrollPhysics(),
-                                padding: AppSpacing.page,
-                                children: [
-                                  AppFilterEmptyState(
-                                    onReset: () => setState(
-                                      () => _filter = OrderFilterState.empty,
-                                    ),
-                                  ),
-                                ],
-                              )
-                            : ListView.separated(
-                                physics: const AlwaysScrollableScrollPhysics(),
-                                padding: AppSpacing.page,
-                                itemCount: filtered.length,
-                                separatorBuilder: (_, _) =>
-                                    const SizedBox(height: AppSpacing.sm),
-                                itemBuilder: (context, index) {
-                                  final order = filtered[index];
-                                  return ShopOrderCard(
-                                    order: order,
-                                    onTap: busy
-                                        ? null
-                                        : () => context.push(
-                                            AppRoutes.shopOrderDetailsPath(
-                                              order.id,
-                                            ),
-                                          ),
-                                  );
-                                },
+                return AppRefreshIndicator(
+                  onRefresh: handleRefresh,
+                  child: filtered.isEmpty
+                      ? ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: AppSpacing.page,
+                          children: [
+                            AppFilterEmptyState(
+                              onReset: () => setState(
+                                () => _filter = OrderFilterState.empty,
                               ),
-                      ),
-                    ),
-                  ],
+                            ),
+                          ],
+                        )
+                      : ListView.separated(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: AppSpacing.page,
+                          itemCount: filtered.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: AppSpacing.sm),
+                          itemBuilder: (context, index) {
+                            final order = filtered[index];
+                            return ShopOrderCard(
+                              order: order,
+                              onTap: busy
+                                  ? null
+                                  : () => context.push(
+                                      AppRoutes.shopOrderDetailsPath(order.id),
+                                    ),
+                            );
+                          },
+                        ),
                 );
               },
             ),

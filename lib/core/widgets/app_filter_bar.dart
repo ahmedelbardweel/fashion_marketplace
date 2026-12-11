@@ -154,6 +154,7 @@ class AppSearchField extends StatefulWidget {
     this.autofocus = false,
     this.focusNode,
     this.handleTapOutside = true,
+    this.trailing,
   });
 
   final String value;
@@ -163,6 +164,7 @@ class AppSearchField extends StatefulWidget {
   final bool autofocus;
   final FocusNode? focusNode;
   final bool handleTapOutside;
+  final Widget? trailing;
 
   @override
   State<AppSearchField> createState() => _AppSearchFieldState();
@@ -231,67 +233,78 @@ class _AppSearchFieldState extends State<AppSearchField> {
           color: _focused ? AppColors.primaryBorder : AppColors.border,
         ),
       ),
-      child: TextField(
-        controller: _controller,
-        focusNode: _effectiveFocusNode,
-        autofocus: widget.autofocus,
-        onTapOutside: widget.handleTapOutside
-            ? (_) => FocusManager.instance.primaryFocus?.unfocus()
-            : null,
-        onChanged: (text) {
-          if (text.isEmpty) {
-            ActiveVisualSearchStore.instance.clear();
-          }
-          setState(() {});
-          widget.onChanged(text);
-        },
-        onSubmitted: (value) {
-          FocusManager.instance.primaryFocus?.unfocus();
-          widget.onSubmitted?.call(value);
-        },
-        textInputAction: TextInputAction.search,
-        cursorColor: InputDesign.cursor,
-        style: TextStyle(
-          fontSize: 14,
-          fontWeight: AppFont.medium,
-          color: AppColors.text,
-        ),
-        decoration: InputDecoration(
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-          filled: false,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: 11,
+      child: Row(
+        children: [
+          Expanded(
+            child: TextField(
+              controller: _controller,
+              focusNode: _effectiveFocusNode,
+              autofocus: widget.autofocus,
+              onTapOutside: widget.handleTapOutside
+                  ? (_) => FocusManager.instance.primaryFocus?.unfocus()
+                  : null,
+              onChanged: (text) {
+                if (text.isEmpty) {
+                  ActiveVisualSearchStore.instance.clear();
+                }
+                setState(() {});
+                widget.onChanged(text);
+              },
+              onSubmitted: (value) {
+                FocusManager.instance.primaryFocus?.unfocus();
+                widget.onSubmitted?.call(value);
+              },
+              textInputAction: TextInputAction.search,
+              cursorColor: InputDesign.cursor,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: AppFont.medium,
+                color: AppColors.text,
+              ),
+              decoration: InputDecoration(
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                filled: false,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: 11,
+                ),
+                hintText: widget.hint.tr,
+                hintStyle: TextStyle(
+                  fontSize: 13.5,
+                  color: AppBarDesign.searchHint,
+                ),
+                prefixIcon: Icon(
+                  AppIcons.search,
+                  size: 19,
+                  color: AppBarDesign.searchIcon,
+                ),
+                suffixIcon: hasText
+                    ? IconButton(
+                        tooltip: 'مسح البحث'.tr,
+                        onPressed: AppHaptics.action(() {
+                          ActiveVisualSearchStore.instance.clear();
+                          _controller.clear();
+                          setState(() {});
+                          widget.onChanged('');
+                        }),
+                        icon: Icon(
+                          AppIcons.close,
+                          size: 18,
+                          color: AppColors.iconMuted,
+                        ),
+                      )
+                    : null,
+              ),
+            ),
           ),
-          hintText: widget.hint.tr,
-          hintStyle: TextStyle(
-            fontSize: 13.5,
-            color: AppBarDesign.searchHint,
-          ),
-          prefixIcon: Icon(
-            AppIcons.search,
-            size: 19,
-            color: AppBarDesign.searchIcon,
-          ),
-          suffixIcon: hasText
-              ? IconButton(
-                  tooltip: 'مسح البحث'.tr,
-                  onPressed: AppHaptics.action(() {
-                    ActiveVisualSearchStore.instance.clear();
-                    _controller.clear();
-                    setState(() {});
-                    widget.onChanged('');
-                  }),
-                  icon: Icon(
-                    AppIcons.close,
-                    size: 18,
-                    color: AppColors.iconMuted,
-                  ),
-                )
-              : null,
-        ),
+          if (widget.trailing != null)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 4),
+              child: widget.trailing!,
+            ),
+        ],
       ),
     );
   }
@@ -527,6 +540,12 @@ class _AppFilterToolbarState extends State<AppFilterToolbar> {
                         hint: widget.searchHint,
                         focusNode: _searchFocusNode,
                         handleTapOutside: false,
+                        trailing: widget.onOpenAdvancedFilter == null
+                            ? null
+                            : _FilterTriggerButton(
+                                activeCount: widget.activeFacetCount,
+                                onTap: widget.onOpenAdvancedFilter!,
+                              ),
                         onChanged: (text) {
                           widget.onSearchChanged(text);
                           if (_isSearchFocused) {
@@ -572,13 +591,6 @@ class _AppFilterToolbarState extends State<AppFilterToolbar> {
                         label: widget.sortLabel,
                         isDefaultSort: widget.isDefaultSort,
                         onTap: widget.onOpenSort!,
-                      ),
-                    ],
-                    if (widget.onOpenAdvancedFilter != null) ...[
-                      const SizedBox(width: AppSpacing.xs),
-                      _FilterTriggerButton(
-                        activeCount: widget.activeFacetCount,
-                        onTap: widget.onOpenAdvancedFilter!,
                       ),
                     ],
                   ],
@@ -1441,18 +1453,16 @@ class _FilterTriggerButton extends StatelessWidget {
     return Tooltip(
       message: 'فلترة'.tr,
       child: Material(
-        color: hasActive ? AppColors.primarySoft : AppColors.surfaceAlt,
-        borderRadius: BorderRadius.circular(CatalogDesign.filterButtonRadius),
+        color: hasActive ? AppColors.primarySoft : AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadii.pill),
         child: InkWell(
-          borderRadius: BorderRadius.circular(CatalogDesign.filterButtonRadius),
+          borderRadius: BorderRadius.circular(AppRadii.pill),
           onTap: AppHaptics.action(onTap),
           child: Container(
-            height: AppBarDesign.searchHeight,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
+            height: AppBarDesign.searchHeight - 8,
+            padding: EdgeInsets.symmetric(horizontal: hasActive ? 10 : 9),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(
-                CatalogDesign.filterButtonRadius,
-              ),
+              borderRadius: BorderRadius.circular(AppRadii.pill),
               border: Border.all(
                 color: hasActive ? AppColors.primaryBorder : AppColors.border,
               ),
@@ -1462,17 +1472,17 @@ class _FilterTriggerButton extends StatelessWidget {
               children: [
                 Icon(
                   AppIcons.filter,
-                  size: 19,
+                  size: 18,
                   color: hasActive
                       ? AppColors.primaryDark
                       : CatalogDesign.filterButtonIcon,
                 ),
                 if (hasActive) ...[
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 5),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 1.5,
+                      horizontal: 5.5,
+                      vertical: 1,
                     ),
                     decoration: BoxDecoration(
                       color: AppColors.primary,
@@ -1482,7 +1492,7 @@ class _FilterTriggerButton extends StatelessWidget {
                       '$activeCount',
                       style: const TextStyle(
                         color: AppColors.onPrimary,
-                        fontSize: 11,
+                        fontSize: 10.5,
                         fontWeight: AppFont.bold,
                       ),
                     ),

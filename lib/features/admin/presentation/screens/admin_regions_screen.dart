@@ -349,10 +349,82 @@ class _AdminRegionsScreenState extends ConsumerState<AdminRegionsScreen> {
         .toList()
       ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
 
+    final currentGroups = groupGazaRegions(currentRegions);
+    final currentQ = _search.trim().toLowerCase();
+    final currentAvailableCount = currentRegions
+        .where((r) => r.isDeliveryAvailable)
+        .length;
+    final currentPausedCount = currentRegions.length - currentAvailableCount;
+    final currentVisibleGroups = currentGroups.where((g) {
+      final matchesDelivery = switch (_deliveryFilter) {
+        _RegionDeliveryFilter.all => true,
+        _RegionDeliveryFilter.available =>
+          g.governorate.isDeliveryAvailable ||
+              g.areas.any((a) => a.isDeliveryAvailable),
+        _RegionDeliveryFilter.paused =>
+          !g.governorate.isDeliveryAvailable ||
+              g.areas.any((a) => !a.isDeliveryAvailable),
+      };
+      if (!matchesDelivery) return false;
+      if (currentQ.isEmpty) return true;
+      if (g.governorate.name.toLowerCase().contains(currentQ) ||
+          (g.governorate.nameEn?.toLowerCase().contains(currentQ) ?? false)) {
+        return true;
+      }
+      return g.areas.any(
+        (a) =>
+            a.name.toLowerCase().contains(currentQ) ||
+            (a.nameEn?.toLowerCase().contains(currentQ) ?? false),
+      );
+    }).toList();
+
     return AdminScaffold(
       title: 'مناطق قطاع غزة والتوصيل'.tr,
       showBack: true,
       showBottomNav: false,
+      appBarBottom: AppFilterToolbar(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, AppSpacing.xs),
+        searchValue: _search,
+        searchHint: 'ابحث باسم المحافظة أو الحي في قطاع غزة...',
+        onSearchChanged: (v) => setState(() => _search = v),
+        quickOptions: [
+          AppQuickFilterOption(
+            id: 'region_all',
+            label: 'الكل',
+            count: currentRegions.length,
+            selected: _deliveryFilter == _RegionDeliveryFilter.all,
+            onTap: () =>
+                setState(() => _deliveryFilter = _RegionDeliveryFilter.all),
+          ),
+          AppQuickFilterOption(
+            id: 'region_available',
+            label: 'التوصيل متاح',
+            count: currentAvailableCount,
+            selected: _deliveryFilter == _RegionDeliveryFilter.available,
+            onTap: () => setState(
+              () => _deliveryFilter = _RegionDeliveryFilter.available,
+            ),
+          ),
+          AppQuickFilterOption(
+            id: 'region_paused',
+            label: 'متوقف مؤقتاً',
+            count: currentPausedCount,
+            selected: _deliveryFilter == _RegionDeliveryFilter.paused,
+            onTap: () =>
+                setState(() => _deliveryFilter = _RegionDeliveryFilter.paused),
+          ),
+        ],
+        totalCount: currentGroups.length,
+        filteredCount: currentVisibleGroups.length,
+        hasActiveCustomization:
+            _deliveryFilter != _RegionDeliveryFilter.all ||
+            _search.trim().isNotEmpty,
+        onClearAll: () => setState(() {
+          _deliveryFilter = _RegionDeliveryFilter.all;
+          _search = '';
+        }),
+        showCountWhenUnfiltered: true,
+      ),
       bottom: AppButton(
         label: 'إضافة منطقة أو محافظة'.tr,
         isLoading: busy,
@@ -404,69 +476,20 @@ class _AdminRegionsScreenState extends ConsumerState<AdminRegionsScreen> {
             );
           }).toList();
 
-          return Column(
-            children: [
-              AppFilterToolbar(
-                searchValue: _search,
-                searchHint: 'ابحث باسم المحافظة أو الحي في قطاع غزة...',
-                onSearchChanged: (v) => setState(() => _search = v),
-                quickOptions: [
-                  AppQuickFilterOption(
-                    id: 'region_all',
-                    label: 'الكل',
-                    count: regions.length,
-                    selected: _deliveryFilter == _RegionDeliveryFilter.all,
-                    onTap: () => setState(
-                      () => _deliveryFilter = _RegionDeliveryFilter.all,
-                    ),
-                  ),
-                  AppQuickFilterOption(
-                    id: 'region_available',
-                    label: 'التوصيل متاح',
-                    count: availableCount,
-                    selected:
-                        _deliveryFilter == _RegionDeliveryFilter.available,
-                    onTap: () => setState(
-                      () => _deliveryFilter = _RegionDeliveryFilter.available,
-                    ),
-                  ),
-                  AppQuickFilterOption(
-                    id: 'region_paused',
-                    label: 'متوقف مؤقتاً',
-                    count: pausedCount,
-                    selected: _deliveryFilter == _RegionDeliveryFilter.paused,
-                    onTap: () => setState(
-                      () => _deliveryFilter = _RegionDeliveryFilter.paused,
-                    ),
-                  ),
-                ],
-                totalCount: groups.length,
-                filteredCount: visibleGroups.length,
-                hasActiveCustomization:
-                    _deliveryFilter != _RegionDeliveryFilter.all ||
-                    _search.trim().isNotEmpty,
-                onClearAll: () => setState(() {
-                  _deliveryFilter = _RegionDeliveryFilter.all;
-                  _search = '';
-                }),
-                showCountWhenUnfiltered: true,
-              ),
-              Expanded(
-                child: visibleGroups.isEmpty
-                    ? AdminCenteredEmptyView(
-                        onRefresh: () =>
-                            ref.refresh(adminGazaRegionsProvider.future),
-                        title: 'لا توجد مناطق مطابقة',
-                        message:
-                            'جرّب تعديل البحث أو إضافة منطقة جديدة من الزر بالأسفل.',
-                      )
-                    : AppRefreshIndicator(
-                        onRefresh: () => Future.wait([
-                          ref.refresh(adminGazaRegionsProvider.future),
-                          ref.refresh(adminManagedShopsProvider.future),
-                          ref.refresh(adminUsersProvider.future),
-                        ]),
-                        child: ListView.separated(
+          return visibleGroups.isEmpty
+              ? AdminCenteredEmptyView(
+                  onRefresh: () => ref.refresh(adminGazaRegionsProvider.future),
+                  title: 'لا توجد مناطق مطابقة',
+                  message:
+                      'جرّب تعديل البحث أو إضافة منطقة جديدة من الزر بالأسفل.',
+                )
+              : AppRefreshIndicator(
+                  onRefresh: () => Future.wait([
+                    ref.refresh(adminGazaRegionsProvider.future),
+                    ref.refresh(adminManagedShopsProvider.future),
+                    ref.refresh(adminUsersProvider.future),
+                  ]),
+                  child: ListView.separated(
                           physics: const AlwaysScrollableScrollPhysics(),
                           padding: AppSpacing.page,
                           itemCount: visibleGroups.length,
@@ -649,10 +672,7 @@ class _AdminRegionsScreenState extends ConsumerState<AdminRegionsScreen> {
                             );
                           },
                         ),
-                      ),
-              ),
-            ],
-          );
+                      );
         },
       ),
     );

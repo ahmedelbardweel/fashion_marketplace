@@ -61,7 +61,7 @@ class CustomerOffersScreen extends ConsumerWidget {
           .invalidateCatalogCache(includeStatic: true);
       await Future.wait([
         ref.refresh(customerCategoriesProvider.future),
-        notifier.refresh(),
+        notifier.refreshUnseen(),
       ]);
     }
 

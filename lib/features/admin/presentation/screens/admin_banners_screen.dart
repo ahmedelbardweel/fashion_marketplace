@@ -257,27 +257,30 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
     final bannersCount = bannersAsync.asData?.value.length ?? 0;
     final offersCount = offersAsync.asData?.value.length ?? 0;
 
+    final loadedBanners = bannersAsync.valueOrNull ?? const [];
+    final loadedFilteredBanners = filterAdminBanners(loadedBanners, _filter);
+    final loadedActiveBanners = loadedBanners.where((b) => b.isActive).length;
+    final loadedInactiveBanners = loadedBanners.length - loadedActiveBanners;
+
+    final loadedOffers = offersAsync.valueOrNull ?? const [];
+    final offerQ = _offerSearch.trim().toLowerCase();
+    final loadedFilteredOffers = offerQ.isEmpty
+        ? loadedOffers
+        : loadedOffers.where((p) {
+            final text =
+                '${p.name} ${p.shopName ?? ''} ${p.shopCity ?? ''} ${p.offerTitle ?? ''}'
+                    .toLowerCase();
+            return text.contains(offerQ);
+          }).toList();
+
     return AdminScaffold(
       title: 'العروض والبنرات'.tr,
       showBack: false,
-      bottom: _tab == _AdminPromoTab.banners
-          ? AppButton(
-              label: 'إضافة بنر إعلاني'.tr,
-              leading: const Icon(AppIcons.add, size: 18),
-              isLoading: busy,
-              onPressed: () => _openBannerForm(),
-            )
-          : null,
-      body: Column(
+      appBarBottom: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          // Clean segmented switcher matching our design system
           Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.md,
-              AppSpacing.sm,
-              AppSpacing.md,
-              AppSpacing.xs,
-            ),
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, AppSpacing.xs),
             child: Container(
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
@@ -303,13 +306,80 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
               ),
             ),
           ),
-          Expanded(
-            child: _tab == _AdminPromoTab.banners
-                ? _buildBannersTab(bannersAsync, busy)
-                : _buildOffersTab(offersAsync, busy),
-          ),
+          if (_tab == _AdminPromoTab.banners && loadedBanners.isNotEmpty)
+            AppFilterToolbar(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, AppSpacing.xs),
+              searchValue: _filter.search,
+              searchHint: 'ابحث في عنوان البنر أو الوصف...',
+              onSearchChanged: (val) =>
+                  setState(() => _filter = _filter.copyWith(search: val)),
+              quickOptions: [
+                AppQuickFilterOption(
+                  id: 'adm_banner_all',
+                  label: 'الكل',
+                  count: loadedBanners.length,
+                  selected: _filter.activeFilter == ActiveStateFilter.all,
+                  onTap: () => setState(
+                    () => _filter = _filter.copyWith(
+                      activeFilter: ActiveStateFilter.all,
+                    ),
+                  ),
+                ),
+                AppQuickFilterOption(
+                  id: 'adm_banner_active',
+                  label: 'نشط',
+                  count: loadedActiveBanners,
+                  selected: _filter.activeFilter == ActiveStateFilter.active,
+                  onTap: () => setState(
+                    () => _filter = _filter.copyWith(
+                      activeFilter: ActiveStateFilter.active,
+                    ),
+                  ),
+                ),
+                AppQuickFilterOption(
+                  id: 'adm_banner_inactive',
+                  label: 'متوقف',
+                  count: loadedInactiveBanners,
+                  selected: _filter.activeFilter == ActiveStateFilter.inactive,
+                  onTap: () => setState(
+                    () => _filter = _filter.copyWith(
+                      activeFilter: ActiveStateFilter.inactive,
+                    ),
+                  ),
+                ),
+              ],
+              totalCount: loadedBanners.length,
+              filteredCount: loadedFilteredBanners.length,
+              hasActiveCustomization: _filter.hasActiveFilters,
+              onClearAll: () =>
+                  setState(() => _filter = CatalogListFilterState.empty),
+              showCountWhenUnfiltered: true,
+            )
+          else if (_tab == _AdminPromoTab.offers && loadedOffers.isNotEmpty)
+            AppFilterToolbar(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, AppSpacing.xs),
+              searchValue: _offerSearch,
+              searchHint: 'ابحث باسم المنتج أو المحل أو المنطقة...',
+              onSearchChanged: (v) => setState(() => _offerSearch = v),
+              totalCount: loadedOffers.length,
+              filteredCount: loadedFilteredOffers.length,
+              hasActiveCustomization: _offerSearch.trim().isNotEmpty,
+              onClearAll: () => setState(() => _offerSearch = ''),
+              showCountWhenUnfiltered: true,
+            ),
         ],
       ),
+      bottom: _tab == _AdminPromoTab.banners
+          ? AppButton(
+              label: 'إضافة بنر إعلاني'.tr,
+              leading: const Icon(AppIcons.add, size: 18),
+              isLoading: busy,
+              onPressed: () => _openBannerForm(),
+            )
+          : null,
+      body: _tab == _AdminPromoTab.banners
+          ? _buildBannersTab(bannersAsync, busy)
+          : _buildOffersTab(offersAsync, busy),
     );
   }
 
@@ -343,61 +413,9 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
         }
 
         final filtered = filterAdminBanners(items, _filter);
-        final activeCount = items.where((b) => b.isActive).length;
-        final inactiveCount = items.length - activeCount;
 
-        return Column(
-          children: [
-            AppFilterToolbar(
-              searchValue: _filter.search,
-              searchHint: 'ابحث في عنوان البنر أو الوصف...',
-              onSearchChanged: (val) =>
-                  setState(() => _filter = _filter.copyWith(search: val)),
-              quickOptions: [
-                AppQuickFilterOption(
-                  id: 'adm_banner_all',
-                  label: 'الكل',
-                  count: items.length,
-                  selected: _filter.activeFilter == ActiveStateFilter.all,
-                  onTap: () => setState(
-                    () => _filter = _filter.copyWith(
-                      activeFilter: ActiveStateFilter.all,
-                    ),
-                  ),
-                ),
-                AppQuickFilterOption(
-                  id: 'adm_banner_active',
-                  label: 'نشط',
-                  count: activeCount,
-                  selected: _filter.activeFilter == ActiveStateFilter.active,
-                  onTap: () => setState(
-                    () => _filter = _filter.copyWith(
-                      activeFilter: ActiveStateFilter.active,
-                    ),
-                  ),
-                ),
-                AppQuickFilterOption(
-                  id: 'adm_banner_inactive',
-                  label: 'متوقف',
-                  count: inactiveCount,
-                  selected: _filter.activeFilter == ActiveStateFilter.inactive,
-                  onTap: () => setState(
-                    () => _filter = _filter.copyWith(
-                      activeFilter: ActiveStateFilter.inactive,
-                    ),
-                  ),
-                ),
-              ],
-              totalCount: items.length,
-              filteredCount: filtered.length,
-              hasActiveCustomization: _filter.hasActiveFilters,
-              onClearAll: () =>
-                  setState(() => _filter = CatalogListFilterState.empty),
-              showCountWhenUnfiltered: true,
-            ),
-            Expanded(
-              child: filtered.isEmpty
-                  ? AdminCenteredEmptyView(
+        return filtered.isEmpty
+            ? AdminCenteredEmptyView(
                       onRefresh: () => ref.refresh(adminBannersProvider.future),
                       title: 'لا توجد بنرات مطابقة',
                       message: 'جرّب تغيير البحث أو إزالة الفلتر.',
@@ -430,10 +448,7 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
                           );
                         },
                       ),
-                    ),
-            ),
-          ],
-        );
+                    );
       },
     );
   }
@@ -477,21 +492,8 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
                 return text.contains(q);
               }).toList();
 
-        return Column(
-          children: [
-            AppFilterToolbar(
-              searchValue: _offerSearch,
-              searchHint: 'ابحث باسم المنتج أو المحل أو المنطقة...',
-              onSearchChanged: (v) => setState(() => _offerSearch = v),
-              totalCount: offers.length,
-              filteredCount: filtered.length,
-              hasActiveCustomization: _offerSearch.trim().isNotEmpty,
-              onClearAll: () => setState(() => _offerSearch = ''),
-              showCountWhenUnfiltered: true,
-            ),
-            Expanded(
-              child: filtered.isEmpty
-                  ? AdminCenteredEmptyView(
+        return filtered.isEmpty
+            ? AdminCenteredEmptyView(
                       onRefresh: () =>
                           ref.refresh(adminActiveOffersProvider.future),
                       title: 'لا توجد عروض مطابقة',
@@ -631,10 +633,7 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
                           );
                         },
                       ),
-                    ),
-            ),
-          ],
-        );
+                    );
       },
     );
   }

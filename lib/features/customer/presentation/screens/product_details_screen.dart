@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/brands/fashion_brands.dart';
 import '../../../../core/network/network_guard.dart';
 import '../../../../core/offline/network_monitor_service.dart';
 import '../../../../core/sharing/product_share_service.dart';
@@ -928,6 +929,7 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
           ),
           child: Scaffold(
             backgroundColor: ProductDetailsDesign.pageBackground,
+            extendBody: true,
             body: Stack(
               children: [
                 // 1) Main Scrollable Content (Collapsing Hero Gallery + Editorial Sheet)
@@ -1053,55 +1055,88 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
 
                                 // Brand / Shop Row + Rating Pill
                                 Wrap(
-                                  spacing: 12,
+                                  spacing: 10,
                                   runSpacing: 8,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
                                   alignment: WrapAlignment.spaceBetween,
                                   children: [
-                                    InkWell(
-                                      onTap: AppHaptics.action(
-                                        () => context.push(
-                                          AppRoutes.customerShopProfilePath(
-                                            product.shopId,
-                                          ),
-                                        ),
-                                      ),
-                                      borderRadius: BorderRadius.circular(
-                                        AppRadii.xs,
-                                      ),
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          vertical: 2,
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              AppIcons.shop,
-                                              size: 16,
-                                              color: AppColors.icon,
-                                            ),
-                                            const SizedBox(width: 5),
-                                            Text(
-                                              product.localizedShopName,
-                                              style: TextStyle(
-                                                fontSize: ProductDetailsDesign
-                                                    .shopNameSize,
-                                                fontWeight: ProductDetailsDesign
-                                                    .shopNameWeight,
-                                                color: ProductDetailsDesign
-                                                    .shopNameColor,
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        InkWell(
+                                          onTap: AppHaptics.action(
+                                            () => context.push(
+                                              AppRoutes.customerShopProfilePath(
+                                                product.shopId,
                                               ),
                                             ),
-                                            const SizedBox(width: 2),
-                                            Icon(
-                                              AppIcons.forward,
-                                              size: 16,
-                                              color: ProductDetailsDesign
-                                                  .shopNameColor,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            AppRadii.xs,
+                                          ),
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              vertical: 2,
                                             ),
-                                          ],
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  AppIcons.shop,
+                                                  size: 16,
+                                                  color: AppColors.icon,
+                                                ),
+                                                const SizedBox(width: 5),
+                                                Text(
+                                                  product.localizedShopName,
+                                                  style: TextStyle(
+                                                    fontSize:
+                                                        ProductDetailsDesign
+                                                            .shopNameSize,
+                                                    fontWeight:
+                                                        ProductDetailsDesign
+                                                            .shopNameWeight,
+                                                    color: ProductDetailsDesign
+                                                        .shopNameColor,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 2),
+                                                Icon(
+                                                  AppIcons.forward,
+                                                  size: 16,
+                                                  color: ProductDetailsDesign
+                                                      .shopNameColor,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
                                         ),
-                                      ),
+                                        if ((product.details['brand']
+                                                    ?.toString()
+                                                    .trim() ??
+                                                '')
+                                            .isNotEmpty) ...[
+                                          const SizedBox(width: 8),
+                                          _ProductBrandChip(
+                                            brandRaw: product.details['brand']
+                                                .toString()
+                                                .trim(),
+                                            onTap: (query) {
+                                              ref
+                                                  .read(
+                                                    productFilterProvider
+                                                        .notifier,
+                                                  )
+                                                  .state = ProductFilter(
+                                                search: query,
+                                              );
+                                              context.push(
+                                                AppRoutes.customerCatalog,
+                                              );
+                                            },
+                                          ),
+                                        ],
+                                      ],
                                     ),
                                     InkWell(
                                       onTap: AppHaptics.action(
@@ -1720,7 +1755,10 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                                   categoryId: product.categoryId,
                                   onToggleFavorite: _toggleFavorite,
                                 ),
-                                const SizedBox(height: AppSpacing.lg),
+                                SizedBox(
+                                  height:
+                                      156 + MediaQuery.paddingOf(context).bottom,
+                                ),
                               ],
                             ),
                           ),
@@ -2679,5 +2717,66 @@ class _HeroGallerySliverDelegate extends SliverPersistentHeaderDelegate {
         oldDelegate.minHeight != minHeight ||
         oldDelegate.product != product ||
         oldDelegate.currentImageIndex != currentImageIndex;
+  }
+}
+
+class _ProductBrandChip extends StatelessWidget {
+  const _ProductBrandChip({
+    required this.brandRaw,
+    required this.onTap,
+  });
+
+  final String brandRaw;
+  final ValueChanged<String> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final matched = FashionBrands.findByName(brandRaw);
+    final display = matched?.name ?? brandRaw;
+    final query = matched?.searchQuery ?? brandRaw;
+
+    return Material(
+      color: AppColors.surfaceAlt,
+      borderRadius: BorderRadius.circular(AppRadii.pill),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+        onTap: AppHaptics.action(() => onTap(query)),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadii.pill),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (matched != null && matched.hasVectorLogo) ...[
+                BrandLogoMark(
+                  brand: matched,
+                  width: 17,
+                  height: 12,
+                  color: AppColors.text,
+                ),
+                const SizedBox(width: 5),
+              ],
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 120),
+                child: Text(
+                  display,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: AppFont.bold,
+                    color: AppColors.text,
+                    height: 1.1,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

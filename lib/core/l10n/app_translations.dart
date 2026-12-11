@@ -3407,6 +3407,51 @@ class AppLang {
         'All items are already translated — nothing missing.',
     'تمت ترجمة وحفظ': 'Translated and saved',
     'عنصر بنجاح': 'items successfully',
+    // Smart Visual / Camera Search
+    'البحث الذكي بالصورة': 'Smart Image Search',
+    'صوّر المنتج بالكاميرا أو ارفع صورته من جهازك للعثور عليه أو على المنتجات المشابهة له':
+        'Take a photo with your camera or upload one from your device to find exact or similar products',
+    'جارٍ تحليل ألوان وتفاصيل المنتج في الصورة...':
+        'Analyzing product colors and details...',
+    'تصوير بالكاميرا': 'Take Photo',
+    'التقط صورة مباشرة للمنتج': 'Capture the item directly',
+    'رفع من الهاتف': 'Choose from Gallery',
+    'اختر صورة من المعرض': 'Pick a photo from your device',
+    'تعذر فتح الكاميرا أو قراءة الصورة. تأكد من منح الصلاحيات المطلوبة.':
+        'Could not open the camera or read the image. Please check permissions and try again.',
+    'بحث بالصورة': 'Visual Search',
+    'بحث صوتي': 'Voice Search',
+    'طقم': 'Set',
+    'تنورة': 'Skirt',
+    'تركواز': 'Teal',
+    'وردي': 'Pink',
+    'زهري': 'Light Pink',
+    'أصفر': 'Yellow',
+    'برتقالي': 'Orange',
+    'بنفسجي': 'Purple',
+    // Clear / Delete Notifications Sheet & Actions
+    'تفريغ الإشعارات': 'Clear Notifications',
+    'هل أنت متأكد من تفريغ وحذف جميع الإشعارات الحالية من القائمة؟':
+        'Are you sure you want to clear and delete all current notifications?',
+    'تفريغ الكل': 'Clear All',
+    'تم تفريغ جميع الإشعارات': 'All notifications cleared',
+    'تمت قراءة جميع الإشعارات': 'All notifications marked as read',
+    'تعيين الكل كمقروء': 'Mark all as read',
+    'خصومات': 'Deals',
+    'اسحب للتحديث': 'Pull to refresh',
+    'اترك للتحديث': 'Release to refresh',
+    'جارٍ جلب الجديد...': 'Refreshing...',
+    'تم التحديث': 'Updated',
+    'العلامة التجارية / الماركة': 'Brand',
+    'كل الماركات': 'All Brands',
+    'أخرى': 'Other',
+    'اكتب اسم الماركة': 'Enter Brand Name',
+    'مثال: اسم علامتك الخاصة أو ماركة أخرى':
+        'e.g. Your own brand or another label',
+    'اختر العلامة التجارية': 'Select Brand',
+    'ابحث عن ماركة...': 'Search brands...',
+    'لا توجد ماركة مطابقة': 'No matching brand found',
+    'إضافة ماركة أخرى': 'Add Another Brand',
   };
 }
 

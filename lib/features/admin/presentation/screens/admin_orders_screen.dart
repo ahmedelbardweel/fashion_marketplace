@@ -47,10 +47,94 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> {
   Widget build(BuildContext context) {
     final ordersAsync = ref.watch(adminOrdersProvider);
     final busy = ref.watch(adminActionProvider).isLoading;
+    final loadedOrders = ordersAsync.valueOrNull ?? const [];
+    var loadedFiltered = filterAdminOrders(loadedOrders, _filter);
+    if (_selectedRegion != null && _selectedRegion!.isNotEmpty) {
+      final q = _selectedRegion!.toLowerCase();
+      loadedFiltered = loadedFiltered.where((o) {
+        final text =
+            '${o.shippingCity ?? ''} ${o.shippingAddress ?? ''} ${o.shopCity ?? ''}'
+                .toLowerCase();
+        return text.contains(q);
+      }).toList();
+    }
+    final loadedStatusCounts = <String, int>{};
+    for (final o in loadedOrders) {
+      loadedStatusCounts[o.status] = (loadedStatusCounts[o.status] ?? 0) + 1;
+    }
 
     return AdminScaffold(
       title: 'الطلبات'.tr,
       showBack: false,
+      appBarBottom: loadedOrders.isEmpty
+          ? null
+          : AppFilterToolbar(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, AppSpacing.xs),
+              searchValue: _filter.search,
+              searchHint: 'ابحث برقم الطلب، المتجر، العميل، المنطقة...',
+              onSearchChanged: (val) =>
+                  setState(() => _filter = _filter.copyWith(search: val)),
+              sortLabel: _filter.sort.labelAr,
+              isDefaultSort: _filter.sort == OrderSortOption.newest,
+              onOpenSort: () async {
+                final selected = await showAppSortSheet<OrderSortOption>(
+                  context: context,
+                  current: _filter.sort,
+                  options: kOrderSortChoices,
+                );
+                if (selected != null && mounted) {
+                  setState(() => _filter = _filter.copyWith(sort: selected));
+                }
+              },
+              onOpenAdvancedFilter: _pickRegion,
+              activeFacetCount:
+                  _filter.activeFacetCount +
+                  (_selectedRegion != null ? 1 : 0),
+              quickOptions: [
+                AppQuickFilterOption(
+                  id: 'admin_order_all',
+                  label: 'الكل',
+                  count: loadedOrders.length,
+                  selected: _filter.status == null,
+                  onTap: () => setState(
+                    () => _filter = _filter.copyWith(clearStatus: true),
+                  ),
+                ),
+                for (final entry in kOrderStatusFilters)
+                  AppQuickFilterOption(
+                    id: 'admin_order_${entry.$1}',
+                    label: entry.$2,
+                    count: loadedStatusCounts[entry.$1] ?? 0,
+                    selected: _filter.status == entry.$1,
+                    onTap: () => setState(() {
+                      final same = _filter.status == entry.$1;
+                      _filter = same
+                          ? _filter.copyWith(clearStatus: true)
+                          : _filter.copyWith(status: entry.$1);
+                    }),
+                  ),
+              ],
+              activeTags: [
+                ...buildOrderActiveTags(
+                  filter: _filter,
+                  onChanged: (next) => setState(() => _filter = next),
+                ),
+                if (_selectedRegion != null)
+                  AppActiveFilterTag(
+                    label: '${'المنطقة'.tr}: $_selectedRegion',
+                    onRemove: () => setState(() => _selectedRegion = null),
+                  ),
+              ],
+              totalCount: loadedOrders.length,
+              filteredCount: loadedFiltered.length,
+              hasActiveCustomization:
+                  _filter.hasActiveFilters || _selectedRegion != null,
+              onClearAll: () => setState(() {
+                _filter = OrderFilterState.empty;
+                _selectedRegion = null;
+              }),
+              showCountWhenUnfiltered: true,
+            ),
       body: ordersAsync.skeletonWhen(
               onRetry: () => ref.invalidate(adminOrdersProvider),
         placeholder: LoadingFixtures.adminOrders,
@@ -87,116 +171,36 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> {
             }).toList();
           }
 
-          final shopNames = extractDistinctValues(items.map((o) => o.shopName));
-          final statusCounts = <String, int>{};
-          for (final o in items) {
-            statusCounts[o.status] = (statusCounts[o.status] ?? 0) + 1;
-          }
-
-          return Column(
-            children: [
-              AppFilterToolbar(
-                searchValue: _filter.search,
-                searchHint: 'ابحث برقم الطلب، المتجر، العميل، المنطقة...',
-                onSearchChanged: (val) =>
-                    setState(() => _filter = _filter.copyWith(search: val)),
-                sortLabel: _filter.sort.labelAr,
-                isDefaultSort: _filter.sort == OrderSortOption.newest,
-                onOpenSort: () async {
-                  final selected = await showAppSortSheet<OrderSortOption>(
-                    context: context,
-                    current: _filter.sort,
-                    options: kOrderSortChoices,
-                  );
-                  if (selected != null && mounted) {
-                    setState(() => _filter = _filter.copyWith(sort: selected));
-                  }
-                },
-                onOpenAdvancedFilter: _pickRegion,
-                activeFacetCount:
-                    _filter.activeFacetCount +
-                    (_selectedRegion != null ? 1 : 0),
-                quickOptions: [
-                  AppQuickFilterOption(
-                    id: 'admin_order_all',
-                    label: 'الكل',
-                    count: items.length,
-                    selected: _filter.status == null,
-                    onTap: () => setState(
-                      () => _filter = _filter.copyWith(clearStatus: true),
-                    ),
+          return filtered.isEmpty
+              ? AdminCenteredEmptyView(
+                  onRefresh: () => ref.refresh(adminOrdersProvider.future),
+                  title: 'لا توجد طلبات مطابقة',
+                  message:
+                      'جرّب إزالة الفلاتر أو اختيار منطقة أخرى في قطاع غزة.',
+                )
+              : AppRefreshIndicator(
+                  onRefresh: () => ref.refresh(adminOrdersProvider.future),
+                  child: ListView.separated(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: AppSpacing.page,
+                    itemCount: filtered.length,
+                    separatorBuilder: (_, _) =>
+                        const SizedBox(height: AppSpacing.sm),
+                    itemBuilder: (context, index) {
+                      final order = filtered[index];
+                      return AdminOrderCard(
+                        order: order,
+                        onTap: busy
+                            ? null
+                            : () => showAdminOrderStatusSheet(
+                                context,
+                                ref,
+                                order,
+                              ),
+                      );
+                    },
                   ),
-                  for (final entry in kOrderStatusFilters)
-                    AppQuickFilterOption(
-                      id: 'admin_order_${entry.$1}',
-                      label: entry.$2,
-                      count: statusCounts[entry.$1] ?? 0,
-                      selected: _filter.status == entry.$1,
-                      onTap: () => setState(() {
-                        final same = _filter.status == entry.$1;
-                        _filter = same
-                            ? _filter.copyWith(clearStatus: true)
-                            : _filter.copyWith(status: entry.$1);
-                      }),
-                    ),
-                ],
-                activeTags: [
-                  ...buildOrderActiveTags(
-                    filter: _filter,
-                    onChanged: (next) => setState(() => _filter = next),
-                  ),
-                  if (_selectedRegion != null)
-                    AppActiveFilterTag(
-                      label: '${'المنطقة'.tr}: $_selectedRegion',
-                      onRemove: () => setState(() => _selectedRegion = null),
-                    ),
-                ],
-                totalCount: items.length,
-                filteredCount: filtered.length,
-                hasActiveCustomization:
-                    _filter.hasActiveFilters || _selectedRegion != null,
-                onClearAll: () => setState(() {
-                  _filter = OrderFilterState.empty;
-                  _selectedRegion = null;
-                }),
-                showCountWhenUnfiltered: true,
-              ),
-              Expanded(
-                child: filtered.isEmpty
-                    ? AdminCenteredEmptyView(
-                        onRefresh: () =>
-                            ref.refresh(adminOrdersProvider.future),
-                        title: 'لا توجد طلبات مطابقة',
-                        message:
-                            'جرّب إزالة الفلاتر أو اختيار منطقة أخرى في قطاع غزة.',
-                      )
-                    : AppRefreshIndicator(
-                        onRefresh: () =>
-                            ref.refresh(adminOrdersProvider.future),
-                        child: ListView.separated(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: AppSpacing.page,
-                          itemCount: filtered.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: AppSpacing.sm),
-                          itemBuilder: (context, index) {
-                            final order = filtered[index];
-                            return AdminOrderCard(
-                              order: order,
-                              onTap: busy
-                                  ? null
-                                  : () => showAdminOrderStatusSheet(
-                                      context,
-                                      ref,
-                                      order,
-                                    ),
-                            );
-                          },
-                        ),
-                      ),
-              ),
-            ],
-          );
+                );
         },
       ),
     );

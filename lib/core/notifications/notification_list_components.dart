@@ -357,8 +357,28 @@ Future<bool> confirmClearAllNotificationsSheet(BuildContext context) async {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Center(
+            child: Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                color: AppColors.errorSoft,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: AppColors.error.withValues(alpha: 0.28),
+                ),
+              ),
+              child: Icon(
+                AppIcons.delete,
+                size: 26,
+                color: AppColors.error,
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
           Text(
             'هل أنت متأكد من تفريغ وحذف جميع الإشعارات الحالية من القائمة؟'.tr,
+            textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 13.5,
               color: AppColors.textSecondary,
@@ -370,22 +390,55 @@ Future<bool> confirmClearAllNotificationsSheet(BuildContext context) async {
             children: [
               Expanded(
                 child: AppButton(
-                  label: 'إلغاء'.tr,
+                  label: 'إلغاء',
                   variant: AppButtonVariant.secondary,
                   onPressed: () => Navigator.of(context).pop(false),
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
-                child: AppButton(
-                  label: 'تفريغ الكل'.tr,
-                  variant: AppButtonVariant.filled,
-                  leading: Icon(
-                    AppIcons.delete,
-                    size: 18,
-                    color: AppColors.onPrimary,
+                child: SizedBox(
+                  height: ButtonDesign.height,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.error,
+                      foregroundColor: AppPalette.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(
+                          ButtonDesign.radius,
+                        ),
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                    ),
+                    onPressed: () {
+                      AppHaptics.error();
+                      Navigator.of(context).pop(true);
+                    },
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(
+                          AppIcons.delete,
+                          size: 18,
+                          color: AppPalette.white,
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                        Flexible(
+                          child: Text(
+                            'تفريغ الكل'.tr,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontWeight: AppFont.bold,
+                              color: AppPalette.white,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  onPressed: () => Navigator.of(context).pop(true),
                 ),
               ),
             ],

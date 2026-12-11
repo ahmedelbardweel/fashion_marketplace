@@ -422,9 +422,181 @@ class _ShopProductsScreenState extends ConsumerState<ShopProductsScreen> {
     final busy = ref.watch(shopCatalogActionProvider).isLoading;
     final approved = shop?.visibleStatus == ShopStatus.approved;
 
+    final loadedItems = productsState.items;
+    final loadedStatusCounts = <String, int>{};
+    var loadedLowStockCount = 0;
+    var loadedOutOfStockCount = 0;
+    for (final item in loadedItems) {
+      loadedStatusCounts[item.status] =
+          (loadedStatusCounts[item.status] ?? 0) + 1;
+      if (item.totalStock <= 0) {
+        loadedOutOfStockCount++;
+      } else if (item.totalStock <= 5) {
+        loadedLowStockCount++;
+      }
+    }
+    final showLoadedCounts =
+        !productsState.isInitialLoading && !productsState.hasMore;
+    final loadedCategoryName = filter.categoryId == null
+        ? null
+        : shopCategories
+                  .where((c) => c.id == filter.categoryId)
+                  .map((c) => c.name)
+                  .firstOrNull ??
+              loadedItems
+                  .where((i) => i.categoryId == filter.categoryId)
+                  .map((i) => i.categoryName)
+                  .firstOrNull ??
+              filter.categoryId!;
+    final showProductsToolbar =
+        approved &&
+        !(loadedItems.isEmpty &&
+            !productsState.isInitialLoading &&
+            !filter.hasActiveFilters &&
+            !productsState.hasMore);
+
     return ShopScaffold(
       title: 'المنتجات'.tr,
       showBack: false,
+      appBarBottom: !showProductsToolbar
+          ? null
+          : AppFilterToolbar(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, AppSpacing.xs),
+              searchValue: filter.search,
+              searchHint: 'ابحث باسم المنتج، التصنيف، اللون...',
+              enableSearchHistory: true,
+              onSearchChanged: (val) {
+                ref.read(shopProductFilterProvider.notifier).state = filter
+                    .copyWith(search: val);
+              },
+              onVoiceIntent: (intent) {
+                ref.read(shopProductFilterProvider.notifier).state = intent
+                    .applyToShopFilter(filter);
+              },
+              sortLabel: filter.sort.labelAr,
+              isDefaultSort: filter.sort == ProductSortOption.newest,
+              onOpenSort: () async {
+                final selected = await showAppSortSheet<ProductSortOption>(
+                  context: context,
+                  current: filter.sort,
+                  options: _sortChoices,
+                );
+                if (selected != null && mounted) {
+                  ref.read(shopProductFilterProvider.notifier).state = filter
+                      .copyWith(sort: selected);
+                }
+              },
+              onOpenAdvancedFilter: () => _openFilterSheet(loadedItems),
+              activeFacetCount: filter.activeFacetCount,
+              quickOptions: [
+                AppQuickFilterOption(
+                  id: 'shop_prod_all',
+                  label: 'الكل',
+                  count: showLoadedCounts ? loadedItems.length : null,
+                  selected:
+                      filter.status == null &&
+                      filter.stockFilter == StockFilter.all,
+                  onTap: () {
+                    ref.read(shopProductFilterProvider.notifier).state = filter
+                        .copyWith(
+                          clearStatus: true,
+                          stockFilter: StockFilter.all,
+                        );
+                  },
+                ),
+                for (final st in const ['published', 'draft', 'hidden'])
+                  AppQuickFilterOption(
+                    id: 'shop_prod_$st',
+                    label: _statusLabel(st),
+                    count: showLoadedCounts
+                        ? (loadedStatusCounts[st] ?? 0)
+                        : null,
+                    selected: filter.status == st,
+                    onTap: () {
+                      final same = filter.status == st;
+                      ref.read(shopProductFilterProvider.notifier).state = same
+                          ? filter.copyWith(clearStatus: true)
+                          : filter.copyWith(status: st);
+                    },
+                  ),
+                AppQuickFilterOption(
+                  id: 'shop_stock_low',
+                  label: StockFilter.lowStock.labelAr,
+                  count: showLoadedCounts ? loadedLowStockCount : null,
+                  selected: filter.stockFilter == StockFilter.lowStock,
+                  onTap: () {
+                    final same = filter.stockFilter == StockFilter.lowStock;
+                    ref.read(shopProductFilterProvider.notifier).state = filter
+                        .copyWith(
+                          stockFilter: same
+                              ? StockFilter.all
+                              : StockFilter.lowStock,
+                        );
+                  },
+                ),
+                AppQuickFilterOption(
+                  id: 'shop_stock_out',
+                  label: StockFilter.outOfStock.labelAr,
+                  count: showLoadedCounts ? loadedOutOfStockCount : null,
+                  selected: filter.stockFilter == StockFilter.outOfStock,
+                  onTap: () {
+                    final same = filter.stockFilter == StockFilter.outOfStock;
+                    ref.read(shopProductFilterProvider.notifier).state = filter
+                        .copyWith(
+                          stockFilter: same
+                              ? StockFilter.all
+                              : StockFilter.outOfStock,
+                        );
+                  },
+                ),
+              ],
+              activeTags: [
+                if (loadedCategoryName != null)
+                  AppActiveFilterTag(
+                    label: 'التصنيف: $loadedCategoryName'.tr,
+                    onRemove: () {
+                      ref.read(shopProductFilterProvider.notifier).state =
+                          filter.copyWith(clearCategory: true);
+                    },
+                  ),
+                if (filter.stockFilter != StockFilter.all)
+                  AppActiveFilterTag(
+                    label: filter.stockFilter.labelAr.tr,
+                    onRemove: () {
+                      ref.read(shopProductFilterProvider.notifier).state =
+                          filter.copyWith(stockFilter: StockFilter.all);
+                    },
+                  ),
+                if (filter.minPrice != null || filter.maxPrice != null)
+                  AppActiveFilterTag(
+                    label: filter.minPrice != null && filter.maxPrice != null
+                        ? 'السعر: من ${filter.minPrice!.toStringAsFixed(0)} إلى ${filter.maxPrice!.toStringAsFixed(0)}'
+                              .tr
+                        : filter.minPrice != null
+                        ? 'السعر: من ${filter.minPrice!.toStringAsFixed(0)}'.tr
+                        : 'السعر: حتى ${filter.maxPrice!.toStringAsFixed(0)}'
+                              .tr,
+                    onRemove: () {
+                      ref.read(shopProductFilterProvider.notifier).state =
+                          filter.copyWith(clearPriceRange: true);
+                    },
+                  ),
+              ],
+              totalCount:
+                  productsState.totalCount ??
+                  (productsState.hasMore ? null : loadedItems.length),
+              filteredCount: productsState.isInitialLoading
+                  ? null
+                  : loadedItems.length,
+              hasActiveCustomization: filter.hasActiveFilters,
+              showingSimilarFallback: productsState.isSimilarFallback,
+              onClearAll: () =>
+                  ref.read(shopProductFilterProvider.notifier).state =
+                      ShopProductFilterState.empty,
+              showCountWhenUnfiltered:
+                  !productsState.isInitialLoading &&
+                  (productsState.totalCount != null || !productsState.hasMore),
+            ),
       body: shopState.hasError && shop == null
           ? AppEmpty(
               icon: AppIcons.error,
@@ -482,212 +654,26 @@ class _ShopProductsScreenState extends ConsumerState<ShopProductsScreen> {
                   );
                 }
 
-                final statusCounts = <String, int>{};
-                var lowStockCount = 0;
-                var outOfStockCount = 0;
-                for (final item in items) {
-                  statusCounts[item.status] =
-                      (statusCounts[item.status] ?? 0) + 1;
-                  if (item.totalStock <= 0) {
-                    outOfStockCount++;
-                  } else if (item.totalStock <= 5) {
-                    lowStockCount++;
-                  }
-                }
-                final showCounts =
-                    !productsState.isInitialLoading && !productsState.hasMore;
-                final categoryName = filter.categoryId == null
-                    ? null
-                    : shopCategories
-                              .where((c) => c.id == filter.categoryId)
-                              .map((c) => c.name)
-                              .firstOrNull ??
-                          items
-                              .where((i) => i.categoryId == filter.categoryId)
-                              .map((i) => i.categoryName)
-                              .firstOrNull ??
-                          filter.categoryId!;
-
-                return Column(
-                  children: [
-                    AppFilterToolbar(
-                      searchValue: filter.search,
-                      searchHint: 'ابحث باسم المنتج، التصنيف، اللون...',
-                      enableSearchHistory: true,
-                      onSearchChanged: (val) {
-                        ref.read(shopProductFilterProvider.notifier).state =
-                            filter.copyWith(search: val);
-                      },
-                      onVoiceIntent: (intent) {
-                        ref.read(shopProductFilterProvider.notifier).state =
-                            intent.applyToShopFilter(filter);
-                      },
-                      sortLabel: filter.sort.labelAr,
-                      isDefaultSort: filter.sort == ProductSortOption.newest,
-                      onOpenSort: () async {
-                        final selected =
-                            await showAppSortSheet<ProductSortOption>(
-                              context: context,
-                              current: filter.sort,
-                              options: _sortChoices,
-                            );
-                        if (selected != null && mounted) {
-                          ref.read(shopProductFilterProvider.notifier).state =
-                              filter.copyWith(sort: selected);
-                        }
-                      },
-                      onOpenAdvancedFilter: () => _openFilterSheet(items),
-                      activeFacetCount: filter.activeFacetCount,
-                      quickOptions: [
-                        AppQuickFilterOption(
-                          id: 'shop_prod_all',
-                          label: 'الكل',
-                          count: showCounts ? items.length : null,
-                          selected:
-                              filter.status == null &&
-                              filter.stockFilter == StockFilter.all,
-                          onTap: () {
-                            ref
-                                .read(shopProductFilterProvider.notifier)
-                                .state = filter.copyWith(
-                              clearStatus: true,
-                              stockFilter: StockFilter.all,
-                            );
-                          },
-                        ),
-                        for (final st in const ['published', 'draft', 'hidden'])
-                          AppQuickFilterOption(
-                            id: 'shop_prod_$st',
-                            label: _statusLabel(st),
-                            count: showCounts ? (statusCounts[st] ?? 0) : null,
-                            selected: filter.status == st,
-                            onTap: () {
-                              final same = filter.status == st;
-                              ref
-                                  .read(shopProductFilterProvider.notifier)
-                                  .state = same
-                                  ? filter.copyWith(clearStatus: true)
-                                  : filter.copyWith(status: st);
-                            },
-                          ),
-                        AppQuickFilterOption(
-                          id: 'shop_stock_low',
-                          label: StockFilter.lowStock.labelAr,
-                          count: showCounts ? lowStockCount : null,
-                          selected: filter.stockFilter == StockFilter.lowStock,
-                          onTap: () {
-                            final same =
-                                filter.stockFilter == StockFilter.lowStock;
-                            ref
-                                .read(shopProductFilterProvider.notifier)
-                                .state = filter.copyWith(
-                              stockFilter: same
-                                  ? StockFilter.all
-                                  : StockFilter.lowStock,
-                            );
-                          },
-                        ),
-                        AppQuickFilterOption(
-                          id: 'shop_stock_out',
-                          label: StockFilter.outOfStock.labelAr,
-                          count: showCounts ? outOfStockCount : null,
-                          selected:
-                              filter.stockFilter == StockFilter.outOfStock,
-                          onTap: () {
-                            final same =
-                                filter.stockFilter == StockFilter.outOfStock;
-                            ref
-                                .read(shopProductFilterProvider.notifier)
-                                .state = filter.copyWith(
-                              stockFilter: same
-                                  ? StockFilter.all
-                                  : StockFilter.outOfStock,
-                            );
-                          },
-                        ),
-                      ],
-                      activeTags: [
-                        if (categoryName != null)
-                          AppActiveFilterTag(
-                            label: 'التصنيف: $categoryName'.tr,
-                            onRemove: () {
-                              ref
-                                  .read(shopProductFilterProvider.notifier)
-                                  .state = filter.copyWith(
-                                clearCategory: true,
-                              );
-                            },
-                          ),
-                        if (filter.stockFilter != StockFilter.all)
-                          AppActiveFilterTag(
-                            label: filter.stockFilter.labelAr.tr,
-                            onRemove: () {
-                              ref
-                                  .read(shopProductFilterProvider.notifier)
-                                  .state = filter.copyWith(
-                                stockFilter: StockFilter.all,
-                              );
-                            },
-                          ),
-                        if (filter.minPrice != null || filter.maxPrice != null)
-                          AppActiveFilterTag(
-                            label:
-                                filter.minPrice != null &&
-                                    filter.maxPrice != null
-                                ? 'السعر: من ${filter.minPrice!.toStringAsFixed(0)} إلى ${filter.maxPrice!.toStringAsFixed(0)}'
-                                      .tr
-                                : filter.minPrice != null
-                                ? 'السعر: من ${filter.minPrice!.toStringAsFixed(0)}'
-                                      .tr
-                                : 'السعر: حتى ${filter.maxPrice!.toStringAsFixed(0)}'
-                                      .tr,
-                            onRemove: () {
-                              ref
-                                  .read(shopProductFilterProvider.notifier)
-                                  .state = filter.copyWith(
-                                clearPriceRange: true,
-                              );
-                            },
-                          ),
-                      ],
-                      totalCount:
-                          productsState.totalCount ??
-                          (productsState.hasMore ? null : items.length),
-                      filteredCount: productsState.isInitialLoading
-                          ? null
-                          : items.length,
-                      hasActiveCustomization: filter.hasActiveFilters,
-                      showingSimilarFallback: productsState.isSimilarFallback,
-                      onClearAll: () =>
-                          ref.read(shopProductFilterProvider.notifier).state =
-                              ShopProductFilterState.empty,
-                      showCountWhenUnfiltered:
-                          !productsState.isInitialLoading &&
-                          (productsState.totalCount != null ||
-                              !productsState.hasMore),
-                    ),
-                    Expanded(
-                      child: items.isEmpty && !productsState.isInitialLoading
-                          ? AppRefreshIndicator(
-                              onRefresh: ref
-                                  .read(shopProductsPaginatedProvider.notifier)
-                                  .refresh,
-                              child: ListView(
-                                physics: const AlwaysScrollableScrollPhysics(),
-                                padding: AppSpacing.page,
-                                children: [
-                                  AppFilterEmptyState(
-                                    onReset: () =>
-                                        ref
-                                                .read(
-                                                  shopProductFilterProvider
-                                                      .notifier,
-                                                )
-                                                .state =
-                                            ShopProductFilterState.empty,
-                                  ),
-                                  if (productsState.hasMore)
-                                    AppLoadMoreFooter(
+                return items.isEmpty && !productsState.isInitialLoading
+                    ? AppRefreshIndicator(
+                        onRefresh: ref
+                            .read(shopProductsPaginatedProvider.notifier)
+                            .refresh,
+                        child: ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: AppSpacing.page,
+                          children: [
+                            AppFilterEmptyState(
+                              onReset: () =>
+                                  ref
+                                          .read(
+                                            shopProductFilterProvider.notifier,
+                                          )
+                                          .state =
+                                      ShopProductFilterState.empty,
+                            ),
+                            if (productsState.hasMore)
+                              AppLoadMoreFooter(
                                       isLoadingMore:
                                           productsState.isLoadingMore,
                                       hasMore: productsState.hasMore,
@@ -772,10 +758,7 @@ class _ShopProductsScreenState extends ConsumerState<ShopProductsScreen> {
                                   ],
                                 ),
                               ),
-                            ),
-                    ),
-                  ],
-                );
+                            );
               },
             ),
       bottom: approved

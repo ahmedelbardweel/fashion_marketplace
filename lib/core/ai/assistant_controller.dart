@@ -4,13 +4,22 @@ import 'package:flutter/foundation.dart';
 
 import '../../features/customer/domain/models/customer_product.dart';
 import 'assistant_catalog.dart';
+import 'assistant_cloud.dart';
 import 'assistant_fast_parser.dart';
 import 'assistant_intent.dart';
 import 'assistant_model.dart';
 import 'assistant_reply.dart';
 import 'assistant_voice.dart';
 
-enum ConversationState { loading, ready, listening, thinking, searching, speaking, failed }
+enum ConversationState {
+  loading,
+  ready,
+  listening,
+  thinking,
+  searching,
+  speaking,
+  failed,
+}
 
 class ConversationMessage {
   const ConversationMessage(this.text, {this.isUser = false});
@@ -19,7 +28,15 @@ class ConversationMessage {
 }
 
 class AssistantController extends ChangeNotifier {
-  AssistantController({required this.model, required this.catalog, required this.voice, required this.english});
+  AssistantController({
+    required this.model,
+    required this.catalog,
+    required this.voice,
+    required this.english,
+    this.cloud,
+  });
+  final AssistantCloudConversation? cloud;
+  final List<Map<String, String>> _cloudHistory = [];
   final AssistantModel model;
   final AssistantCatalogReader catalog;
   final AssistantVoice voice;
@@ -45,9 +62,16 @@ class AssistantController extends ChangeNotifier {
 
   bool get isReady => _ready;
   bool get isDisposed => _disposed;
-  bool get busy => const [ConversationState.loading, ConversationState.thinking, ConversationState.searching].contains(state);
+  bool get busy => const [
+    ConversationState.loading,
+    ConversationState.thinking,
+    ConversationState.searching,
+  ].contains(state);
   String label(String ar, String en) => english ? en : ar;
-  void _notify() { if (!_disposed) notifyListeners(); }
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
   bool _active(int epoch) => !_disposed && epoch == _epoch;
 
   Future<void> initialize({bool autoListen = false}) async {
@@ -61,6 +85,12 @@ class AssistantController extends ChangeNotifier {
     if (_initializing) return;
     _initializing = true;
     error = null;
+    if (cloud != null) {
+      voiceNotice = label(
+        'تجربة سحابية مجانية محدودة. تُرسل المحادثة إلى Google وقد تُستخدم لتحسين خدماتها. لا تشارك معلومات شخصية أو سرية.',
+        'Limited free cloud trial. Conversation is sent to Google and may improve its services. Do not share personal or confidential information.',
+      );
+    }
     // Mark ready immediately so Quick Talk & Deep Chat open with zero wait;
     // voice configures in milliseconds and the heavy LLM loads lazily only if
     // a complex phrasing falls back beyond AssistantFastParser.
@@ -83,7 +113,10 @@ class AssistantController extends ChangeNotifier {
       _initializing = false;
       _notify();
     }
-    if (_ready && autoListen && !_disposed && state == ConversationState.ready) {
+    if (_ready &&
+        autoListen &&
+        !_disposed &&
+        state == ConversationState.ready) {
       unawaited(startListening());
     }
   }
@@ -99,7 +132,8 @@ class AssistantController extends ChangeNotifier {
     state = ConversationState.listening;
     _notify();
     try {
-      await voice.listen(english: english,
+      await voice.listen(
+        english: english,
         onResult: (text, finalResult) {
           if (!_active(epoch) || state != ConversationState.listening) return;
           transcript = text;
@@ -111,7 +145,8 @@ class AssistantController extends ChangeNotifier {
           if (status == 'done' || status == 'notListening') {
             _speechEnd?.cancel();
             _speechEnd = Timer(const Duration(milliseconds: 450), () {
-              if (!_active(epoch) || state != ConversationState.listening) return;
+              if (!_active(epoch) || state != ConversationState.listening)
+                return;
               if (transcript.trim().isNotEmpty) {
                 unawaited(send(transcript));
               } else {
@@ -124,13 +159,20 @@ class AssistantController extends ChangeNotifier {
         onError: (_) {
           if (!_active(epoch) || state != ConversationState.listening) return;
           state = ConversationState.ready;
-          error = label('تعذّر سماعك. تأكد من إذن الميكروفون وخدمة التعرف الصوتي، أو اكتب طلبك.', 'Could not hear you. Check microphone permission and speech recognition, or type your request.');
+          error = label(
+            'تعذّر سماعك. تأكد من إذن الميكروفون وخدمة التعرف الصوتي، أو اكتب طلبك.',
+            'Could not hear you. Check microphone permission and speech recognition, or type your request.',
+          );
           _notify();
-        });
+        },
+      );
     } catch (_) {
       if (!_active(epoch)) return;
       state = ConversationState.ready;
-      error = label('الميكروفون غير متاح. فعّل إذنه أو اكتب طلبك.', 'Microphone unavailable. Enable its permission or type your request.');
+      error = label(
+        'الميكروفون غير متاح. فعّل إذنه أو اكتب طلبك.',
+        'Microphone unavailable. Enable its permission or type your request.',
+      );
       _notify();
     }
   }
@@ -146,8 +188,11 @@ class AssistantController extends ChangeNotifier {
   Future<void> send(String text) async {
     final request = text.trim();
     if (!_ready || busy || _disposed || request.isEmpty) return;
-    if (request.length > 400) {
-      error = label('اختصر طلبك إلى ٤٠٠ حرف أو أقل.', 'Please keep your request under 400 characters.');
+    if (request.length > (cloud != null ? 2000 : 400)) {
+      error = label(
+        'الطلب طويل جدًا؛ قسّمه إلى رسالتين.',
+        'The request is too long; split it into two messages.',
+      );
       _notify();
       return;
     }
@@ -162,6 +207,45 @@ class AssistantController extends ChangeNotifier {
       await voice.stopListening();
       await voice.stopSpeaking();
       if (!_active(epoch)) return;
+      if (cloud != null) {
+        final reply = await cloud!.send(
+          message: request,
+          history: List<Map<String, String>>.from(_cloudHistory),
+          productIds: products.map((p) => p.id).toList(),
+          selectedId: selected?.id,
+          english: english,
+        );
+        if (!_active(epoch)) return;
+        if (reply.products != null) products = reply.products!;
+        if (reply.selectedChanged) selected = reply.selected;
+        if (selected != null) {
+          products = products
+              .map((p) => p.id == selected!.id ? selected! : p)
+              .toList();
+        }
+        // Only the model's public reply enters cloud history. Protected facts
+        // appended for local speech below never go back to the free-tier model.
+        _cloudHistory.addAll([
+          {'role': 'user', 'text': request},
+          {'role': 'model', 'text': reply.text},
+        ]);
+        while (_cloudHistory.length > 12 ||
+            _cloudHistory.fold<int>(0, (n, m) => n + m['text']!.length) >
+                22000) {
+          _cloudHistory.removeRange(0, 2);
+        }
+        var answer = reply.text;
+        if (reply.privateFacts) {
+          if (selected != null) {
+            answer +=
+                '\n${AssistantReply.details(selected!, english: english)}';
+          } else if (reply.products?.isNotEmpty == true) {
+            answer += '\n${AssistantReply.search(products, english: english)}';
+          }
+        }
+        await _answer(answer, epoch);
+        return;
+      }
       final productNames = products.map((p) => p.name).toList();
       AssistantIntent? intent = AssistantFastParser.tryParse(
         request,
@@ -183,7 +267,6 @@ class AssistantController extends ChangeNotifier {
           quickMode: quickMode,
         );
       }
-      debugPrint('Assistant intent: ${intent.toJson()}');
       if (!_active(epoch)) return;
       switch (intent.action) {
         case AssistantAction.help:
@@ -206,12 +289,21 @@ class AssistantController extends ChangeNotifier {
               intent.lowStock &&
               (catalog is! AssistantCatalog ||
                   (catalog as AssistantCatalog).role.value != 'customer');
-          await _answer(AssistantReply.search(found, english: english, lowStock: showLowStock), epoch);
+          await _answer(
+            AssistantReply.search(
+              found,
+              english: english,
+              lowStock: showLowStock,
+            ),
+            epoch,
+          );
         case AssistantAction.details:
           final index = intent.resultIndex - 1;
           final target = intent.resultIndex == 0
               ? selected ?? (products.length == 1 ? products.first : null)
-              : index >= 0 && index < products.length ? products[index] : null;
+              : index >= 0 && index < products.length
+              ? products[index]
+              : null;
           if (target == null) {
             await _answer(
               label(
@@ -225,13 +317,25 @@ class AssistantController extends ChangeNotifier {
           }
       }
     } catch (e) {
-      debugPrint('Assistant request failed: $e');
       if (!_active(epoch)) return;
+      if (e is AssistantCloudException) {
+        error = _cloudError(e.code);
+        return;
+      }
       error = e is AssistantAccessException
-          ? label('هذه البيانات غير متاحة لحسابك. تحقق من تسجيل الدخول وصلاحياتك.', 'This data is unavailable to your account. Check your sign-in and permissions.')
+          ? label(
+              'هذه البيانات غير متاحة لحسابك. تحقق من تسجيل الدخول وصلاحياتك.',
+              'This data is unavailable to your account. Check your sign-in and permissions.',
+            )
           : e is FormatException || e is TimeoutException
-          ? label('ما قدرت أفهم الطلب بوضوح. جرّب سؤالًا أقصر أو حدّد المنتج.', 'I could not interpret the request clearly. Try a shorter question or select a product.')
-          : label('تعذّر إكمال الطلب. تحقق من الإنترنت وأعد المحاولة؛ لم أستخدم بيانات قديمة.', 'Could not complete your request. Check your connection and retry; no stale data was used.');
+          ? label(
+              'ما قدرت أفهم الطلب بوضوح. جرّب سؤالًا أقصر أو حدّد المنتج.',
+              'I could not interpret the request clearly. Try a shorter question or select a product.',
+            )
+          : label(
+              'تعذّر إكمال الطلب. تحقق من الإنترنت وأعد المحاولة؛ لم أستخدم بيانات قديمة.',
+              'Could not complete your request. Check your connection and retry; no stale data was used.',
+            );
     } finally {
       if (_active(epoch)) {
         state = ConversationState.ready;
@@ -242,6 +346,16 @@ class AssistantController extends ChangeNotifier {
 
   Future<void> selectProduct(CustomerProduct product) async {
     if (!_ready || busy || _disposed) return;
+    if (cloud != null) {
+      selected = product;
+      await send(
+        label(
+          'احكيلي تفاصيل المنتج المحدد.',
+          'Tell me about the selected product.',
+        ),
+      );
+      return;
+    }
     final epoch = ++_epoch;
     _speechEnd?.cancel();
     try {
@@ -250,9 +364,16 @@ class AssistantController extends ChangeNotifier {
       if (!_active(epoch)) return;
       await _details(product.id, 'all', epoch);
     } catch (_) {
-      if (_active(epoch)) error = label('تعذّر جلب تفاصيل المنتج الحالية. أعد المحاولة.', 'Could not retrieve current product details. Please retry.');
+      if (_active(epoch))
+        error = label(
+          'تعذّر جلب تفاصيل المنتج الحالية. أعد المحاولة.',
+          'Could not retrieve current product details. Please retry.',
+        );
     } finally {
-      if (_active(epoch)) { state = ConversationState.ready; _notify(); }
+      if (_active(epoch)) {
+        state = ConversationState.ready;
+        _notify();
+      }
     }
   }
 
@@ -268,9 +389,15 @@ class AssistantController extends ChangeNotifier {
     } else {
       products = products.where((p) => p.id != id).toList();
     }
-    await _answer(product == null
-      ? label('المنتج لم يعد متاحًا لحسابك.', 'This product is no longer available to your account.')
-      : AssistantReply.details(product, english: english, field: field), epoch);
+    await _answer(
+      product == null
+          ? label(
+              'المنتج لم يعد متاحًا لحسابك.',
+              'This product is no longer available to your account.',
+            )
+          : AssistantReply.details(product, english: english, field: field),
+      epoch,
+    );
   }
 
   Future<void> _answer(String text, int epoch) async {
@@ -283,7 +410,11 @@ class AssistantController extends ChangeNotifier {
     try {
       await voice.speak(text.length > 1200 ? text.substring(0, 1200) : text);
     } catch (_) {
-      if (_active(epoch)) voiceNotice = label('تعذّر تشغيل الصوت. يمكنك قراءة الرد وإعادة تشغيله.', 'Audio playback failed. You can read or replay the reply.');
+      if (_active(epoch))
+        voiceNotice = label(
+          'تعذّر تشغيل الصوت. يمكنك قراءة الرد وإعادة تشغيله.',
+          'Audio playback failed. You can read or replay the reply.',
+        );
     }
   }
 
@@ -302,9 +433,17 @@ class AssistantController extends ChangeNotifier {
     if (!_active(epoch)) return;
     state = ConversationState.speaking;
     _notify();
-    try { await voice.speak(replies.last.text); }
-    catch (_) { if (_active(epoch)) voiceNotice = label('تعذّر تشغيل الصوت.', 'Audio playback failed.'); }
-    finally { if (_active(epoch)) { state = ConversationState.ready; _notify(); } }
+    try {
+      await voice.speak(replies.last.text);
+    } catch (_) {
+      if (_active(epoch))
+        voiceNotice = label('تعذّر تشغيل الصوت.', 'Audio playback failed.');
+    } finally {
+      if (_active(epoch)) {
+        state = ConversationState.ready;
+        _notify();
+      }
+    }
   }
 
   Future<void> toggleVoice() async {
@@ -317,6 +456,7 @@ class AssistantController extends ChangeNotifier {
     if (_disposed) return;
     await interrupt();
     messages.clear();
+    _cloudHistory.clear();
     products = [];
     selected = null;
     lastSearch = null;
@@ -345,8 +485,40 @@ class AssistantController extends ChangeNotifier {
     unawaited(model.close().catchError((_) {}));
     unawaited(voice.close().catchError((_) {}));
     messages.clear();
+    _cloudHistory.clear();
     products = [];
     selected = null;
     super.dispose();
   }
+
+  String _cloudError(String code) => switch (code) {
+    'assistant_not_configured' || 'not_configured' => label(
+      'المساعد السحابي غير مفعّل بعد. يلزم إعداد الخدمة ومفتاحها من إدارة التطبيق.',
+      'Cloud assistant is not configured yet. The app administrator must set up the service and its key.',
+    ),
+    'quota_exceeded' => label(
+      'الحصة المجانية لمزوّد الذكاء الاصطناعي انتهت مؤقتًا. جرّب لاحقًا؛ لم ننتقل إلى خدمة مدفوعة.',
+      'The AI provider’s free quota is temporarily exhausted. Try later; no paid fallback was used.',
+    ),
+    'daily_limit' => label(
+      'وصلت إلى حد التجربة أو أرسلت طلبات بسرعة. انتظر قليلًا؛ الحد اليومي ٣٠ طلبًا.',
+      'Trial limit reached or requests sent too quickly. Wait a moment; the daily limit is 30 requests.',
+    ),
+    'unauthorized' || 'access_denied' => label(
+      'الجلسة أو صلاحيات الحساب تغيّرت. سجّل الدخول مجددًا.',
+      'Your session or permissions changed. Please sign in again.',
+    ),
+    'model_unavailable' => label(
+      'النموذج السحابي غير متاح بالإعداد الحالي. يلزم مراجعة إعداد الخدمة.',
+      'The cloud model is unavailable with the current configuration. Service configuration needs review.',
+    ),
+    'timeout' => label(
+      'الرد أخذ وقتًا أطول من المتوقع. جرّب مرة أخرى.',
+      'The reply took too long. Please try again.',
+    ),
+    _ => label(
+      'تعذّر الاتصال بالمساعد السحابي. تحقق من الإنترنت وحاول مجددًا.',
+      'Could not reach the cloud assistant. Check your connection and retry.',
+    ),
+  };
 }

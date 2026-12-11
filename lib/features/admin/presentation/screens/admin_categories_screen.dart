@@ -215,11 +215,82 @@ class _AdminCategoriesScreenState extends ConsumerState<AdminCategoriesScreen> {
   Widget build(BuildContext context) {
     final categoriesAsync = ref.watch(adminCategoriesProvider);
     final busy = ref.watch(adminActionProvider).isLoading;
+    final loadedCats = categoriesAsync.valueOrNull ?? const [];
+    final loadedOrdered = hierarchicalCategoryOptions(loadedCats);
+    final loadedFilteredCats = loadedOrdered.where((entry) {
+      final c = entry.category;
+      if (_filter.activeFilter == ActiveStateFilter.active && !c.isActive) {
+        return false;
+      }
+      if (_filter.activeFilter == ActiveStateFilter.inactive && c.isActive) {
+        return false;
+      }
+      final q = _filter.search.trim().toLowerCase();
+      if (q.isNotEmpty) {
+        final text =
+            '${c.name} ${c.description ?? ''} ${entry.parent?.name ?? ''}'
+                .toLowerCase();
+        if (!text.contains(q)) return false;
+      }
+      return true;
+    }).toList();
+    final loadedActiveCount = loadedCats.where((c) => c.isActive).length;
+    final loadedInactiveCount = loadedCats.length - loadedActiveCount;
 
     return AdminScaffold(
       title: 'التصنيفات الرئيسية والفرعية'.tr,
       showBack: true,
       showBottomNav: false,
+      appBarBottom: loadedCats.isEmpty
+          ? null
+          : AppFilterToolbar(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, AppSpacing.xs),
+              searchValue: _filter.search,
+              searchHint: 'ابحث باسم التصنيف...',
+              onSearchChanged: (v) =>
+                  setState(() => _filter = _filter.copyWith(search: v)),
+              quickOptions: [
+                AppQuickFilterOption(
+                  id: 'cat_all',
+                  label: 'الكل',
+                  count: loadedCats.length,
+                  selected: _filter.activeFilter == ActiveStateFilter.all,
+                  onTap: () => setState(
+                    () => _filter = _filter.copyWith(
+                      activeFilter: ActiveStateFilter.all,
+                    ),
+                  ),
+                ),
+                AppQuickFilterOption(
+                  id: 'cat_active',
+                  label: 'نشط',
+                  count: loadedActiveCount,
+                  selected: _filter.activeFilter == ActiveStateFilter.active,
+                  onTap: () => setState(
+                    () => _filter = _filter.copyWith(
+                      activeFilter: ActiveStateFilter.active,
+                    ),
+                  ),
+                ),
+                AppQuickFilterOption(
+                  id: 'cat_inactive',
+                  label: 'معطّل',
+                  count: loadedInactiveCount,
+                  selected: _filter.activeFilter == ActiveStateFilter.inactive,
+                  onTap: () => setState(
+                    () => _filter = _filter.copyWith(
+                      activeFilter: ActiveStateFilter.inactive,
+                    ),
+                  ),
+                ),
+              ],
+              totalCount: loadedCats.length,
+              filteredCount: loadedFilteredCats.length,
+              hasActiveCustomization: _filter.hasActiveFilters,
+              onClearAll: () =>
+                  setState(() => _filter = CatalogListFilterState.empty),
+              showCountWhenUnfiltered: true,
+            ),
       bottom: AppButton(
         label: 'إضافة تصنيف جديد'.tr,
         isLoading: busy,
@@ -270,71 +341,15 @@ class _AdminCategoriesScreenState extends ConsumerState<AdminCategoriesScreen> {
             return true;
           }).toList();
 
-          final activeCount = items.where((c) => c.isActive).length;
-          final inactiveCount = items.length - activeCount;
-
-          return Column(
-            children: [
-              AppFilterToolbar(
-                searchValue: _filter.search,
-                searchHint: 'ابحث باسم التصنيف...',
-                onSearchChanged: (v) =>
-                    setState(() => _filter = _filter.copyWith(search: v)),
-                quickOptions: [
-                  AppQuickFilterOption(
-                    id: 'cat_all',
-                    label: 'الكل',
-                    count: items.length,
-                    selected: _filter.activeFilter == ActiveStateFilter.all,
-                    onTap: () => setState(
-                      () => _filter = _filter.copyWith(
-                        activeFilter: ActiveStateFilter.all,
-                      ),
-                    ),
-                  ),
-                  AppQuickFilterOption(
-                    id: 'cat_active',
-                    label: 'نشط',
-                    count: activeCount,
-                    selected: _filter.activeFilter == ActiveStateFilter.active,
-                    onTap: () => setState(
-                      () => _filter = _filter.copyWith(
-                        activeFilter: ActiveStateFilter.active,
-                      ),
-                    ),
-                  ),
-                  AppQuickFilterOption(
-                    id: 'cat_inactive',
-                    label: 'معطّل',
-                    count: inactiveCount,
-                    selected:
-                        _filter.activeFilter == ActiveStateFilter.inactive,
-                    onTap: () => setState(
-                      () => _filter = _filter.copyWith(
-                        activeFilter: ActiveStateFilter.inactive,
-                      ),
-                    ),
-                  ),
-                ],
-                totalCount: items.length,
-                filteredCount: filtered.length,
-                hasActiveCustomization: _filter.hasActiveFilters,
-                onClearAll: () =>
-                    setState(() => _filter = CatalogListFilterState.empty),
-                showCountWhenUnfiltered: true,
-              ),
-              Expanded(
-                child: filtered.isEmpty
-                    ? AdminCenteredEmptyView(
-                        onRefresh: () =>
-                            ref.refresh(adminCategoriesProvider.future),
-                        title: 'لا توجد تصنيفات مطابقة',
-                        message: 'جرّب تعديل البحث أو إزالة الفلتر.',
-                      )
-                    : AppRefreshIndicator(
-                        onRefresh: () =>
-                            ref.refresh(adminCategoriesProvider.future),
-                        child: ListView.separated(
+          return filtered.isEmpty
+              ? AdminCenteredEmptyView(
+                  onRefresh: () => ref.refresh(adminCategoriesProvider.future),
+                  title: 'لا توجد تصنيفات مطابقة',
+                  message: 'جرّب تعديل البحث أو إزالة الفلتر.',
+                )
+              : AppRefreshIndicator(
+                  onRefresh: () => ref.refresh(adminCategoriesProvider.future),
+                  child: ListView.separated(
                           physics: const AlwaysScrollableScrollPhysics(),
                           padding: AppSpacing.page,
                           itemCount: filtered.length,
@@ -432,10 +447,7 @@ class _AdminCategoriesScreenState extends ConsumerState<AdminCategoriesScreen> {
                             );
                           },
                         ),
-                      ),
-              ),
-            ],
-          );
+                      );
         },
       ),
     );

@@ -51,11 +51,99 @@ class _AdminShopApplicationsScreenState
   @override
   Widget build(BuildContext context) {
     final appsAsync = ref.watch(adminShopApplicationsProvider);
+    final loadedApps = appsAsync.valueOrNull ?? const [];
+    final loadedPending = loadedApps
+        .where((s) => s.status == ShopStatus.pending)
+        .length;
+    final loadedApproved = loadedApps
+        .where((s) => s.status == ShopStatus.approved)
+        .length;
+    final loadedRejected = loadedApps
+        .where((s) => s.status == ShopStatus.rejected)
+        .length;
+    final loadedQ = _search.trim().toLowerCase();
+    final loadedRFilter = _regionFilter?.trim().toLowerCase();
+    final loadedFilteredApps = loadedApps.where((s) {
+      if (_statusFilter != null && s.status != _statusFilter) return false;
+      if (loadedRFilter != null && loadedRFilter.isNotEmpty) {
+        final loc = '${s.city ?? ''} ${s.address ?? ''}'.toLowerCase();
+        if (!loc.contains(loadedRFilter)) return false;
+      }
+      if (loadedQ.isNotEmpty) {
+        final text =
+            '${s.name} ${s.ownerName ?? ''} ${s.city ?? ''} ${s.ownerPhone ?? ''}'
+                .toLowerCase();
+        if (!text.contains(loadedQ)) return false;
+      }
+      return true;
+    }).toList();
 
     return AdminScaffold(
       title: 'طلبات انضمام المحلات'.tr,
       showBack: true,
       showBottomNav: false,
+      appBarBottom: loadedApps.isEmpty
+          ? null
+          : AppFilterToolbar(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, AppSpacing.xs),
+              searchValue: _search,
+              searchHint: 'ابحث باسم المحل، المالك، أو المنطقة...',
+              onSearchChanged: (v) => setState(() => _search = v),
+              onOpenAdvancedFilter: _pickRegion,
+              activeFacetCount: _regionFilter != null ? 1 : 0,
+              quickOptions: [
+                AppQuickFilterOption(
+                  id: 'app_pending',
+                  label: 'قيد المراجعة',
+                  count: loadedPending,
+                  selected: _statusFilter == ShopStatus.pending,
+                  onTap: () =>
+                      setState(() => _statusFilter = ShopStatus.pending),
+                ),
+                AppQuickFilterOption(
+                  id: 'app_all',
+                  label: 'الكل',
+                  count: loadedApps.length,
+                  selected: _statusFilter == null,
+                  onTap: () => setState(() => _statusFilter = null),
+                ),
+                AppQuickFilterOption(
+                  id: 'app_approved',
+                  label: 'معتمد',
+                  count: loadedApproved,
+                  selected: _statusFilter == ShopStatus.approved,
+                  onTap: () =>
+                      setState(() => _statusFilter = ShopStatus.approved),
+                ),
+                AppQuickFilterOption(
+                  id: 'app_rejected',
+                  label: 'مرفوض',
+                  count: loadedRejected,
+                  selected: _statusFilter == ShopStatus.rejected,
+                  onTap: () =>
+                      setState(() => _statusFilter = ShopStatus.rejected),
+                ),
+              ],
+              activeTags: [
+                if (_regionFilter != null)
+                  AppActiveFilterTag(
+                    label: '${'المنطقة'.tr}: $_regionFilter',
+                    onRemove: () => setState(() => _regionFilter = null),
+                  ),
+              ],
+              totalCount: loadedApps.length,
+              filteredCount: loadedFilteredApps.length,
+              hasActiveCustomization:
+                  _statusFilter != null ||
+                  _search.trim().isNotEmpty ||
+                  _regionFilter != null,
+              onClearAll: () => setState(() {
+                _statusFilter = null;
+                _search = '';
+                _regionFilter = null;
+              }),
+              showCountWhenUnfiltered: true,
+            ),
       body: appsAsync.skeletonWhen(
               onRetry: () => ref.invalidate(adminShopApplicationsProvider),
         placeholder: LoadingFixtures.shops,
@@ -82,16 +170,6 @@ class _AdminShopApplicationsScreenState
             );
           }
 
-          final pendingCount = items
-              .where((s) => s.status == ShopStatus.pending)
-              .length;
-          final approvedCount = items
-              .where((s) => s.status == ShopStatus.approved)
-              .length;
-          final rejectedCount = items
-              .where((s) => s.status == ShopStatus.rejected)
-              .length;
-
           final q = _search.trim().toLowerCase();
           final rFilter = _regionFilter?.trim().toLowerCase();
           final filtered = items.where((s) {
@@ -111,82 +189,20 @@ class _AdminShopApplicationsScreenState
             return true;
           }).toList();
 
-          return Column(
-            children: [
-              AppFilterToolbar(
-                searchValue: _search,
-                searchHint: 'ابحث باسم المحل، المالك، أو المنطقة...',
-                onSearchChanged: (v) => setState(() => _search = v),
-                onOpenAdvancedFilter: _pickRegion,
-                activeFacetCount: _regionFilter != null ? 1 : 0,
-                quickOptions: [
-                  AppQuickFilterOption(
-                    id: 'app_pending',
-                    label: 'قيد المراجعة',
-                    count: pendingCount,
-                    selected: _statusFilter == ShopStatus.pending,
-                    onTap: () =>
-                        setState(() => _statusFilter = ShopStatus.pending),
-                  ),
-                  AppQuickFilterOption(
-                    id: 'app_all',
-                    label: 'الكل',
-                    count: items.length,
-                    selected: _statusFilter == null,
-                    onTap: () => setState(() => _statusFilter = null),
-                  ),
-                  AppQuickFilterOption(
-                    id: 'app_approved',
-                    label: 'معتمد',
-                    count: approvedCount,
-                    selected: _statusFilter == ShopStatus.approved,
-                    onTap: () =>
-                        setState(() => _statusFilter = ShopStatus.approved),
-                  ),
-                  AppQuickFilterOption(
-                    id: 'app_rejected',
-                    label: 'مرفوض',
-                    count: rejectedCount,
-                    selected: _statusFilter == ShopStatus.rejected,
-                    onTap: () =>
-                        setState(() => _statusFilter = ShopStatus.rejected),
-                  ),
-                ],
-                activeTags: [
-                  if (_regionFilter != null)
-                    AppActiveFilterTag(
-                      label: '${'المنطقة'.tr}: $_regionFilter',
-                      onRemove: () => setState(() => _regionFilter = null),
-                    ),
-                ],
-                totalCount: items.length,
-                filteredCount: filtered.length,
-                hasActiveCustomization:
-                    _statusFilter != null ||
-                    _search.trim().isNotEmpty ||
-                    _regionFilter != null,
-                onClearAll: () => setState(() {
-                  _statusFilter = null;
-                  _search = '';
-                  _regionFilter = null;
-                }),
-                showCountWhenUnfiltered: true,
-              ),
-              Expanded(
-                child: filtered.isEmpty
-                    ? AdminCenteredEmptyView(
-                        onRefresh: () =>
-                            ref.refresh(adminShopApplicationsProvider.future),
-                        title: _statusFilter == ShopStatus.pending
-                            ? 'لا توجد طلبات معلّقة حالياً'
-                            : 'لا توجد طلبات مطابقة',
-                        message:
-                            'جميع طلبات الانضمام تمت مراجعتها أو يمكنك عرض الكل.',
-                      )
-                    : AppRefreshIndicator(
-                        onRefresh: () =>
-                            ref.refresh(adminShopApplicationsProvider.future),
-                        child: ListView.separated(
+          return filtered.isEmpty
+              ? AdminCenteredEmptyView(
+                  onRefresh: () =>
+                      ref.refresh(adminShopApplicationsProvider.future),
+                  title: _statusFilter == ShopStatus.pending
+                      ? 'لا توجد طلبات معلّقة حالياً'
+                      : 'لا توجد طلبات مطابقة',
+                  message:
+                      'جميع طلبات الانضمام تمت مراجعتها أو يمكنك عرض الكل.',
+                )
+              : AppRefreshIndicator(
+                  onRefresh: () =>
+                      ref.refresh(adminShopApplicationsProvider.future),
+                  child: ListView.separated(
                           physics: const AlwaysScrollableScrollPhysics(),
                           padding: AppSpacing.page,
                           itemCount: filtered.length,
@@ -273,10 +289,7 @@ class _AdminShopApplicationsScreenState
                             );
                           },
                         ),
-                      ),
-              ),
-            ],
-          );
+                      );
         },
       ),
     );

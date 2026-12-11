@@ -225,10 +225,91 @@ class _AdminNotificationsScreenState
         .toList();
     final busy = ref.watch(adminActionProvider).isLoading;
 
+    final filteredVisible = filterNotifications(
+      visibleItems,
+      _filter,
+      readIds: readIds,
+    );
+
     return AdminScaffold(
       title: 'الإشعارات الجماعية والموجهة'.tr,
       showBack: true,
       showBottomNav: false,
+      appBarBottom: visibleItems.isEmpty
+          ? null
+          : AppFilterToolbar(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, AppSpacing.xs),
+              searchValue: _filter.search,
+              searchHint: 'ابحث في الإشعارات...',
+              onSearchChanged: (val) =>
+                  setState(() => _filter = _filter.copyWith(search: val)),
+              sortLabel: _filter.oldestFirst ? 'الأقدم' : 'الأحدث',
+              isDefaultSort: !_filter.oldestFirst,
+              onOpenSort: () async {
+                final selected = await showAppSortSheet<bool>(
+                  context: context,
+                  current: _filter.oldestFirst,
+                  options: const [
+                    AppSortChoice(
+                      value: false,
+                      label: 'الأحدث',
+                      icon: AppIcons.arrowDown,
+                    ),
+                    AppSortChoice(
+                      value: true,
+                      label: 'الأقدم',
+                      icon: AppIcons.arrowUp,
+                    ),
+                  ],
+                );
+                if (selected != null && mounted) {
+                  setState(
+                    () => _filter = _filter.copyWith(oldestFirst: selected),
+                  );
+                }
+              },
+              quickOptions: [
+                AppQuickFilterOption(
+                  id: 'admin_notif_all',
+                  label: 'الكل',
+                  selected: _filter.category == null,
+                  onTap: () => setState(
+                    () => _filter = _filter.copyWith(clearCategory: true),
+                  ),
+                ),
+                for (final cat in NotificationCategory.values)
+                  AppQuickFilterOption(
+                    id: 'admin_notif_cat_${cat.key}',
+                    label: cat.shortLabel,
+                    selected: _filter.category == cat,
+                    onTap: () => setState(() {
+                      final same = _filter.category == cat;
+                      _filter = same
+                          ? _filter.copyWith(clearCategory: true)
+                          : _filter.copyWith(category: cat);
+                    }),
+                  ),
+                for (final preset in DateRangePreset.values)
+                  if (preset != DateRangePreset.all)
+                    AppQuickFilterOption(
+                      id: 'admin_notif_${preset.name}',
+                      label: preset.labelAr,
+                      selected: _filter.datePreset == preset,
+                      onTap: () => setState(() {
+                        final same = _filter.datePreset == preset;
+                        _filter = _filter.copyWith(
+                          datePreset: same ? DateRangePreset.all : preset,
+                        );
+                      }),
+                    ),
+              ],
+              totalCount: visibleItems.length,
+              filteredCount: filteredVisible.length,
+              hasActiveCustomization: _filter.hasActiveFilters,
+              onClearAll: () =>
+                  setState(() => _filter = NotificationFilterState.empty),
+              showCountWhenUnfiltered: true,
+            ),
       actions: [
         if (visibleItems.isNotEmpty)
           AppBarCircleButton(
@@ -297,97 +378,21 @@ class _AdminNotificationsScreenState
           );
           final sections = buildNotificationSections(filtered);
 
-          return Column(
-            children: [
-              AppFilterToolbar(
-                searchValue: _filter.search,
-                searchHint: 'ابحث في الإشعارات...',
-                onSearchChanged: (val) =>
-                    setState(() => _filter = _filter.copyWith(search: val)),
-                sortLabel: _filter.oldestFirst ? 'الأقدم' : 'الأحدث',
-                isDefaultSort: !_filter.oldestFirst,
-                onOpenSort: () async {
-                  final selected = await showAppSortSheet<bool>(
-                    context: context,
-                    current: _filter.oldestFirst,
-                    options: const [
-                      AppSortChoice(
-                        value: false,
-                        label: 'الأحدث',
-                        icon: AppIcons.arrowDown,
-                      ),
-                      AppSortChoice(
-                        value: true,
-                        label: 'الأقدم',
-                        icon: AppIcons.arrowUp,
+          return AppRefreshIndicator(
+            onRefresh: () => ref.refresh(adminNotificationsProvider.future),
+            child: filtered.isEmpty
+                ? ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: AppSpacing.page,
+                    children: [
+                      AppFilterEmptyState(
+                        onReset: () => setState(
+                          () => _filter = NotificationFilterState.empty,
+                        ),
                       ),
                     ],
-                  );
-                  if (selected != null && mounted) {
-                    setState(
-                      () => _filter = _filter.copyWith(oldestFirst: selected),
-                    );
-                  }
-                },
-                quickOptions: [
-                  AppQuickFilterOption(
-                    id: 'admin_notif_all',
-                    label: 'الكل',
-                    selected: _filter.category == null,
-                    onTap: () => setState(
-                      () => _filter = _filter.copyWith(clearCategory: true),
-                    ),
-                  ),
-                  for (final cat in NotificationCategory.values)
-                    AppQuickFilterOption(
-                      id: 'admin_notif_cat_${cat.key}',
-                      label: cat.shortLabel,
-                      selected: _filter.category == cat,
-                      onTap: () => setState(() {
-                        final same = _filter.category == cat;
-                        _filter = same
-                            ? _filter.copyWith(clearCategory: true)
-                            : _filter.copyWith(category: cat);
-                      }),
-                    ),
-                  for (final preset in DateRangePreset.values)
-                    if (preset != DateRangePreset.all)
-                      AppQuickFilterOption(
-                        id: 'admin_notif_${preset.name}',
-                        label: preset.labelAr,
-                        selected: _filter.datePreset == preset,
-                        onTap: () => setState(() {
-                          final same = _filter.datePreset == preset;
-                          _filter = _filter.copyWith(
-                            datePreset: same ? DateRangePreset.all : preset,
-                          );
-                        }),
-                      ),
-                ],
-                totalCount: items.length,
-                filteredCount: filtered.length,
-                hasActiveCustomization: _filter.hasActiveFilters,
-                onClearAll: () =>
-                    setState(() => _filter = NotificationFilterState.empty),
-                showCountWhenUnfiltered: true,
-              ),
-              Expanded(
-                child: AppRefreshIndicator(
-                  onRefresh: () =>
-                      ref.refresh(adminNotificationsProvider.future),
-                  child: filtered.isEmpty
-                      ? ListView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: AppSpacing.page,
-                          children: [
-                            AppFilterEmptyState(
-                              onReset: () => setState(
-                                () => _filter = NotificationFilterState.empty,
-                              ),
-                            ),
-                          ],
-                        )
-                      : ListView.separated(
+                  )
+                : ListView.separated(
                           physics: const AlwaysScrollableScrollPhysics(),
                           padding: AppSpacing.page,
                           itemCount: sections.length,
@@ -435,9 +440,6 @@ class _AdminNotificationsScreenState
                             );
                           },
                         ),
-                ),
-              ),
-            ],
           );
         },
       ),

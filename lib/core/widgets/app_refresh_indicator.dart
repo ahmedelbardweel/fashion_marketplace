@@ -1,13 +1,16 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:custom_refresh_indicator/custom_refresh_indicator.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 
 import '../theme/app_design.dart';
 import '../utils/app_haptics.dart';
 
-/// Branded pull-to-refresh wrapper displaying [AppLogoMark] instead of a
-/// circular progress spinner.
+/// Luxury branded pull-to-refresh wrapper powered by [CustomRefreshIndicator].
+/// Elastic content push-down reveals an Inshow logo medallion with a real-time
+/// progress arc while pulling, an orbiting gradient halo while refreshing, and
+/// a crisp checkmark + haptic confirmation on completion.
 class AppRefreshIndicator extends StatefulWidget {
   const AppRefreshIndicator({
     super.key,
@@ -41,7 +44,7 @@ class AppRefreshIndicator extends StatefulWidget {
     if (target == null) return false;
     await target._scrollToTop();
     if (!target.mounted) return false;
-    await target._handleRefresh();
+    await target._triggerProgrammaticRefresh();
     return true;
   }
 
@@ -104,24 +107,33 @@ class AppRefreshIndicator extends StatefulWidget {
 }
 
 class _AppRefreshIndicatorState extends State<AppRefreshIndicator>
-    with SingleTickerProviderStateMixin {
-  static const double _maxPull = 72;
+    with TickerProviderStateMixin {
+  static const double _headerHeight = 86;
+  static const double _offsetToArmed = 88;
 
+  final GlobalKey<CustomRefreshIndicatorState> _indicatorKey =
+      GlobalKey<CustomRefreshIndicatorState>();
+  late final IndicatorController _indicatorController;
+  late final AnimationController _orbitController;
   late final AnimationController _pulseController;
   late final Animation<double> _pulseScale;
 
-  double _pullExtent = 0;
   bool _isRefreshing = false;
 
   @override
   void initState() {
     super.initState();
     AppRefreshIndicator._activeInstances.add(this);
+    _indicatorController = IndicatorController();
+    _orbitController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 920),
+    );
     _pulseController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 650),
+      duration: const Duration(milliseconds: 700),
     );
-    _pulseScale = Tween<double>(begin: 0.92, end: 1.08).animate(
+    _pulseScale = Tween<double>(begin: 0.92, end: 1.06).animate(
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
   }
@@ -129,7 +141,9 @@ class _AppRefreshIndicatorState extends State<AppRefreshIndicator>
   @override
   void dispose() {
     AppRefreshIndicator._activeInstances.remove(this);
+    _orbitController.dispose();
     _pulseController.dispose();
+    _indicatorController.dispose();
     super.dispose();
   }
 
@@ -165,129 +179,364 @@ class _AppRefreshIndicatorState extends State<AppRefreshIndicator>
     return found;
   }
 
+  Future<void> _triggerProgrammaticRefresh() async {
+    if (!mounted || _isRefreshing) return;
+    final indicatorState = _indicatorKey.currentState;
+    if (indicatorState != null && _indicatorController.state.isIdle) {
+      await indicatorState.refresh(
+        draggingDuration: const Duration(milliseconds: 120),
+        draggingCurve: Curves.easeOutCubic,
+      );
+      return;
+    }
+    await _handleRefresh();
+  }
+
   Future<void> _handleRefresh() async {
     if (_isRefreshing) return;
-    setState(() {
-      _isRefreshing = true;
-      _pullExtent = _maxPull;
-    });
-    if (!MediaQuery.disableAnimationsOf(context)) {
-      unawaited(_pulseController.repeat(reverse: true));
-    }
+    _isRefreshing = true;
     try {
-      await AppHaptics.refresh(widget.onRefresh)();
+      await widget.onRefresh();
     } finally {
-      if (mounted) {
-        _pulseController.stop();
-        _pulseController.reset();
-        setState(() {
-          _isRefreshing = false;
-          _pullExtent = 0;
-        });
-      }
+      _isRefreshing = false;
     }
   }
 
-  bool _onScrollNotification(ScrollNotification notification) {
-    if (_isRefreshing) return false;
-    if (notification.depth != 0 || notification.metrics.axis != Axis.vertical) {
-      return false;
+  void _onStateChanged(IndicatorStateChange change) {
+    if (change.didChange(
+      from: IndicatorState.dragging,
+      to: IndicatorState.armed,
+    )) {
+      AppHaptics.selection();
+    } else if (change.didChange(to: IndicatorState.loading)) {
+      AppHaptics.tap();
+      if (mounted && !MediaQuery.disableAnimationsOf(context)) {
+        unawaited(_orbitController.repeat());
+        unawaited(_pulseController.repeat(reverse: true));
+      }
+    } else if (change.didChange(to: IndicatorState.complete) ||
+        change.didChange(
+          from: IndicatorState.loading,
+          to: IndicatorState.finalizing,
+        )) {
+      AppHaptics.success();
+      _orbitController.stop();
+      _pulseController.stop();
+      _pulseController.reset();
+    } else if (change.didChange(to: IndicatorState.idle) ||
+        change.didChange(to: IndicatorState.canceling)) {
+      _orbitController.stop();
+      _orbitController.reset();
+      _pulseController.stop();
+      _pulseController.reset();
     }
+  }
 
-    var next = _pullExtent;
-    if (notification is OverscrollNotification &&
-        notification.overscroll < 0 &&
-        notification.dragDetails != null) {
-      next = (_pullExtent - notification.overscroll * 0.55).clamp(
-        0.0,
-        _maxPull,
-      );
-    } else if (notification is ScrollUpdateNotification &&
-        notification.metrics.pixels < notification.metrics.minScrollExtent &&
-        notification.dragDetails != null) {
-      final over =
-          notification.metrics.minScrollExtent - notification.metrics.pixels;
-      next = (over * 0.85).clamp(0.0, _maxPull);
-    } else if (notification is ScrollEndNotification ||
-        (notification is UserScrollNotification &&
-            notification.direction == ScrollDirection.idle)) {
-      next = 0;
-    }
-
-    if ((next - _pullExtent).abs() >= 1.5 ||
-        (next == 0 && _pullExtent != 0) ||
-        (next == _maxPull && _pullExtent != _maxPull)) {
-      setState(() => _pullExtent = next);
-    }
-    return false;
+  String _statusLabel(IndicatorState state) {
+    return switch (state) {
+      IndicatorState.armed => 'اترك للتحديث'.tr,
+      IndicatorState.settling || IndicatorState.loading => 'جارٍ جلب الجديد...'.tr,
+      IndicatorState.complete || IndicatorState.finalizing => 'تم التحديث'.tr,
+      _ => 'اسحب للتحديث'.tr,
+    };
   }
 
   @override
   Widget build(BuildContext context) {
-    final progress = _isRefreshing
-        ? 1.0
-        : (_pullExtent / _maxPull).clamp(0.0, 1.0);
-    final showBadge = _isRefreshing || progress > 0.04;
+    return CustomRefreshIndicator(
+      key: _indicatorKey,
+      controller: _indicatorController,
+      onRefresh: _handleRefresh,
+      onStateChanged: _onStateChanged,
+      offsetToArmed: _offsetToArmed,
+      autoRebuild: false,
+      notificationPredicate: (notification) =>
+          notification.depth == 0 && notification.metrics.axis == Axis.vertical,
+      durations: const RefreshIndicatorDurations(
+        settleDuration: Duration(milliseconds: 130),
+        finalizeDuration: Duration(milliseconds: 260),
+        cancelDuration: Duration(milliseconds: 220),
+      ),
+      builder: (context, child, controller) {
+        return AnimatedBuilder(
+          animation: Listenable.merge([controller, _orbitController]),
+          child: child,
+          builder: (context, scrollableChild) {
+            final value = controller.value.clamp(0.0, 1.35);
+            final state = controller.state;
+            final showHeader = !state.isIdle && value > 0.01;
+            final translateY = value * _headerHeight;
 
-    return Stack(
-      children: [
-        RefreshIndicator.noSpinner(
-          onRefresh: _handleRefresh,
-          child: NotificationListener<ScrollNotification>(
-            onNotification: _onScrollNotification,
-            child: widget.child,
-          ),
-        ),
-        if (showBadge)
-          Positioned(
-            top: widget.edgeOffset + 12,
-            left: 0,
-            right: 0,
-            child: IgnorePointer(
-              child: Center(
-                child: AnimatedOpacity(
-                  duration: const Duration(milliseconds: 140),
-                  opacity: _isRefreshing ? 1.0 : progress,
-                  child: Transform.translate(
-                    offset: Offset(
-                      0,
-                      _isRefreshing ? 0 : -20.0 * (1.0 - progress),
-                    ),
-                    child: Transform.scale(
-                      scale: _isRefreshing ? 1.0 : (0.72 + 0.28 * progress),
-                      child: Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: AppColors.white,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: _isRefreshing
-                                ? AppColors.borderStrong
-                                : AppColors.border,
-                            width: _isRefreshing ? 1.5 : 1,
-                          ),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0x18000000),
-                              blurRadius: 12,
-                              offset: Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: ScaleTransition(
-                          scale: _isRefreshing
-                              ? _pulseScale
-                              : const AlwaysStoppedAnimation<double>(1.0),
-                          child: const AppLogoMark(size: 28),
-                        ),
+            return Stack(
+              clipBehavior: Clip.hardEdge,
+              children: [
+                if (showHeader)
+                  Positioned(
+                    top: widget.edgeOffset,
+                    left: 0,
+                    right: 0,
+                    height: translateY.clamp(0.0, _headerHeight * 1.35),
+                    child: IgnorePointer(
+                      child: _InshowRefreshHeader(
+                        progress: value.clamp(0.0, 1.0),
+                        state: state,
+                        orbitTurns: _orbitController.value,
+                        pulseScale: _pulseScale,
+                        label: _statusLabel(state),
                       ),
                     ),
                   ),
+                Transform.translate(
+                  offset: Offset(0, translateY),
+                  child: scrollableChild,
                 ),
-              ),
-            ),
-          ),
-      ],
+              ],
+            );
+          },
+        );
+      },
+      child: widget.child,
     );
   }
+}
+
+class _InshowRefreshHeader extends StatelessWidget {
+  const _InshowRefreshHeader({
+    required this.progress,
+    required this.state,
+    required this.orbitTurns,
+    required this.pulseScale,
+    required this.label,
+  });
+
+  final double progress;
+  final IndicatorState state;
+  final double orbitTurns;
+  final Animation<double> pulseScale;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final isLoading = state.isLoading || state.isSettling;
+    final isComplete = state.isComplete || state.isFinalizing;
+    final isArmed = state.isArmed;
+
+    final opacity = isLoading || isComplete
+        ? 1.0
+        : ((progress - 0.12) / 0.55).clamp(0.0, 1.0);
+    final badgeScale = isLoading || isComplete
+        ? 1.0
+        : (0.76 + 0.24 * Curves.easeOutBack.transform(progress));
+    final accentColor = AppColors.primary;
+
+    return ClipRect(
+      child: OverflowBox(
+        minHeight: 0,
+        maxHeight: 112,
+        alignment: Alignment.bottomCenter,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 14, bottom: 8),
+          child: Opacity(
+            opacity: opacity,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Transform.scale(
+                  scale: badgeScale,
+                  child: SizedBox(
+                    width: 40,
+                    height: 40,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        // Soft medallion backdrop
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: isComplete
+                                ? AppColors.primarySoft
+                                : AppColors.surface,
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: (isArmed || isComplete)
+                                    ? accentColor.withValues(alpha: 0.22)
+                                    : const Color(0x14000000),
+                                blurRadius: isArmed || isComplete ? 14 : 8,
+                                offset: const Offset(0, 3),
+                              ),
+                            ],
+                          ),
+                        ),
+                        // Precision progress / orbiting gradient halo ring
+                        CustomPaint(
+                          size: const Size(40, 40),
+                          painter: _InshowOrbitRingPainter(
+                            progress: progress,
+                            isLoading: isLoading,
+                            isComplete: isComplete,
+                            orbitTurns: orbitTurns,
+                            accentColor: accentColor,
+                            trackColor: AppColors.border,
+                          ),
+                        ),
+                        // Center mark: logo while dragging/loading, crisp check on complete
+                        AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 180),
+                          transitionBuilder: (child, anim) => ScaleTransition(
+                            scale: anim,
+                            child: FadeTransition(opacity: anim, child: child),
+                          ),
+                          child: isComplete
+                              ? Icon(
+                                  Icons.check_rounded,
+                                  key: const ValueKey('refresh_done'),
+                                  size: 20,
+                                  color: accentColor,
+                                )
+                              : ScaleTransition(
+                                  key: const ValueKey('refresh_logo'),
+                                  scale: isLoading
+                                      ? pulseScale
+                                      : const AlwaysStoppedAnimation<double>(
+                                          1.0,
+                                        ),
+                                  child: const AppLogoMark(size: 21),
+                                ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 160),
+                  child: Text(
+                    label,
+                    key: ValueKey(label),
+                    maxLines: 1,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: (isArmed || isComplete)
+                          ? AppFont.bold
+                          : AppFont.semiBold,
+                      color: (isArmed || isComplete)
+                          ? accentColor
+                          : AppColors.textSecondary,
+                      height: 1.15,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _InshowOrbitRingPainter extends CustomPainter {
+  const _InshowOrbitRingPainter({
+    required this.progress,
+    required this.isLoading,
+    required this.isComplete,
+    required this.orbitTurns,
+    required this.accentColor,
+    required this.trackColor,
+  });
+
+  final double progress;
+  final bool isLoading;
+  final bool isComplete;
+  final double orbitTurns;
+  final Color accentColor;
+  final Color trackColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const strokeWidth = 2.2;
+    final rect = Offset.zero & size;
+    final ringRect = rect.deflate(strokeWidth / 2);
+
+    // Subtle track
+    canvas.drawOval(
+      ringRect,
+      Paint()
+        ..color = trackColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..isAntiAlias = true,
+    );
+
+    if (isComplete) {
+      canvas.drawOval(
+        ringRect,
+        Paint()
+          ..color = accentColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = strokeWidth
+          ..isAntiAlias = true,
+      );
+      return;
+    }
+
+    if (isLoading) {
+      final startAngle = orbitTurns * math.pi * 2 - math.pi / 2;
+      const sweepAngle = math.pi * 1.45;
+      final gradient = SweepGradient(
+        startAngle: 0,
+        endAngle: sweepAngle,
+        colors: [
+          accentColor.withValues(alpha: 0.0),
+          accentColor.withValues(alpha: 0.45),
+          accentColor,
+        ],
+        stops: const [0.0, 0.55, 1.0],
+        transform: GradientRotation(startAngle),
+      );
+      canvas.drawArc(
+        ringRect,
+        startAngle,
+        sweepAngle,
+        false,
+        Paint()
+          ..shader = gradient.createShader(ringRect)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = strokeWidth
+          ..strokeCap = StrokeCap.round
+          ..isAntiAlias = true,
+      );
+      return;
+    }
+
+    // Dragging / armed progress arc
+    final sweep = (progress.clamp(0.0, 1.0)) * math.pi * 2;
+    if (sweep <= 0.01) return;
+    canvas.drawArc(
+      ringRect,
+      -math.pi / 2,
+      sweep,
+      false,
+      Paint()
+        ..color = accentColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = strokeWidth
+        ..strokeCap = StrokeCap.round
+        ..isAntiAlias = true,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _InshowOrbitRingPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.isLoading != isLoading ||
+      oldDelegate.isComplete != isComplete ||
+      oldDelegate.orbitTurns != orbitTurns ||
+      oldDelegate.accentColor != accentColor ||
+      oldDelegate.trackColor != trackColor;
 }

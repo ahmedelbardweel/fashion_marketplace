@@ -46,10 +46,129 @@ class _CustomerFavoritesScreenState
     final categories = ref.watch(customerCategoriesProvider).value ?? const [];
     final shops = ref.watch(customerShopsProvider).value ?? const [];
 
+    final loadedFavorites = favoritesState.items;
+    final exactLoadedFavorites = applyCustomerProductFilter(
+      loadedFavorites,
+      _filter,
+    );
+    final isLoadedSimilarFallback =
+        exactLoadedFavorites.isEmpty &&
+        _filter.hasActiveFilters &&
+        loadedFavorites.isNotEmpty;
+    final filteredLoadedFavorites = isLoadedSimilarFallback
+        ? computeSimilarCustomerProducts(loadedFavorites, _filter)
+        : exactLoadedFavorites;
+    final loadedCatIds = loadedFavorites
+        .map((p) => p.categoryId)
+        .whereType<String>()
+        .toSet();
+    final loadedFavCategories = categories
+        .where((c) => loadedCatIds.contains(c.id))
+        .toList();
+    final loadedShopIds = loadedFavorites.map((p) => p.shopId).toSet();
+    final loadedFavShops = shops
+        .where((s) => loadedShopIds.contains(s.id))
+        .toList();
+    final showFavToolbar =
+        loadedFavorites.isNotEmpty || _filter.hasActiveFilters;
+
     return CustomerScaffold(
       title: 'المفضلة'.tr,
       currentNavIndex: 3,
       showBack: false,
+      appBarBottom: !showFavToolbar
+          ? null
+          : AppFilterToolbar(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, AppSpacing.xs),
+              searchValue: _filter.search ?? '',
+              searchHint: 'ابحث في المفضلة، المتجر، اللون...',
+              onSearchChanged: (val) => setState(() {
+                _filter = val.isEmpty
+                    ? _filter.copyWith(clearSearch: true)
+                    : _filter.copyWith(search: val);
+              }),
+              quickOptions: [
+                AppQuickFilterOption(
+                  id: 'fav_in_stock',
+                  label: 'متوفر فقط',
+                  icon: AppIcons.checkCircle,
+                  selected: _filter.inStockOnly,
+                  onTap: () => setState(() {
+                    _filter = _filter.copyWith(
+                      inStockOnly: !_filter.inStockOnly,
+                    );
+                  }),
+                ),
+                if (loadedFavCategories.isNotEmpty) ...[
+                  AppQuickFilterOption(
+                    id: 'fav_cat_all',
+                    label: 'الكل',
+                    selected: _filter.categoryId == null,
+                    onTap: () => setState(() {
+                      _filter = _filter.copyWith(clearCategory: true);
+                    }),
+                  ),
+                  for (final cat in loadedFavCategories)
+                    AppQuickFilterOption(
+                      id: 'fav_cat_${cat.id}',
+                      label: cat.name,
+                      selected: _filter.categoryId == cat.id,
+                      onTap: () => setState(() {
+                        final same = _filter.categoryId == cat.id;
+                        _filter = same
+                            ? _filter.copyWith(clearCategory: true)
+                            : _filter.copyWith(categoryId: cat.id);
+                      }),
+                    ),
+                ],
+              ],
+              activeTags: buildCustomerProductActiveTags(
+                filter: _filter,
+                categories: loadedFavCategories,
+                shops: loadedFavShops,
+                onChanged: (next) => setState(() => _filter = next),
+              ),
+              activeFacetCount: _filter.activeFacetCount,
+              sortLabel: _filter.sort.labelAr,
+              isDefaultSort: _filter.sort == ProductSortOption.newest,
+              onOpenSort: () async {
+                final selected = await showAppSortSheet<ProductSortOption>(
+                  context: context,
+                  current: _filter.sort,
+                  options: kCustomerProductSortChoices,
+                );
+                if (selected != null && mounted) {
+                  setState(
+                    () => _filter = _filter.copyWith(sort: selected),
+                  );
+                }
+              },
+              onOpenAdvancedFilter: () async {
+                final updated = await showCustomerProductFilterSheet(
+                  context: context,
+                  initial: _filter,
+                  sourceProducts: loadedFavorites,
+                  categories: loadedFavCategories,
+                  shops: loadedFavShops,
+                );
+                if (updated != null && mounted) {
+                  setState(() => _filter = updated);
+                }
+              },
+              totalCount:
+                  favoritesState.totalCount ??
+                  (favoritesState.hasMore ? null : loadedFavorites.length),
+              filteredCount: favoritesState.isInitialLoading
+                  ? null
+                  : filteredLoadedFavorites.length,
+              hasActiveCustomization: _filter.hasActiveFilters,
+              showingSimilarFallback: isLoadedSimilarFallback,
+              onClearAll: () => setState(() => _filter = ProductFilter.empty),
+              showCountWhenUnfiltered:
+                  !favoritesState.isInitialLoading &&
+                  (favoritesState.totalCount != null ||
+                      !favoritesState.hasMore),
+            ),
       body: AppRefreshIndicator(
         onRefresh: () =>
             ref.read(customerFavoritesPaginatedProvider.notifier).refresh(),
@@ -85,213 +204,97 @@ class _CustomerFavoritesScreenState
             final filtered = isSimilarFallback
                 ? computeSimilarCustomerProducts(favorites, _filter)
                 : exactFiltered;
-            final catIds = favorites
-                .map((p) => p.categoryId)
-                .whereType<String>()
-                .toSet();
-            final favCategories = categories
-                .where((c) => catIds.contains(c.id))
-                .toList();
-            final shopIds = favorites.map((p) => p.shopId).toSet();
-            final favShops = shops
-                .where((s) => shopIds.contains(s.id))
-                .toList();
 
-            return Column(
-              children: [
-                AppFilterToolbar(
-                  searchValue: _filter.search ?? '',
-                  searchHint: 'ابحث في المفضلة، المتجر، اللون...',
-                  onSearchChanged: (val) => setState(() {
-                    _filter = val.isEmpty
-                        ? _filter.copyWith(clearSearch: true)
-                        : _filter.copyWith(search: val);
-                  }),
-                  quickOptions: [
-                    AppQuickFilterOption(
-                      id: 'fav_in_stock',
-                      label: 'متوفر فقط',
-                      icon: AppIcons.checkCircle,
-                      selected: _filter.inStockOnly,
-                      onTap: () => setState(() {
-                        _filter = _filter.copyWith(
-                          inStockOnly: !_filter.inStockOnly,
-                        );
-                      }),
-                    ),
-                    if (favCategories.isNotEmpty) ...[
-                      AppQuickFilterOption(
-                        id: 'fav_cat_all',
-                        label: 'الكل',
-                        selected: _filter.categoryId == null,
-                        onTap: () => setState(() {
-                          _filter = _filter.copyWith(clearCategory: true);
-                        }),
+            return filtered.isEmpty && !favoritesState.isInitialLoading
+                ? ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: AppSpacing.page,
+                    children: [
+                      AppFilterEmptyState(
+                        onReset: () => setState(
+                          () => _filter = ProductFilter.empty,
+                        ),
                       ),
-                      for (final cat in favCategories)
-                        AppQuickFilterOption(
-                          id: 'fav_cat_${cat.id}',
-                          label: cat.name,
-                          selected: _filter.categoryId == cat.id,
-                          onTap: () => setState(() {
-                            final same = _filter.categoryId == cat.id;
-                            _filter = same
-                                ? _filter.copyWith(clearCategory: true)
-                                : _filter.copyWith(categoryId: cat.id);
-                          }),
+                      if (favoritesState.hasMore)
+                        AppLoadMoreFooter(
+                          isLoadingMore: favoritesState.isLoadingMore,
+                          hasMore: favoritesState.hasMore,
+                          itemsCount: filtered.length,
+                          loadMoreError: favoritesState.loadMoreError,
+                          onLoadMore: ref
+                              .read(
+                                customerFavoritesPaginatedProvider.notifier,
+                              )
+                              .loadMore,
+                          useProductGridSkeleton: true,
                         ),
                     ],
-                  ],
-                  activeTags: buildCustomerProductActiveTags(
-                    filter: _filter,
-                    categories: favCategories,
-                    shops: favShops,
-                    onChanged: (next) => setState(() => _filter = next),
-                  ),
-                  activeFacetCount: _filter.activeFacetCount,
-                  sortLabel: _filter.sort.labelAr,
-                  isDefaultSort: _filter.sort == ProductSortOption.newest,
-                  onOpenSort: () async {
-                    final selected = await showAppSortSheet<ProductSortOption>(
-                      context: context,
-                      current: _filter.sort,
-                      options: kCustomerProductSortChoices,
-                    );
-                    if (selected != null && mounted) {
-                      setState(
-                        () => _filter = _filter.copyWith(sort: selected),
-                      );
-                    }
-                  },
-                  onOpenAdvancedFilter: () async {
-                    final updated = await showCustomerProductFilterSheet(
-                      context: context,
-                      initial: _filter,
-                      sourceProducts: favorites,
-                      categories: favCategories,
-                      shops: favShops,
-                    );
-                    if (updated != null && mounted) {
-                      setState(() => _filter = updated);
-                    }
-                  },
-                  totalCount:
-                      favoritesState.totalCount ??
-                      (favoritesState.hasMore ? null : favorites.length),
-                  filteredCount: favoritesState.isInitialLoading
-                      ? null
-                      : filtered.length,
-                  hasActiveCustomization: _filter.hasActiveFilters,
-                  showingSimilarFallback: isSimilarFallback,
-                  onClearAll: () =>
-                      setState(() => _filter = ProductFilter.empty),
-                  showCountWhenUnfiltered:
-                      !favoritesState.isInitialLoading &&
-                      (favoritesState.totalCount != null ||
-                          !favoritesState.hasMore),
-                ),
-                Expanded(
-                  child: filtered.isEmpty && !favoritesState.isInitialLoading
-                      ? ListView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: AppSpacing.page,
-                          children: [
-                            AppFilterEmptyState(
-                              onReset: () => setState(
-                                () => _filter = ProductFilter.empty,
-                              ),
-                            ),
-                            if (favoritesState.hasMore)
-                              AppLoadMoreFooter(
-                                isLoadingMore: favoritesState.isLoadingMore,
-                                hasMore: favoritesState.hasMore,
-                                itemsCount: filtered.length,
-                                loadMoreError: favoritesState.loadMoreError,
-                                onLoadMore: ref
-                                    .read(
-                                      customerFavoritesPaginatedProvider
-                                          .notifier,
-                                    )
-                                    .loadMore,
-                                useProductGridSkeleton: true,
-                              ),
-                          ],
-                        )
-                      : AppPaginationScrollListener(
-                          hasMore: favoritesState.hasMore,
+                  )
+                : AppPaginationScrollListener(
+                    hasMore: favoritesState.hasMore,
                     loadMoreError: favoritesState.loadMoreError,
-                          isLoadingMore: favoritesState.isLoadingMore,
-                          onLoadMore: ref
-                              .read(customerFavoritesPaginatedProvider.notifier)
-                              .loadMore,
-                          child: CustomScrollView(
-                            physics: const AlwaysScrollableScrollPhysics(),
-                            slivers: [
-                              SliverPadding(
-                                padding: const EdgeInsets.all(AppSpacing.md),
-                                sliver: SliverGrid(
-                                  gridDelegate: ProductGridDelegate(
-                                    textScale:
-                                        MediaQuery.textScalerOf(
-                                          context,
-                                        ).scale(14) /
-                                        14,
-                                  ),
-                                  delegate: SliverChildBuilderDelegate((
-                                    context,
-                                    index,
-                                  ) {
-                                    final product = filtered[index];
-                                    return ProductGridCard(
-                                      imageUrl: product.coverImage,
-                                      meta: AppFormat.price(product.price),
-                                      originalMeta: product.hasOffer
-                                          ? AppFormat.price(
-                                              product.originalPrice!,
-                                            )
-                                          : null,
-                                      discountPercent: product.hasOffer
-                                          ? product.discountPercent
-                                          : null,
-                                      inStock: product.totalStock > 0,
-                                      isFavorite: true,
-                                      onToggleFavorite: () =>
-                                          _toggleFavorite(product),
-                                      onAddToCart: () => showProductCartSheet(
-                                        context,
-                                        product.id,
-                                      ),
-                                      onTap: () => context.push(
-                                        AppRoutes.customerProductDetailsPath(
-                                          product.id,
-                                        ),
-                                      ),
-                                    );
-                                  }, childCount: filtered.length),
-                                ),
-                              ),
-                              if (!favoritesState.isInitialLoading)
-                                SliverToBoxAdapter(
-                                  child: AppLoadMoreFooter(
-                                    isLoadingMore: favoritesState.isLoadingMore,
-                                    hasMore: favoritesState.hasMore,
-                                    itemsCount: filtered.length,
-                                    loadMoreError: favoritesState.loadMoreError,
-                                    onLoadMore: ref
-                                        .read(
-                                          customerFavoritesPaginatedProvider
-                                              .notifier,
-                                        )
-                                        .loadMore,
-                                    useProductGridSkeleton: true,
+                    isLoadingMore: favoritesState.isLoadingMore,
+                    onLoadMore: ref
+                        .read(customerFavoritesPaginatedProvider.notifier)
+                        .loadMore,
+                    child: CustomScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      slivers: [
+                        SliverPadding(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          sliver: SliverGrid(
+                            gridDelegate: ProductGridDelegate(
+                              textScale:
+                                  MediaQuery.textScalerOf(context).scale(14) /
+                                  14,
+                            ),
+                            delegate: SliverChildBuilderDelegate((
+                              context,
+                              index,
+                            ) {
+                              final product = filtered[index];
+                              return ProductGridCard(
+                                imageUrl: product.coverImage,
+                                meta: AppFormat.price(product.price),
+                                originalMeta: product.hasOffer
+                                    ? AppFormat.price(product.originalPrice!)
+                                    : null,
+                                discountPercent: product.hasOffer
+                                    ? product.discountPercent
+                                    : null,
+                                inStock: product.totalStock > 0,
+                                isFavorite: true,
+                                onToggleFavorite: () =>
+                                    _toggleFavorite(product),
+                                onAddToCart: () =>
+                                    showProductCartSheet(context, product.id),
+                                onTap: () => context.push(
+                                  AppRoutes.customerProductDetailsPath(
+                                    product.id,
                                   ),
                                 ),
-                            ],
+                              );
+                            }, childCount: filtered.length),
                           ),
                         ),
-                ),
-              ],
-            );
+                        if (!favoritesState.isInitialLoading)
+                          SliverToBoxAdapter(
+                            child: AppLoadMoreFooter(
+                              isLoadingMore: favoritesState.isLoadingMore,
+                              hasMore: favoritesState.hasMore,
+                              itemsCount: filtered.length,
+                              loadMoreError: favoritesState.loadMoreError,
+                              onLoadMore: ref
+                                  .read(
+                                    customerFavoritesPaginatedProvider.notifier,
+                                  )
+                                  .loadMore,
+                              useProductGridSkeleton: true,
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
           },
           error: (err) => AppEmpty(
             icon: AppIcons.error,

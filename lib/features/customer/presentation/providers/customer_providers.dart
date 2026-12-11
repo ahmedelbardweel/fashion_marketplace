@@ -168,19 +168,35 @@ final shopPublicProductFilterProvider = StateProvider.autoDispose
 /// filter resets, and 350ms search debouncing.
 class PaginatedCustomerProductsNotifier
     extends PaginatedListNotifier<CustomerProduct> {
-  PaginatedCustomerProductsNotifier({
+  factory PaginatedCustomerProductsNotifier({
     required CustomerRepository repository,
     ProductFilter initialFilter = const ProductFilter(),
-    this.shopId,
-    this.useHomeBootstrap = false,
+    String? shopId,
+    bool useHomeBootstrap = false,
+  }) => PaginatedCustomerProductsNotifier._(
+    repository: repository,
+    initialFilter: initialFilter,
+    shopId: shopId,
+    useHomeBootstrap: useHomeBootstrap,
+    cursorTrack: CursorPaginationTrack(),
+  );
+
+  PaginatedCustomerProductsNotifier._({
+    required CustomerRepository repository,
+    required ProductFilter initialFilter,
+    required this.shopId,
+    required this.useHomeBootstrap,
+    required CursorPaginationTrack cursorTrack,
   }) : _repository = repository,
        _filter = initialFilter,
+       _cursorTrack = cursorTrack,
        super(
          fetcher: _createFetcher(
            repository: repository,
            shopId: shopId,
            filter: initialFilter,
            useHomeBootstrap: useHomeBootstrap,
+           track: cursorTrack,
          ),
          initialCacheLoader: (limit) => _loadCachedFirstPage(
            repository: repository,
@@ -199,6 +215,9 @@ class PaginatedCustomerProductsNotifier
 
   final CustomerRepository _repository;
   final String? shopId;
+  final CursorPaginationTrack _cursorTrack;
+  int _baseOffset = 0;
+  int _rotationStep = 0;
   ProductFilter _filter;
   VisualSearchQuery? _lastVisualQuery =
       ActiveVisualSearchStore.instance.currentQuery.value;
@@ -244,6 +263,9 @@ class PaginatedCustomerProductsNotifier
     required ProductFilter filter,
     bool useHomeBootstrap = false,
     bool forceRefresh = false,
+    CursorPaginationTrack? track,
+    Map<String, dynamic>? initialCursor,
+    int initialOffset = 0,
   }) => cursorPageFetcher(
     (offset, limit, cursor) => repository.getCatalogPage(
       filter: filter,
@@ -251,8 +273,11 @@ class PaginatedCustomerProductsNotifier
       offset: offset,
       limit: limit,
       cursor: cursor,
-      forceRefresh: forceRefresh && offset == 0,
+      forceRefresh: forceRefresh && offset == initialOffset,
     ),
+    track: track,
+    initialCursor: initialCursor,
+    initialOffset: initialOffset,
   );
 
   ProductFilter get filter => _filter;
@@ -282,12 +307,16 @@ class PaginatedCustomerProductsNotifier
 
   void _resetForCurrentFilter({bool preserveItems = false}) {
     final activeFilter = _filter;
+    _baseOffset = 0;
+    _rotationStep = 0;
+    _cursorTrack.clear();
     resetWithFetcher(
       _createFetcher(
         repository: _repository,
         shopId: shopId,
         filter: activeFilter,
         useHomeBootstrap: useHomeBootstrap,
+        track: _cursorTrack,
       ),
       nextCacheLoader: (limit) => _loadCachedFirstPage(
         repository: _repository,
@@ -302,6 +331,8 @@ class PaginatedCustomerProductsNotifier
   @override
   Future<void> refresh() {
     final activeFilter = _filter;
+    _baseOffset = 0;
+    _cursorTrack.clear();
     _repository.invalidateCatalogCache();
     return resetWithFetcher(
       _createFetcher(
@@ -310,10 +341,64 @@ class PaginatedCustomerProductsNotifier
         filter: activeFilter,
         useHomeBootstrap: useHomeBootstrap,
         forceRefresh: true,
+        track: _cursorTrack,
       ),
       nextCacheLoader: null,
       preserveItemsWhileLoading: true,
     );
+  }
+
+  /// Pull-to-refresh advancing past already-displayed products so the user
+  /// immediately sees fresh unseen items (wraps cleanly when all items are seen).
+  Future<void> refreshUnseen() async {
+    final activeFilter = _filter;
+    if (activeFilter.hasActiveFilters || state.items.isEmpty) {
+      return refresh();
+    }
+    final displayed = state.fetchedCount > 0
+        ? state.fetchedCount
+        : state.items.length;
+    final nextCursor = _cursorTrack.cursorAfterDisplayed(displayed);
+    final canAdvance = nextCursor != null || (state.hasMore && displayed > 0);
+
+    if (!canAdvance) {
+      // End of catalog reached — restart cleanly from the beginning (or rotate small lists).
+      await refresh();
+      if (mounted && !state.hasMore && state.items.length > 2) {
+        _rotationStep = (_rotationStep + 1) % state.items.length;
+        final shift = (_rotationStep * 4) % state.items.length;
+        if (shift > 0) {
+          final rotated = [
+            ...state.items.sublist(shift),
+            ...state.items.sublist(0, shift),
+          ];
+          state = state.copyWith(items: rotated);
+        }
+      }
+      return;
+    }
+
+    final nextOffset = _baseOffset + displayed;
+    _baseOffset = nextOffset;
+    _repository.invalidateCatalogCache();
+    await resetWithFetcher(
+      _createFetcher(
+        repository: _repository,
+        shopId: shopId,
+        filter: activeFilter,
+        useHomeBootstrap: useHomeBootstrap,
+        forceRefresh: true,
+        track: _cursorTrack,
+        initialCursor: nextCursor,
+        initialOffset: nextOffset,
+      ),
+      nextCacheLoader: null,
+      preserveItemsWhileLoading: true,
+    );
+
+    if (mounted && state.items.isEmpty && state.initialError == null) {
+      await refresh();
+    }
   }
 
   void setProductFavorite(String productId, bool isFavorite) {
@@ -614,24 +699,43 @@ final offersFilterProvider = StateProvider<OffersFilter>(
 /// Paginated offers controller: SQLite hydration, keyset cursor pages,
 /// debounced search, prefetch and retry inherited from [PaginatedListNotifier].
 class PaginatedOffersNotifier extends PaginatedListNotifier<CustomerProduct> {
-  PaginatedOffersNotifier({
+  factory PaginatedOffersNotifier({
     required CustomerRepository repository,
     OffersFilter initialFilter = const OffersFilter(),
     int pageSize = kProductPageSize,
+  }) => PaginatedOffersNotifier._(
+    repository: repository,
+    initialFilter: initialFilter,
+    pageSize: pageSize,
+    cursorTrack: CursorPaginationTrack(),
+  );
+
+  PaginatedOffersNotifier._({
+    required CustomerRepository repository,
+    required OffersFilter initialFilter,
+    required super.pageSize,
+    required CursorPaginationTrack cursorTrack,
   }) : _repository = repository,
        _filter = initialFilter,
+       _cursorTrack = cursorTrack,
        super(
-         fetcher: _createFetcher(repository, initialFilter),
+         fetcher: _createFetcher(
+           repository,
+           initialFilter,
+           track: cursorTrack,
+         ),
          initialCacheLoader: (limit) => repository.getCachedOffersPage(
            categoryId: initialFilter.categoryId,
            search: initialFilter.search,
            limit: limit,
          ),
          itemId: (item) => item.id,
-         pageSize: pageSize,
        );
 
   final CustomerRepository _repository;
+  final CursorPaginationTrack _cursorTrack;
+  int _baseOffset = 0;
+  int _rotationStep = 0;
   OffersFilter _filter;
   Timer? _searchDebounce;
 
@@ -639,6 +743,9 @@ class PaginatedOffersNotifier extends PaginatedListNotifier<CustomerProduct> {
     CustomerRepository repository,
     OffersFilter filter, {
     bool forceRefresh = false,
+    CursorPaginationTrack? track,
+    Map<String, dynamic>? initialCursor,
+    int initialOffset = 0,
   }) => cursorPageFetcher(
     (offset, limit, cursor) => repository.getOffersPage(
       categoryId: filter.categoryId,
@@ -646,8 +753,11 @@ class PaginatedOffersNotifier extends PaginatedListNotifier<CustomerProduct> {
       offset: offset,
       limit: limit,
       cursor: cursor,
-      forceRefresh: forceRefresh && offset == 0,
+      forceRefresh: forceRefresh && offset == initialOffset,
     ),
+    track: track,
+    initialCursor: initialCursor,
+    initialOffset: initialOffset,
   );
 
   void updateFilter(OffersFilter next) {
@@ -666,8 +776,11 @@ class PaginatedOffersNotifier extends PaginatedListNotifier<CustomerProduct> {
 
   void _reset({bool preserveItems = false}) {
     final active = _filter;
+    _baseOffset = 0;
+    _rotationStep = 0;
+    _cursorTrack.clear();
     resetWithFetcher(
-      _createFetcher(_repository, active),
+      _createFetcher(_repository, active, track: _cursorTrack),
       nextCacheLoader: (limit) => _repository.getCachedOffersPage(
         categoryId: active.categoryId,
         search: active.search,
@@ -679,11 +792,68 @@ class PaginatedOffersNotifier extends PaginatedListNotifier<CustomerProduct> {
 
   @override
   Future<void> refresh() {
+    _baseOffset = 0;
+    _cursorTrack.clear();
     _repository.invalidateCatalogCache();
     return resetWithFetcher(
-      _createFetcher(_repository, _filter, forceRefresh: true),
+      _createFetcher(
+        _repository,
+        _filter,
+        forceRefresh: true,
+        track: _cursorTrack,
+      ),
+      nextCacheLoader: null,
       preserveItemsWhileLoading: true,
     );
+  }
+
+  /// Pull-to-refresh advancing past already-displayed offers so the user sees
+  /// fresh unseen discounted items (wraps cleanly when all offers are seen).
+  Future<void> refreshUnseen() async {
+    if (_filter.hasActiveFilters || state.items.isEmpty) {
+      return refresh();
+    }
+    final displayed = state.fetchedCount > 0
+        ? state.fetchedCount
+        : state.items.length;
+    final nextCursor = _cursorTrack.cursorAfterDisplayed(displayed);
+    final canAdvance = nextCursor != null || (state.hasMore && displayed > 0);
+
+    if (!canAdvance) {
+      await refresh();
+      if (mounted && !state.hasMore && state.items.length > 2) {
+        _rotationStep = (_rotationStep + 1) % state.items.length;
+        final shift = (_rotationStep * 4) % state.items.length;
+        if (shift > 0) {
+          final rotated = [
+            ...state.items.sublist(shift),
+            ...state.items.sublist(0, shift),
+          ];
+          state = state.copyWith(items: rotated);
+        }
+      }
+      return;
+    }
+
+    final nextOffset = _baseOffset + displayed;
+    _baseOffset = nextOffset;
+    _repository.invalidateCatalogCache();
+    await resetWithFetcher(
+      _createFetcher(
+        _repository,
+        _filter,
+        forceRefresh: true,
+        track: _cursorTrack,
+        initialCursor: nextCursor,
+        initialOffset: nextOffset,
+      ),
+      nextCacheLoader: null,
+      preserveItemsWhileLoading: true,
+    );
+
+    if (mounted && state.items.isEmpty && state.initialError == null) {
+      await refresh();
+    }
   }
 
   @override
@@ -711,7 +881,8 @@ final offersProductsProvider =
       return notifier;
     });
 
-/// Home screen horizontal offers strip: top 8 active discounted products.
+/// Home screen interleaved horizontal offers strip: fetches up to 24 active
+/// discounted products so shelves inserted every 20 items show fresh offers.
 final homeOffersPreviewProvider =
     StateNotifierProvider.autoDispose<
       PaginatedOffersNotifier,
@@ -720,7 +891,7 @@ final homeOffersPreviewProvider =
       ref.cacheFor(const Duration(minutes: 5));
       final notifier = PaginatedOffersNotifier(
         repository: ref.watch(customerRepositoryProvider),
-        pageSize: 8,
+        pageSize: 24,
       );
       ref.recoverReadOnReconnect(reload: notifier.recoverConnection);
       return notifier;

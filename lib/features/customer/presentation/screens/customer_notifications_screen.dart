@@ -39,8 +39,90 @@ class _CustomerNotificationsScreenState
         .where((n) => !dismissedIds.contains(n.id))
         .toList();
 
+    final filteredVisible = filterNotifications(
+      visibleItems,
+      _filter,
+      readIds: readIds,
+    );
+
     return CustomerScaffold(
       title: 'الإشعارات'.tr,
+      appBarBottom: visibleItems.isEmpty
+          ? null
+          : AppFilterToolbar(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, AppSpacing.xs),
+              searchValue: _filter.search,
+              searchHint: 'ابحث في الإشعارات...',
+              onSearchChanged: (val) =>
+                  setState(() => _filter = _filter.copyWith(search: val)),
+              sortLabel: _filter.oldestFirst ? 'الأقدم' : 'الأحدث',
+              isDefaultSort: !_filter.oldestFirst,
+              onOpenSort: () async {
+                final selected = await showAppSortSheet<bool>(
+                  context: context,
+                  current: _filter.oldestFirst,
+                  options: const [
+                    AppSortChoice(
+                      value: false,
+                      label: 'الأحدث',
+                      icon: AppIcons.arrowDown,
+                    ),
+                    AppSortChoice(
+                      value: true,
+                      label: 'الأقدم',
+                      icon: AppIcons.arrowUp,
+                    ),
+                  ],
+                );
+                if (selected != null && mounted) {
+                  setState(
+                    () => _filter = _filter.copyWith(oldestFirst: selected),
+                  );
+                }
+              },
+              quickOptions: [
+                AppQuickFilterOption(
+                  id: 'cust_cat_all',
+                  label: 'الكل',
+                  selected: _filter.category == null,
+                  onTap: () => setState(
+                    () => _filter = _filter.copyWith(clearCategory: true),
+                  ),
+                ),
+                for (final cat in NotificationCategory.values)
+                  AppQuickFilterOption(
+                    id: 'cust_cat_${cat.key}',
+                    label: cat.shortLabel,
+                    selected: _filter.category == cat,
+                    onTap: () => setState(() {
+                      final same = _filter.category == cat;
+                      _filter = same
+                          ? _filter.copyWith(clearCategory: true)
+                          : _filter.copyWith(category: cat);
+                    }),
+                  ),
+                for (final preset in DateRangePreset.values)
+                  if (preset != DateRangePreset.all)
+                    AppQuickFilterOption(
+                      id: 'notif_${preset.name}',
+                      label: preset.labelAr,
+                      selected: _filter.datePreset == preset,
+                      onTap: () => setState(() {
+                        final same = _filter.datePreset == preset;
+                        _filter = _filter.copyWith(
+                          datePreset: same ? DateRangePreset.all : preset,
+                        );
+                      }),
+                    ),
+              ],
+              totalCount: visibleItems.length,
+              filteredCount: filteredVisible.length,
+              hasActiveCustomization: _filter.hasActiveFilters,
+              onClearAll: () => setState(
+                () => _filter = NotificationFilterState.empty,
+              ),
+              showCountWhenUnfiltered: true,
+            ),
       actions: [
         if (visibleItems.isNotEmpty)
           AppBarCircleButton(
@@ -101,164 +183,80 @@ class _CustomerNotificationsScreenState
             );
             final sections = buildNotificationSections(filtered);
 
-            return Column(
-              children: [
-                AppFilterToolbar(
-                  searchValue: _filter.search,
-                  searchHint: 'ابحث في الإشعارات...',
-                  onSearchChanged: (val) =>
-                      setState(() => _filter = _filter.copyWith(search: val)),
-                  sortLabel: _filter.oldestFirst ? 'الأقدم' : 'الأحدث',
-                  isDefaultSort: !_filter.oldestFirst,
-                  onOpenSort: () async {
-                    final selected = await showAppSortSheet<bool>(
-                      context: context,
-                      current: _filter.oldestFirst,
-                      options: const [
-                        AppSortChoice(
-                          value: false,
-                          label: 'الأحدث',
-                          icon: AppIcons.arrowDown,
+            return filtered.isEmpty
+                ? ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: AppSpacing.page,
+                    children: [
+                      AppFilterEmptyState(
+                        onReset: () => setState(
+                          () => _filter = NotificationFilterState.empty,
                         ),
-                        AppSortChoice(
-                          value: true,
-                          label: 'الأقدم',
-                          icon: AppIcons.arrowUp,
-                        ),
-                      ],
-                    );
-                    if (selected != null && mounted) {
-                      setState(
-                        () => _filter = _filter.copyWith(oldestFirst: selected),
+                      ),
+                    ],
+                  )
+                : ListView.separated(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    itemCount: sections.length,
+                    separatorBuilder: (_, _) =>
+                        const SizedBox(height: AppSpacing.sm),
+                    itemBuilder: (context, index) {
+                      final entry = sections[index];
+                      if (entry.header != null) {
+                        return NotificationSectionHeader(title: entry.header!);
+                      }
+                      final notif = entry.item!;
+                      final isUnreadHighlight = _sessionUnreadIds.contains(
+                        notif.id,
                       );
-                    }
-                  },
-                  quickOptions: [
-                    AppQuickFilterOption(
-                      id: 'cust_cat_all',
-                      label: 'الكل',
-                      selected: _filter.category == null,
-                      onTap: () => setState(
-                        () => _filter = _filter.copyWith(clearCategory: true),
-                      ),
-                    ),
-                    for (final cat in NotificationCategory.values)
-                      AppQuickFilterOption(
-                        id: 'cust_cat_${cat.key}',
-                        label: cat.shortLabel,
-                        selected: _filter.category == cat,
-                        onTap: () => setState(() {
-                          final same = _filter.category == cat;
-                          _filter = same
-                              ? _filter.copyWith(clearCategory: true)
-                              : _filter.copyWith(category: cat);
-                        }),
-                      ),
-                    for (final preset in DateRangePreset.values)
-                      if (preset != DateRangePreset.all)
-                        AppQuickFilterOption(
-                          id: 'notif_${preset.name}',
-                          label: preset.labelAr,
-                          selected: _filter.datePreset == preset,
-                          onTap: () => setState(() {
-                            final same = _filter.datePreset == preset;
-                            _filter = _filter.copyWith(
-                              datePreset: same ? DateRangePreset.all : preset,
-                            );
-                          }),
-                        ),
-                  ],
-                  totalCount: notifications.length,
-                  filteredCount: filtered.length,
-                  hasActiveCustomization: _filter.hasActiveFilters,
-                  onClearAll: () => setState(
-                    () => _filter = NotificationFilterState.empty,
-                  ),
-                  showCountWhenUnfiltered: true,
-                ),
-                Expanded(
-                  child: filtered.isEmpty
-                      ? ListView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: AppSpacing.page,
-                          children: [
-                            AppFilterEmptyState(
-                              onReset: () => setState(
-                                () => _filter = NotificationFilterState.empty,
+
+                      return NotificationItemCard(
+                        notification: notif,
+                        isUnread: isUnreadHighlight,
+                        onDismiss: () {
+                          ref
+                              .read(dismissedNotificationIdsProvider.notifier)
+                              .dismissOne(notif.id);
+                          ref
+                              .read(readNotificationIdsProvider.notifier)
+                              .markRead(notif.id);
+                          setState(() => _sessionUnreadIds.remove(notif.id));
+                        },
+                        onTap: notif.hasDeepLink
+                            ? () => navigateToNotificationTarget(
+                                context: context,
+                                ref: ref,
+                                notification: notif,
+                                role: UserRole.customer,
+                              )
+                            : null,
+                        extraBadges: [
+                          if (notif.isSentByShop)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.primarySoft,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.pill,
+                                ),
+                              ),
+                              child: Text(
+                                'من المتجر'.tr,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: AppFont.bold,
+                                  color: AppColors.primaryDark,
+                                ),
                               ),
                             ),
-                          ],
-                        )
-                      : ListView.separated(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.all(AppSpacing.md),
-                          itemCount: sections.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: AppSpacing.sm),
-                          itemBuilder: (context, index) {
-                            final entry = sections[index];
-                            if (entry.header != null) {
-                              return NotificationSectionHeader(
-                                title: entry.header!,
-                              );
-                            }
-                            final notif = entry.item!;
-                            final isUnreadHighlight =
-                                _sessionUnreadIds.contains(notif.id);
-
-                            return NotificationItemCard(
-                              notification: notif,
-                              isUnread: isUnreadHighlight,
-                              onDismiss: () {
-                                ref
-                                    .read(
-                                      dismissedNotificationIdsProvider.notifier,
-                                    )
-                                    .dismissOne(notif.id);
-                                ref
-                                    .read(readNotificationIdsProvider.notifier)
-                                    .markRead(notif.id);
-                                setState(
-                                  () => _sessionUnreadIds.remove(notif.id),
-                                );
-                              },
-                              onTap: notif.hasDeepLink
-                                  ? () => navigateToNotificationTarget(
-                                      context: context,
-                                      ref: ref,
-                                      notification: notif,
-                                      role: UserRole.customer,
-                                    )
-                                  : null,
-                              extraBadges: [
-                                if (notif.isSentByShop)
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.primarySoft,
-                                      borderRadius: BorderRadius.circular(
-                                        AppRadii.pill,
-                                      ),
-                                    ),
-                                    child: Text(
-                                      'من المتجر'.tr,
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: AppFont.bold,
-                                        color: AppColors.primaryDark,
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            );
-                          },
-                        ),
-                ),
-              ],
-            );
+                        ],
+                      );
+                    },
+                  );
           },
           error: (error, _) => ListView(
             physics: const AlwaysScrollableScrollPhysics(),

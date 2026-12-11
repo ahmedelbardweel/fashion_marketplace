@@ -843,9 +843,88 @@ class _ShopOffersScreenState extends ConsumerState<ShopOffersScreen> {
     final busy = ref.watch(shopCatalogActionProvider).isLoading;
     final approved = shop?.visibleStatus == ShopStatus.approved;
 
+    final loadedOfferItems = productsState.items;
+    final hasLoadedActiveFilter =
+        _offerFilter != _OfferFilter.all || _search.trim().isNotEmpty;
+    final loadedWithOfferCount = loadedOfferItems
+        .where((p) => p.hasAnyOfferConfig)
+        .length;
+    final loadedWithoutOfferCount =
+        loadedOfferItems.length - loadedWithOfferCount;
+    final showOffersToolbar =
+        approved &&
+        !(loadedOfferItems.isEmpty &&
+            !productsState.isInitialLoading &&
+            !productsState.hasMore &&
+            !hasLoadedActiveFilter);
+
     return ShopScaffold(
       title: 'العروض'.tr,
       showBack: false,
+      appBarBottom: !showOffersToolbar
+          ? null
+          : AppFilterToolbar(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, AppSpacing.xs),
+              searchValue: _search,
+              searchHint: 'ابحث باسم المنتج لإضافة عرض...',
+              enableSearchHistory: true,
+              onSearchChanged: (val) =>
+                  ref.read(shopOfferSearchProvider.notifier).state = ref
+                      .read(shopOfferSearchProvider)
+                      .copyWith(search: val),
+              quickOptions: [
+                AppQuickFilterOption(
+                  id: 'shop_offers_all',
+                  label: 'الكل',
+                  count:
+                      !productsState.hasMore && _offerFilter == _OfferFilter.all
+                      ? loadedOfferItems.length
+                      : null,
+                  selected: _offerFilter == _OfferFilter.all,
+                  onTap: () =>
+                      ref.read(shopOfferFilterModeProvider.notifier).state =
+                          null,
+                ),
+                AppQuickFilterOption(
+                  id: 'shop_offers_active',
+                  label: 'عليها عرض',
+                  count:
+                      !productsState.hasMore &&
+                          _offerFilter == _OfferFilter.withOffer
+                      ? loadedWithOfferCount
+                      : null,
+                  selected: _offerFilter == _OfferFilter.withOffer,
+                  onTap: () =>
+                      ref.read(shopOfferFilterModeProvider.notifier).state =
+                          'with_offer',
+                ),
+                AppQuickFilterOption(
+                  id: 'shop_offers_none',
+                  label: 'بدون عرض',
+                  count:
+                      !productsState.hasMore &&
+                          _offerFilter == _OfferFilter.withoutOffer
+                      ? loadedWithoutOfferCount
+                      : null,
+                  selected: _offerFilter == _OfferFilter.withoutOffer,
+                  onTap: () =>
+                      ref.read(shopOfferFilterModeProvider.notifier).state =
+                          'without_offer',
+                ),
+              ],
+              totalCount: productsState.hasMore
+                  ? null
+                  : loadedOfferItems.length,
+              filteredCount: loadedOfferItems.length,
+              hasActiveCustomization: hasLoadedActiveFilter,
+              onClearAll: () {
+                ref.read(shopOfferFilterModeProvider.notifier).state = null;
+                ref.read(shopOfferSearchProvider.notifier).state = ref
+                    .read(shopOfferSearchProvider)
+                    .copyWith(search: '');
+              },
+              showCountWhenUnfiltered: !productsState.hasMore,
+            ),
       body: shopState.hasError && shop == null
           ? AppEmpty(
               icon: AppIcons.error,
@@ -905,94 +984,28 @@ class _ShopOffersScreenState extends ConsumerState<ShopOffersScreen> {
                   );
                 }
 
-                final withOfferCount = items
-                    .where((p) => p.hasAnyOfferConfig)
-                    .length;
-                final withoutOfferCount = items.length - withOfferCount;
-
                 final filtered = items;
 
-                return Column(
-                  children: [
-                    AppFilterToolbar(
-                      searchValue: _search,
-                      searchHint: 'ابحث باسم المنتج لإضافة عرض...',
-                      enableSearchHistory: true,
-                      onSearchChanged: (val) =>
-                          ref.read(shopOfferSearchProvider.notifier).state = ref
-                              .read(shopOfferSearchProvider)
-                              .copyWith(search: val),
-                      quickOptions: [
-                        AppQuickFilterOption(
-                          id: 'shop_offers_all',
-                          label: 'الكل',
-                          count: !productsState.hasMore &&
-                                  _offerFilter == _OfferFilter.all
-                              ? items.length
-                              : null,
-                          selected: _offerFilter == _OfferFilter.all,
-                          onTap: () => ref
-                              .read(shopOfferFilterModeProvider.notifier)
-                              .state = null,
-                        ),
-                        AppQuickFilterOption(
-                          id: 'shop_offers_active',
-                          label: 'عليها عرض',
-                          count: !productsState.hasMore &&
-                                  _offerFilter == _OfferFilter.withOffer
-                              ? withOfferCount
-                              : null,
-                          selected: _offerFilter == _OfferFilter.withOffer,
-                          onTap: () => ref
-                              .read(shopOfferFilterModeProvider.notifier)
-                              .state = 'with_offer',
-                        ),
-                        AppQuickFilterOption(
-                          id: 'shop_offers_none',
-                          label: 'بدون عرض',
-                          count: !productsState.hasMore &&
-                                  _offerFilter == _OfferFilter.withoutOffer
-                              ? withoutOfferCount
-                              : null,
-                          selected: _offerFilter == _OfferFilter.withoutOffer,
-                          onTap: () => ref
-                              .read(shopOfferFilterModeProvider.notifier)
-                              .state = 'without_offer',
-                        ),
-                      ],
-                      totalCount: productsState.hasMore ? null : items.length,
-                      filteredCount: filtered.length,
-                      hasActiveCustomization: hasActiveFilter,
-                      onClearAll: () {
-                        ref.read(shopOfferFilterModeProvider.notifier).state =
-                            null;
-                        ref.read(shopOfferSearchProvider.notifier).state = ref
-                            .read(shopOfferSearchProvider)
-                            .copyWith(search: '');
-                      },
-                      showCountWhenUnfiltered: !productsState.hasMore,
-                    ),
-                    Expanded(
-                      child: filtered.isEmpty && !productsState.isInitialLoading
-                          ? AppRefreshIndicator(
-                              onRefresh: ref
-                                  .read(shopOfferProductsProvider.notifier)
-                                  .refresh,
-                              child: ListView(
-                                physics: const AlwaysScrollableScrollPhysics(),
-                                padding: AppSpacing.page,
-                                children: [
-                                  ShopEmptyState(
-                                    title: productsState.hasMore
-                                        ? 'حمّل المزيد للبحث عن عروض أخرى'
-                                        : _offerFilter == _OfferFilter.withOffer
-                                        ? 'لا توجد عروض مفعّلة حالياً'
-                                        : 'لا توجد نتائج مطابقة',
-                                    message:
-                                        'اضغط على أي منتج من قائمة الكل لتحديد قيمة الخصم وتفعيل العرض.',
-                                  ),
-                                  if (productsState.hasMore)
-                                    AppLoadMoreFooter(
+                return filtered.isEmpty && !productsState.isInitialLoading
+                    ? AppRefreshIndicator(
+                        onRefresh: ref
+                            .read(shopOfferProductsProvider.notifier)
+                            .refresh,
+                        child: ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: AppSpacing.page,
+                          children: [
+                            ShopEmptyState(
+                              title: productsState.hasMore
+                                  ? 'حمّل المزيد للبحث عن عروض أخرى'
+                                  : _offerFilter == _OfferFilter.withOffer
+                                  ? 'لا توجد عروض مفعّلة حالياً'
+                                  : 'لا توجد نتائج مطابقة',
+                              message:
+                                  'اضغط على أي منتج من قائمة الكل لتحديد قيمة الخصم وتفعيل العرض.',
+                            ),
+                            if (productsState.hasMore)
+                              AppLoadMoreFooter(
                                       isLoadingMore:
                                           productsState.isLoadingMore,
                                       hasMore: productsState.hasMore,
@@ -1082,10 +1095,7 @@ class _ShopOffersScreenState extends ConsumerState<ShopOffersScreen> {
                                   ],
                                 ),
                               ),
-                            ),
-                    ),
-                  ],
-                );
+                            );
               },
             ),
     );

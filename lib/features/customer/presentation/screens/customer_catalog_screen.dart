@@ -179,7 +179,7 @@ class _CustomerCatalogScreenState extends ConsumerState<CustomerCatalogScreen> {
                   await Future.wait([
                     ref.refresh(customerCategoriesProvider.future),
                     ref.refresh(customerShopsProvider.future),
-                    ref.read(catalogProductsProvider.notifier).refresh(),
+                    ref.read(catalogProductsProvider.notifier).refreshUnseen(),
                   ]);
                 }
 

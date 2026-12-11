@@ -67,6 +67,35 @@ class CatalogFeedService {
   }
 }
 
+/// Tracks keyset cursors per loaded offset so pull-to-refresh can jump
+/// directly past already-displayed items using O(1) PostgreSQL keyset seek.
+class CursorPaginationTrack {
+  final Map<int, Map<String, dynamic>> _cursors = <int, Map<String, dynamic>>{};
+
+  void clear() => _cursors.clear();
+
+  void record(int nextOffset, Map<String, dynamic> cursor) {
+    _cursors[nextOffset] = cursor;
+  }
+
+  Map<String, dynamic>? cursorAt(int offset) => _cursors[offset];
+
+  /// Returns the deepest cursor at or before [displayedCount] so pull-to-refresh
+  /// skips everything currently displayed without skipping unread prefetched pages.
+  Map<String, dynamic>? cursorAfterDisplayed(int displayedCount) {
+    if (displayedCount <= 0 || _cursors.isEmpty) return null;
+    final exact = _cursors[displayedCount];
+    if (exact != null) return exact;
+    int? bestOffset;
+    for (final key in _cursors.keys) {
+      if (key <= displayedCount && (bestOffset == null || key > bestOffset)) {
+        bestOffset = key;
+      }
+    }
+    return bestOffset == null ? null : _cursors[bestOffset];
+  }
+}
+
 /// Each filter generation owns its cursor chain, including speculative prefetch.
 PageFetcher<T> cursorPageFetcher<T>(
   Future<PaginatedPage<T>> Function(
@@ -74,20 +103,27 @@ PageFetcher<T> cursorPageFetcher<T>(
     int limit,
     Map<String, dynamic>? cursor,
   )
-  fetch,
-) {
-  final cursors = <int, Map<String, dynamic>>{};
+  fetch, {
+  CursorPaginationTrack? track,
+  Map<String, dynamic>? initialCursor,
+  int initialOffset = 0,
+}) {
+  final cursors = track ?? CursorPaginationTrack();
   var generation = 0;
   return (offset, limit) async {
     if (offset == 0) {
       generation++;
       cursors.clear();
+      if (initialCursor != null) {
+        cursors.record(0, initialCursor);
+      }
     }
     final requestGeneration = generation;
-    final page = await fetch(offset, limit, cursors[offset]);
+    final effectiveOffset = initialOffset + offset;
+    final effectiveCursor = cursors.cursorAt(offset);
+    final page = await fetch(effectiveOffset, limit, effectiveCursor);
     if (requestGeneration == generation && page.nextCursor != null) {
-      cursors.removeWhere((previousOffset, _) => previousOffset < offset);
-      cursors[offset + page.effectiveRawCount] = page.nextCursor!;
+      cursors.record(offset + page.effectiveRawCount, page.nextCursor!);
     }
     return page;
   };

@@ -304,16 +304,16 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
           const SizedBox(width: AppSpacing.sm),
         ],
       ),
-      body: Column(
+      body: Stack(
         children: [
-          Expanded(
+          Positioned.fill(
             child: ListView(
               controller: _scroll,
-              padding: const EdgeInsets.fromLTRB(
+              padding: EdgeInsets.fromLTRB(
                 AppSpacing.md,
                 AppSpacing.md,
                 AppSpacing.md,
-                AppSpacing.lg,
+                96 + MediaQuery.paddingOf(context).bottom,
               ),
               children: [
                 if (_controller.messages.isEmpty)
@@ -538,22 +538,26 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
           ),
 
           // Bottom Composer Bar
-          CurvedBarSurface(
-            edge: CurvedBarEdge.top,
-            radius: BottomNavDesign.topRadius,
-            backgroundColor: AppColors.surface,
-            borderColor: AppColors.border,
-            child: SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: CurvedBarSurface(
+              edge: CurvedBarEdge.top,
+              radius: BottomNavDesign.topRadius,
+              backgroundColor: AppColors.surface,
+              borderColor: AppColors.border,
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
                         Expanded(
                           child: TextField(
                             controller: _input,
-                            maxLength: 400,
+                            maxLength: 2000,
                             minLines: 1,
                             maxLines: 4,
                             enabled: !isBusy && !isFailed,
@@ -645,6 +649,7 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
                         ),
                       ],
                     ),
+                ),
               ),
             ),
           ),

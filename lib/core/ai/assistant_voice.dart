@@ -45,7 +45,7 @@ class DeviceAssistantVoice implements AssistantVoice {
   static String _prepareForSpeech(String text) {
     return text
         // Drop ".00" so prices sound natural ("191 شيكل" instead of "191 فاصلة صفر صفر")
-        .replaceAll(RegExp(r'(\d+)\.00\b'), r'$1')
+        .replaceAllMapped(RegExp(r'(\d+)\.00\b'), (match) => match.group(1)!)
         // Remove synthetic product hash IDs like "#89" from spoken output
         .replaceAll(RegExp(r'\s*#\d+\b'), '')
         // Replace middot separators with gentle spoken pauses
@@ -77,10 +77,8 @@ class DeviceAssistantVoice implements AssistantVoice {
     final voices = ((await _tts.getVoices) as List? ?? const [])
         .whereType<Map>()
         .where(
-          (v) => (v['locale'] ?? '')
-              .toString()
-              .toLowerCase()
-              .startsWith(prefix),
+          (v) =>
+              (v['locale'] ?? '').toString().toLowerCase().startsWith(prefix),
         )
         .toList();
 
@@ -150,6 +148,7 @@ class DeviceAssistantVoice implements AssistantVoice {
     await _speech.cancelListening();
     if (_closed) return;
     await _speech.startListening(
+      conversational: true,
       onResult: onResult,
       onStatus: onStatus,
       onError: onError,
