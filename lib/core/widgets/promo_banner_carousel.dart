@@ -15,10 +15,15 @@ class PromoBannerCarousel extends StatefulWidget {
     super.key,
     required this.banners,
     required this.onBannerTap,
+    this.topOverlap = 0,
   });
 
   final List<AdminBanner> banners;
   final ValueChanged<AdminBanner> onBannerTap;
+
+  /// Extra top height painted underneath a curved AppBar so the rounded corners
+  /// sit cleanly over the banner while foreground text stays fully visible.
+  final double topOverlap;
 
   @override
   State<PromoBannerCarousel> createState() => _PromoBannerCarouselState();
@@ -78,7 +83,9 @@ class _PromoBannerCarouselState extends State<PromoBannerCarousel> {
         activeBanner.styleConfig.layout == BannerLayoutStyle.framed;
 
     return SizedBox(
-      height: HomeDesign.bannerHeight,
+      height: HomeDesign.bannerHeight +
+          widget.topOverlap +
+          (widget.topOverlap > 0 ? 16 : 0),
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -91,13 +98,16 @@ class _PromoBannerCarouselState extends State<PromoBannerCarousel> {
               final isFramed = b.styleConfig.layout == BannerLayoutStyle.framed;
               return Padding(
                 padding: isFramed
-                    ? const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.md,
-                        vertical: AppSpacing.xs,
+                    ? EdgeInsets.fromLTRB(
+                        AppSpacing.md,
+                        AppSpacing.xs + widget.topOverlap,
+                        AppSpacing.md,
+                        AppSpacing.xs,
                       )
                     : EdgeInsets.zero,
                 child: PromoBannerSlideCard(
                   banner: b,
+                  extraTopPadding: isFramed ? 0 : widget.topOverlap,
                   borderRadius: isFramed
                       ? BorderRadius.circular(AppRadii.lg)
                       : BorderRadius.zero,
@@ -170,6 +180,7 @@ class PromoBannerSlideCard extends StatelessWidget {
     super.key,
     required this.banner,
     this.height,
+    this.extraTopPadding = 0,
     this.borderRadius = BorderRadius.zero,
     this.fallbackBadgeLabel,
     this.onTap,
@@ -177,6 +188,7 @@ class PromoBannerSlideCard extends StatelessWidget {
 
   final AdminBanner banner;
   final double? height;
+  final double extraTopPadding;
   final BorderRadius borderRadius;
   final String? fallbackBadgeLabel;
   final VoidCallback? onTap;
@@ -325,9 +337,11 @@ class PromoBannerSlideCard extends StatelessWidget {
             // Foreground Typography & CTA (omitted completely for clean Image-Only banners)
             if (!isImageOnly)
               Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.lg,
-                  vertical: AppSpacing.md,
+                padding: EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.md + extraTopPadding + (extraTopPadding > 0 ? 4 : 0),
+                  AppSpacing.lg,
+                  AppSpacing.md + (extraTopPadding > 0 ? 16 : 6),
                 ),
                 child: Column(
                   crossAxisAlignment: isCentered
@@ -337,112 +351,106 @@ class PromoBannerSlideCard extends StatelessWidget {
                       ? MainAxisAlignment.center
                       : MainAxisAlignment.spaceBetween,
                   children: [
-                    Flexible(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: isCentered
-                            ? CrossAxisAlignment.center
-                            : CrossAxisAlignment.start,
-                        children: [
-                          if (cfg.showBadge) ...[
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isSkeleton
-                                    ? SkeletonDesign.highlight
-                                    : cfg.textColor.badgeBackground,
-                                borderRadius: BorderRadius.circular(
-                                  AppRadii.pill,
-                                ),
-                              ),
-                              child: Text(
-                                badgeLabel,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: AppFont.bold,
-                                  color: cfg.textColor.titleColor,
-                                ),
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: isCentered
+                          ? CrossAxisAlignment.center
+                          : CrossAxisAlignment.start,
+                      children: [
+                        if (cfg.showBadge) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 3.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isSkeleton
+                                  ? SkeletonDesign.highlight
+                                  : cfg.textColor.badgeBackground,
+                              borderRadius: BorderRadius.circular(
+                                AppRadii.pill,
                               ),
                             ),
-                            const SizedBox(height: AppSpacing.xs),
-                          ],
-                          Flexible(
                             child: Text(
-                              banner.localizedTitle,
-                              maxLines: 2,
+                              badgeLabel,
+                              maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              textAlign: isCentered
-                                  ? TextAlign.center
-                                  : TextAlign.start,
                               style: TextStyle(
-                                fontSize: cfg.titleSize.fontSize,
-                                fontWeight: cfg.titleWeight.fontWeight,
+                                fontSize: 10.5,
+                                fontWeight: AppFont.bold,
                                 color: cfg.textColor.titleColor,
-                                height: 1.18,
-                                shadows: cfg.textShadow
-                                    ? [
-                                        Shadow(
-                                          color: Colors.black.withValues(
-                                            alpha: cfg.textColor.isDarkText
-                                                ? 0.22
-                                                : 0.52,
-                                          ),
-                                          blurRadius: 8,
-                                          offset: const Offset(0, 2),
-                                        ),
-                                      ]
-                                    : null,
                               ),
                             ),
                           ),
-                          if (banner.localizedSubtitle != null &&
-                              banner.localizedSubtitle!.trim().isNotEmpty) ...[
-                            const SizedBox(height: 4),
-                            Flexible(
-                              child: Text(
-                                banner.localizedSubtitle!,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: isCentered
-                                    ? TextAlign.center
-                                    : TextAlign.start,
-                                style: TextStyle(
-                                  fontSize: cfg.subtitleSize.fontSize,
-                                  fontWeight: cfg.subtitleBold
-                                      ? AppFont.bold
-                                      : AppFont.medium,
-                                  color: cfg.textColor.subtitleColor,
-                                  shadows: cfg.textShadow
-                                      ? [
-                                          Shadow(
-                                            color: Colors.black.withValues(
-                                              alpha: cfg.textColor.isDarkText
-                                                  ? 0.18
-                                                  : 0.45,
-                                            ),
-                                            blurRadius: 6,
-                                            offset: const Offset(0, 1),
-                                          ),
-                                        ]
-                                      : null,
-                                ),
-                              ),
-                            ),
-                          ],
+                          const SizedBox(height: 6),
                         ],
-                      ),
+                        Text(
+                          banner.localizedTitle,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: isCentered
+                              ? TextAlign.center
+                              : TextAlign.start,
+                          style: TextStyle(
+                            fontSize: cfg.titleSize.fontSize,
+                            fontWeight: cfg.titleWeight.fontWeight,
+                            color: cfg.textColor.titleColor,
+                            height: 1.18,
+                            shadows: cfg.textShadow
+                                ? [
+                                    Shadow(
+                                      color: Colors.black.withValues(
+                                        alpha: cfg.textColor.isDarkText
+                                            ? 0.22
+                                            : 0.52,
+                                      ),
+                                      blurRadius: 8,
+                                      offset: const Offset(0, 2),
+                                    ),
+                                  ]
+                                : null,
+                          ),
+                        ),
+                        if (banner.localizedSubtitle != null &&
+                            banner.localizedSubtitle!.trim().isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            banner.localizedSubtitle!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: isCentered
+                                ? TextAlign.center
+                                : TextAlign.start,
+                            style: TextStyle(
+                              fontSize: cfg.subtitleSize.fontSize,
+                              fontWeight: cfg.subtitleBold
+                                  ? AppFont.bold
+                                  : AppFont.medium,
+                              color: cfg.textColor.subtitleColor,
+                              shadows: cfg.textShadow
+                                  ? [
+                                      Shadow(
+                                        color: Colors.black.withValues(
+                                          alpha: cfg.textColor.isDarkText
+                                              ? 0.18
+                                              : 0.45,
+                                        ),
+                                        blurRadius: 6,
+                                        offset: const Offset(0, 1),
+                                      ),
+                                    ]
+                                  : null,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                     if (cfg.showCta) ...[
-                      SizedBox(height: isCentered ? AppSpacing.sm : AppSpacing.xs),
+                      SizedBox(height: isCentered ? AppSpacing.sm : 6),
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 14,
-                          vertical: 7,
+                          vertical: 6,
                         ),
                         decoration: BoxDecoration(
                           color: ctaBg,

@@ -821,8 +821,7 @@ abstract final class ProductCardDesign {
   static const List<BoxShadow> cardShadow = AppShadows.none;
 
   // --- زر المفضلة فوق الصورة ---
-  static const AlignmentDirectional favoriteAlignment =
-      AlignmentDirectional.topEnd;
+  static const Alignment favoriteAlignment = Alignment.topRight;
   static const double favoriteInset = 8;
   static const double favoriteSize = 34;
   static const double favoriteIconSize = 18;

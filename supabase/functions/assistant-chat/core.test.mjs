@@ -42,6 +42,28 @@ const tool = (name, args) => ({ candidates: [{ content: { role: 'model', parts: 
   { functionCall: { name, args }, thoughtSignature: 'opaque-signature' },
 ] } }] });
 
+test('diagnostics identify budget failures without leaking request or upstream data', async () => {
+  const s = setup(), logs = [];
+  const handler = createHandler(config, (url, options) => url.includes('/rpc/consume_assistant_request')
+    ? json({ message: 'private database information' }, 404) : s.fetcher(url, options), (entry) => logs.push(entry));
+  const response = await handler(req({ message: 'private user message' }));
+  assert.equal(response.status, 502);
+  assert.deepEqual(logs, [{ event: 'assistant_failure', stage: 'request_budget', code: 'database_unavailable', status: 502, upstreamStatus: 404, kind: 'handled' }]);
+});
+
+test('provider status and timeout diagnostics omit sensitive exception text', async () => {
+  for (const timeout of [false, true]) {
+    const s = setup(), logs = [];
+    const handler = createHandler(config, (url, options) => {
+      if (!url.includes('generativelanguage')) return s.fetcher(url, options);
+      if (timeout) throw new DOMException('secret key and private content', 'TimeoutError');
+      return json({ error: 'private provider content' }, 403);
+    }, (entry) => logs.push(entry));
+    assert.equal((await handler(req())).status, timeout ? 503 : 502);
+    assert.deepEqual(logs, [{ event: 'assistant_failure', stage: 'gemini', code: timeout ? 'temporarily_unavailable' : 'provider_unavailable', status: timeout ? 503 : 502, upstreamStatus: timeout ? null : 403, kind: timeout ? 'TimeoutError' : 'handled' }]);
+  }
+});
+
 test('missing configuration is explicit; never calls provider', async () => {
   const s = setup();
   const response = await createHandler({ ...config, geminiKey: '' }, s.fetcher)(req());

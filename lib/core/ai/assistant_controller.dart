@@ -145,8 +145,9 @@ class AssistantController extends ChangeNotifier {
           if (status == 'done' || status == 'notListening') {
             _speechEnd?.cancel();
             _speechEnd = Timer(const Duration(milliseconds: 450), () {
-              if (!_active(epoch) || state != ConversationState.listening)
+              if (!_active(epoch) || state != ConversationState.listening) {
                 return;
+              }
               if (transcript.trim().isNotEmpty) {
                 unawaited(send(transcript));
               } else {
@@ -364,11 +365,12 @@ class AssistantController extends ChangeNotifier {
       if (!_active(epoch)) return;
       await _details(product.id, 'all', epoch);
     } catch (_) {
-      if (_active(epoch))
+      if (_active(epoch)) {
         error = label(
           'تعذّر جلب تفاصيل المنتج الحالية. أعد المحاولة.',
           'Could not retrieve current product details. Please retry.',
         );
+      }
     } finally {
       if (_active(epoch)) {
         state = ConversationState.ready;
@@ -408,19 +410,33 @@ class AssistantController extends ChangeNotifier {
     state = ConversationState.speaking;
     _notify();
     try {
-      await voice.speak(text.length > 1200 ? text.substring(0, 1200) : text);
+      await _speakAll(text, epoch);
     } catch (_) {
-      if (_active(epoch))
+      if (_active(epoch)) {
         voiceNotice = label(
           'تعذّر تشغيل الصوت. يمكنك قراءة الرد وإعادة تشغيله.',
           'Audio playback failed. You can read or replay the reply.',
         );
+      }
     }
   }
 
   void _add(ConversationMessage message) {
     messages.add(message);
     if (messages.length > 20) messages.removeRange(0, messages.length - 20);
+  }
+
+  Future<void> _speakAll(String text, int epoch) async {
+    var remaining = text;
+    while (remaining.isNotEmpty && _active(epoch) && voiceEnabled) {
+      var end = remaining.length > 1200 ? 1200 : remaining.length;
+      if (end < remaining.length) {
+        final boundary = remaining.lastIndexOf(' ', end);
+        if (boundary > 0) end = boundary;
+      }
+      await voice.speak(remaining.substring(0, end));
+      remaining = remaining.substring(end).trimLeft();
+    }
   }
 
   Future<void> replay() async {
@@ -434,10 +450,11 @@ class AssistantController extends ChangeNotifier {
     state = ConversationState.speaking;
     _notify();
     try {
-      await voice.speak(replies.last.text);
+      await _speakAll(replies.last.text, epoch);
     } catch (_) {
-      if (_active(epoch))
+      if (_active(epoch)) {
         voiceNotice = label('تعذّر تشغيل الصوت.', 'Audio playback failed.');
+      }
     } finally {
       if (_active(epoch)) {
         state = ConversationState.ready;

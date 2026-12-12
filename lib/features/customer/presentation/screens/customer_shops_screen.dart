@@ -114,7 +114,7 @@ class _CustomerShopsScreenState extends ConsumerState<CustomerShopsScreen> {
     final loadedFiltered = filterCustomerShops(loadedShops, _filter);
 
     return CustomerScaffold(
-      title: 'المتاجر المعتمدة'.tr,
+      title: 'المتاجر'.tr,
       appBarBottom: loadedShops.isEmpty
           ? null
           : AppFilterToolbar(

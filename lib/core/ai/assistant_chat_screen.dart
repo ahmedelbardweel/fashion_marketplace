@@ -94,11 +94,7 @@ class _DeepChatRouteHost extends ConsumerWidget {
 }
 
 class _DeepChatBody extends ConsumerStatefulWidget {
-  const _DeepChatBody({
-    super.key,
-    required this.user,
-    required this.router,
-  });
+  const _DeepChatBody({super.key, required this.user, required this.router});
 
   final AppUser user;
   final GoRouter? router;
@@ -205,7 +201,10 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
       ),
       ConversationState.speaking => _t('المساعد يتحدث…', 'Speaking…'),
       ConversationState.failed => _t('تعذّر التشغيل', 'Failed to start'),
-      ConversationState.ready => _t('مساعد محلي جاهز', 'Local assistant ready'),
+      ConversationState.ready => _t(
+        'جاهز لاستقبال رسالتك',
+        'Ready for your message',
+      ),
     };
 
     final overlayStyle = AppColors.isDark
@@ -245,11 +244,7 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
                 border: Border.all(color: AppColors.primaryBorder),
               ),
               alignment: Alignment.center,
-              child: Icon(
-                AppIcons.voiceAi,
-                color: AppColors.primary,
-                size: 18,
-              ),
+              child: Icon(AppIcons.voiceAi, color: AppColors.primary, size: 18),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -289,7 +284,9 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
             AppBarCircleButton(
               tooltip: _t('محادثة جديدة', 'New chat'),
               icon: AppIcons.refresh,
-              onTap: isBusy ? null : () => unawaited(_controller.resetConversation()),
+              onTap: isBusy
+                  ? null
+                  : () => unawaited(_controller.resetConversation()),
             ),
             const SizedBox(width: 6),
           ],
@@ -341,7 +338,9 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
                             child: AppSkeleton(
                               enabled: true,
                               child: Container(
-                                constraints: const BoxConstraints(maxWidth: 240),
+                                constraints: const BoxConstraints(
+                                  maxWidth: 240,
+                                ),
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 14,
                                   vertical: 12,
@@ -428,7 +427,8 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: _controller.products.length,
                     gridDelegate: ProductGridDelegate(
-                      textScale: MediaQuery.textScalerOf(context).scale(14) / 14,
+                      textScale:
+                          MediaQuery.textScalerOf(context).scale(14) / 14,
                     ),
                     itemBuilder: (context, index) {
                       final product = _controller.products[index];
@@ -470,7 +470,9 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
 
                 if (_controller.transcript.isNotEmpty)
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.sm,
+                    ),
                     child: Align(
                       alignment: AlignmentDirectional.centerEnd,
                       child: Container(
@@ -554,101 +556,101 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _input,
-                            maxLength: 2000,
-                            minLines: 1,
-                            maxLines: 4,
-                            enabled: !isBusy && !isFailed,
-                            textInputAction: TextInputAction.send,
-                            onSubmitted: (_) => _send(),
-                            decoration: InputDecoration(
-                              hintText: _t(
-                                'اكتب سؤالك أو احكي طلبك…',
-                                'Type or speak your question…',
-                              ),
-                              counterText: '',
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 12,
-                              ),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(24),
-                                borderSide: BorderSide.none,
-                              ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(24),
-                                borderSide: BorderSide(color: AppColors.border),
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(24),
-                                borderSide: BorderSide(
-                                  color: AppColors.primaryBorder,
-                                  width: 1.4,
-                                ),
+                      Expanded(
+                        child: TextField(
+                          controller: _input,
+                          maxLength: 2000,
+                          minLines: 1,
+                          maxLines: 4,
+                          enabled: !isBusy && !isFailed,
+                          textInputAction: TextInputAction.send,
+                          onSubmitted: (_) => _send(),
+                          decoration: InputDecoration(
+                            hintText: _t(
+                              'اكتب سؤالك أو احكي طلبك…',
+                              'Type or speak your question…',
+                            ),
+                            counterText: '',
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 12,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(24),
+                              borderSide: BorderSide.none,
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(24),
+                              borderSide: BorderSide(color: AppColors.border),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(24),
+                              borderSide: BorderSide(
+                                color: AppColors.primaryBorder,
+                                width: 1.4,
                               ),
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Material(
-                          color: AppColors.surfaceAlt,
-                          shape: const CircleBorder(),
-                          child: InkWell(
-                            customBorder: const CircleBorder(),
-                            onTap: (isBusy || isFailed)
-                                ? null
-                                : AppHaptics.action(_send),
-                            child: Container(
-                              width: 44,
-                              height: 44,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                border: Border.all(color: AppColors.border),
-                              ),
-                              alignment: Alignment.center,
-                              child: Icon(
-                                AppIcons.arrowUp,
-                                size: 20,
-                                color: (isBusy || isFailed)
-                                    ? AppColors.iconMuted
-                                    : AppColors.icon,
-                              ),
+                      ),
+                      const SizedBox(width: 8),
+                      Material(
+                        color: AppColors.surfaceAlt,
+                        shape: const CircleBorder(),
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: (isBusy || isFailed)
+                              ? null
+                              : AppHaptics.action(_send),
+                          child: Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            alignment: Alignment.center,
+                            child: Icon(
+                              AppIcons.arrowUp,
+                              size: 20,
+                              color: (isBusy || isFailed)
+                                  ? AppColors.iconMuted
+                                  : AppColors.icon,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 6),
-                        Material(
-                          color: AppColors.primary,
-                          shape: const CircleBorder(),
-                          child: InkWell(
-                            customBorder: const CircleBorder(),
-                            onTap: (isBusy || isFailed)
-                                ? null
-                                : AppHaptics.action(
-                                    () => unawaited(
-                                      isListening
-                                          ? _controller.finishListening()
-                                          : isSpeaking
-                                          ? _controller.interrupt()
-                                          : _controller.startListening(),
-                                    ),
+                      ),
+                      const SizedBox(width: 6),
+                      Material(
+                        color: AppColors.primary,
+                        shape: const CircleBorder(),
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: (isBusy || isFailed)
+                              ? null
+                              : AppHaptics.action(
+                                  () => unawaited(
+                                    isListening
+                                        ? _controller.finishListening()
+                                        : isSpeaking
+                                        ? _controller.interrupt()
+                                        : _controller.startListening(),
                                   ),
-                            child: SizedBox.square(
-                              dimension: 44,
-                              child: Icon(
-                                (isListening || isSpeaking)
-                                    ? Icons.stop_rounded
-                                    : Icons.mic_none_rounded,
-                                size: 21,
-                                color: AppColors.onPrimary,
-                              ),
+                                ),
+                          child: SizedBox.square(
+                            dimension: 44,
+                            child: Icon(
+                              (isListening || isSpeaking)
+                                  ? Icons.stop_rounded
+                                  : Icons.mic_none_rounded,
+                              size: 21,
+                              color: AppColors.onPrimary,
                             ),
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -697,11 +699,7 @@ class _DeepEmptyWelcome extends StatelessWidget {
               border: Border.all(color: AppColors.primaryBorder),
             ),
             alignment: Alignment.center,
-            child: Icon(
-              AppIcons.voiceAi,
-              size: 32,
-              color: AppColors.primary,
-            ),
+            child: Icon(AppIcons.voiceAi, size: 32, color: AppColors.primary),
           ),
           const SizedBox(height: AppSpacing.md),
           Text(

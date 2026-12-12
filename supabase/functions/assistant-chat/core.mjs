@@ -100,20 +100,28 @@ export function publicFacts(row, index) {
   };
 }
 
-export function createHandler(config, fetcher = fetch) {
+export function createHandler(config, fetcher = fetch, logFailure = (entry) => console.error(JSON.stringify(entry))) {
   return async function handle(request) {
     if (request.method === 'OPTIONS') return respond({});
     if (request.method !== 'POST') return respond({ error: 'method_not_allowed' }, 405);
+    let stage = 'authorization', upstreamStatus = null;
     try {
       const authorization = request.headers.get('authorization') ?? '';
       if (!/^Bearer \S+$/.test(authorization)) throw new Failure('unauthorized', 401);
       if (!config.supabaseUrl || !config.anonKey) throw new Failure('not_configured', 503);
       const dbHeaders = { apikey: config.anonKey, Authorization: authorization, 'Content-Type': 'application/json' };
       const getJson = async (path, body) => {
+        stage = path.startsWith('/auth/') ? 'session'
+          : path.startsWith('/rest/v1/profiles?') ? 'profile'
+          : path === '/rest/v1/rpc/consume_assistant_request' ? 'request_budget'
+          : path.startsWith('/rest/v1/shops?') ? 'shop_scope'
+          : 'catalog';
+        upstreamStatus = null;
         const response = await fetcher(`${config.supabaseUrl}${path}`, {
           method: body === undefined ? 'GET' : 'POST', headers: dbHeaders,
           ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(15000),
         });
+        upstreamStatus = response.status;
         if (!response.ok) throw new Failure(response.status === 401 || response.status === 403 ? 'access_denied' : 'database_unavailable', response.status === 401 || response.status === 403 ? 403 : 502);
         return response.json();
       };
@@ -123,7 +131,9 @@ export function createHandler(config, fetcher = fetch) {
       const role = profile[0]?.role;
       if (profile[0]?.is_active !== true || !['customer', 'shop', 'admin'].includes(role)) throw new Failure('access_denied', 403);
       // No billing fallback, automatic key rotation, or paid model substitution.
+      stage = 'configuration'; upstreamStatus = null;
       if (!config.geminiKey) throw new Failure('assistant_not_configured', 503);
+      stage = 'request';
       const raw = await request.text();
       if (raw.length > 40000) throw new Failure('request_too_large', 413);
       let body;
@@ -218,6 +228,7 @@ The displayed product positions are 1..${ids.length}; selected product exists: $
       const model = config.model || 'gemini-3.8-flash';
       if (!/^gemini-[a-z0-9.-]+$/.test(model)) throw new Failure('assistant_not_configured', 503);
       for (let round = 0; round < 4; round++) {
+        stage = 'gemini'; upstreamStatus = null;
         const response = await fetcher(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
           method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.geminiKey },
           body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents,
@@ -225,6 +236,7 @@ The displayed product positions are 1..${ids.length}; selected product exists: $
             generationConfig: { temperature: 0.4, maxOutputTokens: 1800 },
           }), signal: AbortSignal.timeout(25000),
         });
+        upstreamStatus = response.status;
         if (response.status === 429) throw new Failure('quota_exceeded', 429);
         if (!response.ok) throw new Failure(response.status === 400 || response.status === 404 ? 'model_unavailable' : 'provider_unavailable', 502);
         const data = await response.json();
@@ -254,9 +266,15 @@ The displayed product positions are 1..${ids.length}; selected product exists: $
       }
       throw new Failure('tool_limit', 502);
     } catch (error) {
-      // No logs of user messages, model contents, credentials or database rows.
-      if (error instanceof Failure) return respond({ error: error.code }, error.status);
-      return respond({ error: 'temporarily_unavailable' }, 503);
+      // Fixed diagnostic fields only: never log messages, headers, URLs,
+      // exception messages/stacks, provider bodies, or database rows.
+      const code = error instanceof Failure ? error.code : 'temporarily_unavailable';
+      const status = error instanceof Failure ? error.status : 503;
+      const kind = error instanceof Failure ? 'handled'
+        : ['TimeoutError', 'AbortError', 'TypeError', 'SyntaxError'].includes(error?.name)
+        ? error.name : 'unexpected';
+      try { logFailure({ event: 'assistant_failure', stage, code, status, upstreamStatus, kind }); } catch { /* Logging must not alter the response. */ }
+      return respond({ error: code }, status);
     }
   };
 }

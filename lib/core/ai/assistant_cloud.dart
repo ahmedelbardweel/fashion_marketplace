@@ -51,8 +51,9 @@ class AssistantCloudClient implements AssistantCloudConversation {
     required String? selectedId,
     required bool english,
   }) async {
-    if (client.auth.currentUser?.id != userId)
+    if (client.auth.currentUser?.id != userId) {
       throw const AssistantCloudException('unauthorized');
+    }
     try {
       final response = await client.functions
           .invoke(
@@ -66,8 +67,9 @@ class AssistantCloudClient implements AssistantCloudConversation {
             },
           )
           .timeout(const Duration(seconds: 115));
-      if (client.auth.currentUser?.id != userId)
+      if (client.auth.currentUser?.id != userId) {
         throw const AssistantCloudException('unauthorized');
+      }
       final data = response.data;
       if (data is! Map ||
           data['reply'] is! String ||

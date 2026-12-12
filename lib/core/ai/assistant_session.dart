@@ -11,9 +11,8 @@ import 'assistant_model.dart';
 import 'assistant_voice.dart';
 import 'assistant_cloud.dart';
 
-/// Manages a single shared on-device AI session across Quick Talk and Deep Chat
-/// so the 0.6B GGUF model is NEVER loaded twice in RAM, and automatically
-/// unloads the native LlamaEngine after idle inactivity or app backgrounding.
+/// Shares conversation context between Quick Talk and Deep Chat. Cloud history
+/// is memory-only; the optional local model is never loaded twice.
 class AssistantSessionManager with WidgetsBindingObserver {
   AssistantSessionManager._() {
     WidgetsBinding.instance.addObserver(this);
@@ -78,11 +77,14 @@ class AssistantSessionManager with WidgetsBindingObserver {
 
   void _scheduleIdleUnload() {
     _idleTimer?.cancel();
-    _idleTimer = Timer(_idleUnloadDelay, () {
-      if (_activeClients == 0) {
-        _disposeNow();
-      }
-    });
+    _idleTimer = Timer(
+      assistantCloudEnabled ? const Duration(minutes: 10) : _idleUnloadDelay,
+      () {
+        if (_activeClients == 0) {
+          _disposeNow();
+        }
+      },
+    );
   }
 
   void _disposeNow() {

@@ -325,6 +325,7 @@ class CustomerScaffold extends StatelessWidget {
     this.actions,
     this.floatingActionButton,
     this.showBottomNav = true,
+    this.extendBodyUnderTopCorners = false,
     this.bottomSheet,
     this.bottomNavigationBar,
   });
@@ -339,6 +340,7 @@ class CustomerScaffold extends StatelessWidget {
   final List<Widget>? actions;
   final Widget? floatingActionButton;
   final bool showBottomNav;
+  final bool extendBodyUnderTopCorners;
   final Widget? bottomSheet;
   final Widget? bottomNavigationBar;
 
@@ -382,6 +384,7 @@ class CustomerScaffold extends StatelessWidget {
           : null,
       floatingActionButton: floatingActionButton,
       bottomSheet: bottomSheet,
+      extendBodyUnderTopCorners: extendBodyUnderTopCorners,
       resetKey: currentNavIndex ?? title,
     );
   }

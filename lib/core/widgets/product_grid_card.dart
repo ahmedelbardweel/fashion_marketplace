@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 
 import '../theme/app_design.dart';
 import 'app_skeleton.dart';
+import 'product_spotlight_stage.dart';
 
 /// Responsive grid delegate driven by [ProductGridDesign] and [ProductCardDesign].
 class ProductGridDelegate extends SliverGridDelegate {
@@ -180,21 +181,36 @@ class _ProductGridCardState extends State<ProductGridCard> {
                                         color: ProductCardDesign.placeholderIcon,
                                       ),
                                     )
-                                  : AppNetworkImage(
-                                      widget.imageUrl!,
-                                      fit: ProductCardDesign.imageFit,
-                                      alignment: Alignment.center,
-                                      contentPadding:
-                                          ProductCardDesign.imageInnerPadding,
-                                      width: double.infinity,
-                                      height: double.infinity,
-                                      cacheWidth: 420,
-                                      errorBuilder: (_, _, _) => Center(
-                                        child: Icon(
-                                          AppIcons.imageBroken,
-                                          size: 28,
-                                          color:
-                                              ProductCardDesign.placeholderIcon,
+                                  : ProductSpotlightStage(
+                                      imageUrl: widget.imageUrl,
+                                      shadowBuilder: (_) => AppNetworkImage(
+                                        widget.imageUrl!,
+                                        fit: ProductCardDesign.imageFit,
+                                        alignment: Alignment.center,
+                                        contentPadding:
+                                            ProductCardDesign.imageInnerPadding,
+                                        width: double.infinity,
+                                        height: double.infinity,
+                                        cacheWidth: 96,
+                                        errorBuilder: (_, _, _) =>
+                                            const SizedBox.shrink(),
+                                      ),
+                                      child: AppNetworkImage(
+                                        widget.imageUrl!,
+                                        fit: ProductCardDesign.imageFit,
+                                        alignment: Alignment.center,
+                                        contentPadding:
+                                            ProductCardDesign.imageInnerPadding,
+                                        width: double.infinity,
+                                        height: double.infinity,
+                                        cacheWidth: 420,
+                                        errorBuilder: (_, _, _) => Center(
+                                          child: Icon(
+                                            AppIcons.imageBroken,
+                                            size: 28,
+                                            color: ProductCardDesign
+                                                .placeholderIcon,
+                                          ),
                                         ),
                                       ),
                                     ),

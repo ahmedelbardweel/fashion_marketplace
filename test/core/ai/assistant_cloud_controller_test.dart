@@ -12,30 +12,46 @@ import 'package:fashion_marketplace/features/customer/domain/models/customer_pro
 class FakeLocalModel implements AssistantModel {
   int calls = 0;
   @override
-  Future<void> load() async { calls++; }
+  Future<void> load() async {
+    calls++;
+  }
+
   @override
-  Future<AssistantIntent> understand(String text, {AssistantIntent? previous,
-    required List<String> results, required bool hasSelection, bool quickMode = false}) async {
+  Future<AssistantIntent> understand(
+    String text, {
+    AssistantIntent? previous,
+    required List<String> results,
+    required bool hasSelection,
+    bool quickMode = false,
+  }) async {
     calls++;
     throw StateError('Cloud mode must never invoke local understanding');
   }
+
   @override
   void cancel() {}
   @override
   Future<void> close() async {}
 }
+
 class FakeCatalog implements AssistantCatalogReader {
   @override
-  Future<List<CustomerProduct>> search(AssistantIntent intent) async => throw StateError('No local queries');
+  Future<List<CustomerProduct>> search(AssistantIntent intent) async =>
+      throw StateError('No local queries');
   @override
-  Future<CustomerProduct?> details(String productId) async => throw StateError('No local queries');
+  Future<CustomerProduct?> details(String productId) async =>
+      throw StateError('No local queries');
 }
+
 class FakeVoice implements AssistantVoice {
   final spoken = <String>[];
   @override
   Future<bool> configure(bool english) async => true;
   @override
-  Future<void> speak(String text) async { spoken.add(text); }
+  Future<void> speak(String text) async {
+    spoken.add(text);
+  }
+
   @override
   Future<void> stopListening() async {}
   @override
@@ -43,19 +59,31 @@ class FakeVoice implements AssistantVoice {
   @override
   Future<void> close() async {}
   @override
-  Future<void> listen({required bool english, required void Function(String, bool) onResult,
-    required void Function(String) onStatus, required void Function(String) onError}) async {}
+  Future<void> listen({
+    required bool english,
+    required void Function(String, bool) onResult,
+    required void Function(String) onStatus,
+    required void Function(String) onError,
+  }) async {}
 }
+
 class FakeCloud implements AssistantCloudConversation {
   final histories = <List<Map<String, String>>>[];
   final ids = <List<String>>[];
   final requests = <String>[];
-  CloudConversationReply reply = const CloudConversationReply(text: 'شو الميزانية اللي بتناسبك؟');
+  CloudConversationReply reply = const CloudConversationReply(
+    text: 'شو الميزانية اللي بتناسبك؟',
+  );
   Completer<CloudConversationReply>? pending;
   String? failure;
   @override
-  Future<CloudConversationReply> send({required String message, required List<Map<String, String>> history,
-    required List<String> productIds, required String? selectedId, required bool english}) async {
+  Future<CloudConversationReply> send({
+    required String message,
+    required List<Map<String, String>> history,
+    required List<String> productIds,
+    required String? selectedId,
+    required bool english,
+  }) async {
     requests.add(message);
     histories.add(history.map((m) => Map<String, String>.from(m)).toList());
     ids.add(List<String>.from(productIds));
@@ -70,21 +98,34 @@ void main() {
   late FakeCloud cloud;
   late FakeVoice voice;
   setUp(() async {
-    local = FakeLocalModel(); cloud = FakeCloud(); voice = FakeVoice();
-    controller = AssistantController(model: local, catalog: FakeCatalog(), voice: voice, english: false, cloud: cloud);
+    local = FakeLocalModel();
+    cloud = FakeCloud();
+    voice = FakeVoice();
+    controller = AssistantController(
+      model: local,
+      catalog: FakeCatalog(),
+      voice: voice,
+      english: false,
+      cloud: cloud,
+    );
     await controller.initialize();
   });
-  tearDown(() { if (!controller.isDisposed) controller.dispose(); });
-
-  test('natural follow-ups reach cloud with history and replies are spoken', () async {
-    await controller.send('بدي اشي للبرد');
-    await controller.send('مش غالي، بحدود المية وخمسين');
-    expect(local.calls, 0);
-    expect(cloud.histories.last.map((m) => m['role']), ['user', 'model']);
-    expect(cloud.histories.last.first['text'], 'بدي اشي للبرد');
-    expect(voice.spoken.length, 2);
-    expect(controller.state, ConversationState.ready);
+  tearDown(() {
+    if (!controller.isDisposed) controller.dispose();
   });
+
+  test(
+    'natural follow-ups reach cloud with history and replies are spoken',
+    () async {
+      await controller.send('بدي اشي للبرد');
+      await controller.send('مش غالي، بحدود المية وخمسين');
+      expect(local.calls, 0);
+      expect(cloud.histories.last.map((m) => m['role']), ['user', 'model']);
+      expect(cloud.histories.last.first['text'], 'بدي اشي للبرد');
+      expect(voice.spoken.length, 2);
+      expect(controller.state, ConversationState.ready);
+    },
+  );
   test('free quota failures do not fall back to keyword/local model', () async {
     cloud.failure = 'quota_exceeded';
     await controller.send('بدي جاكيت أسود');
@@ -110,17 +151,34 @@ void main() {
     expect(cloud.histories.last, isEmpty);
     expect(cloud.ids.last, isEmpty);
   });
-  test('protected local facts are spoken but excluded from subsequent cloud history', () async {
-    final product = CustomerProduct.fromMap({
-      'id': 'product', 'name': 'PRIVATE-DRAFT', 'price': 120,
-      'details': {'material': 'PRIVATE-MATERIAL'}, 'status': 'draft',
-    });
-    cloud.reply = CloudConversationReply(text: 'عرضت التفاصيل عندك.', selected: product,
-      selectedChanged: true, privateFacts: true);
-    await controller.send('تفاصيل المنتج');
-    expect(voice.spoken.last, contains('PRIVATE-MATERIAL'));
-    cloud.reply = const CloudConversationReply(text: 'تفضل');
-    await controller.send('شكرًا');
-    expect(cloud.histories.last.toString(), isNot(contains('PRIVATE')));
+  test('long spoken answers are chunked without losing their ending', () async {
+    final text = List.filled(350, 'تفاصيل').join(' ');
+    cloud.reply = CloudConversationReply(text: text);
+    await controller.send('اشرحلي الخيارات');
+    expect(voice.spoken.length, greaterThan(1));
+    expect(voice.spoken.join(' '), text);
   });
+  test(
+    'protected local facts are spoken but excluded from subsequent cloud history',
+    () async {
+      final product = CustomerProduct.fromMap({
+        'id': 'product',
+        'name': 'PRIVATE-DRAFT',
+        'price': 120,
+        'details': {'material': 'PRIVATE-MATERIAL'},
+        'status': 'draft',
+      });
+      cloud.reply = CloudConversationReply(
+        text: 'عرضت التفاصيل عندك.',
+        selected: product,
+        selectedChanged: true,
+        privateFacts: true,
+      );
+      await controller.send('تفاصيل المنتج');
+      expect(voice.spoken.last, contains('PRIVATE-MATERIAL'));
+      cloud.reply = const CloudConversationReply(text: 'تفضل');
+      await controller.send('شكرًا');
+      expect(cloud.histories.last.toString(), isNot(contains('PRIVATE')));
+    },
+  );
 }

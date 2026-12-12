@@ -29,6 +29,7 @@ class AutoHideBarsScaffold extends StatefulWidget {
     this.floatingActionButton,
     this.bottomSheet,
     this.enableAutoHide = true,
+    this.extendBodyUnderTopCorners = false,
     this.resetKey,
   });
 
@@ -42,6 +43,7 @@ class AutoHideBarsScaffold extends StatefulWidget {
   final Widget? floatingActionButton;
   final Widget? bottomSheet;
   final bool enableAutoHide;
+  final bool extendBodyUnderTopCorners;
   final Object? resetKey;
 
   @override
@@ -50,9 +52,13 @@ class AutoHideBarsScaffold extends StatefulWidget {
 
 class _AutoHideBarsScaffoldState extends State<AutoHideBarsScaffold>
     with SingleTickerProviderStateMixin {
-  static const double _hideThresholdPx = 22.0;
-  static const double _showThresholdPx = 4.0;
-  static const double _minScrollableExtent = 80.0;
+  static const double _hideThresholdPx = 24.0;
+  static const double _showThresholdPx = 6.0;
+  /// Minimum [ScrollMetrics.maxScrollExtent] required (while bars are visible)
+  /// before auto-hiding is allowed. Must comfortably exceed the combined height
+  /// of the collapsible top & bottom bars (~140-160px) so hiding the bars never
+  /// shrinks maxScrollExtent to 0 and causes a show/hide oscillation loop.
+  static const double _minExtentToHide = 240.0;
 
   late final AnimationController _controller;
   late final CurvedAnimation _curve;
@@ -161,14 +167,19 @@ class _AutoHideBarsScaffoldState extends State<AutoHideBarsScaffold>
   }
 
   bool _handleScrollNotification(ScrollNotification notification) {
-    if (notification.metrics.axis != Axis.vertical) return false;
+    if (notification.depth != 0 ||
+        notification.metrics.axis != Axis.vertical) {
+      return false;
+    }
 
     final metrics = notification.metrics;
 
     if (notification is ScrollMetricsNotification) {
       _updateCornerOverlaps(metrics, defer: true);
-      if (metrics.pixels <= 0 ||
-          metrics.maxScrollExtent < _minScrollableExtent) {
+      if (!_controller.isAnimating &&
+          (metrics.pixels <= 0 ||
+              (_barsVisible && metrics.maxScrollExtent < _minExtentToHide) ||
+              (!_barsVisible && metrics.maxScrollExtent <= 1.0))) {
         _showBars();
       }
       return false;
@@ -186,9 +197,17 @@ class _AutoHideBarsScaffoldState extends State<AutoHideBarsScaffold>
       return false;
     }
 
-    // Always reveal when back at the top or if content isn't tall enough to scroll.
-    if (metrics.pixels <= 0 || metrics.maxScrollExtent < _minScrollableExtent) {
+    // Always reveal when back at the very top of the feed.
+    if (metrics.pixels <= 0) {
       _showBars();
+      return false;
+    }
+
+    // On short pages where hiding the bars would collapse the scroll extent,
+    // keep the bars steadily visible so they never flicker or get stuck.
+    if (_barsVisible && metrics.maxScrollExtent < _minExtentToHide) {
+      _downAccum = 0.0;
+      _upAccum = 0.0;
       return false;
     }
 
@@ -213,10 +232,15 @@ class _AutoHideBarsScaffoldState extends State<AutoHideBarsScaffold>
       }
 
       if (delta > 0) {
+        // Ignore overscroll bounce at the very bottom edge.
+        if (metrics.pixels >= metrics.maxScrollExtent) {
+          return false;
+        }
         // Scrolling down -> hide bars after a small intentional distance.
         _upAccum = 0.0;
         _downAccum += delta;
         if (_barsVisible &&
+            metrics.maxScrollExtent >= _minExtentToHide &&
             _downAccum >= _hideThresholdPx &&
             metrics.pixels > 24.0) {
           _hideBars();
@@ -341,7 +365,9 @@ class _AutoHideBarsScaffoldState extends State<AutoHideBarsScaffold>
             return CustomMultiChildLayout(
               delegate: _AutoHideBarsLayoutDelegate(
                 topInset: topInset,
-                topOverlap: overlap.top,
+                topOverlap: widget.extendBodyUnderTopCorners
+                    ? AppBarDesign.bottomRadius
+                    : overlap.top,
                 bottomOverlap: overlap.bottom,
                 topCornerMax: AppBarDesign.bottomRadius,
                 bottomCornerMax: BottomNavDesign.topRadius,

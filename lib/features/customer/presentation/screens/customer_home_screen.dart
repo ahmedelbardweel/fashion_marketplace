@@ -61,6 +61,7 @@ class CustomerHomeScreen extends ConsumerWidget {
       currentNavIndex: 0,
       showBack: false,
       showProfile: true,
+      extendBodyUnderTopCorners: true,
       appBarBottom: AppFilterToolbar(
         padding: const EdgeInsets.fromLTRB(
           12,
@@ -125,6 +126,7 @@ class CustomerHomeScreen extends ConsumerWidget {
             ProductFilter.empty,
       ),
       body: AppRefreshIndicator(
+        edgeOffset: AppBarDesign.bottomRadius,
         onRefresh: () async {
           final repo = ref.read(customerRepositoryProvider);
           repo.invalidateCatalogCache(includeStatic: true);
@@ -165,12 +167,15 @@ class CustomerHomeScreen extends ConsumerWidget {
                                   )
                                   .toList();
                         if (visibleBanners.isEmpty) {
-                          return const SizedBox.shrink();
+                          return const SizedBox(
+                            height: AppBarDesign.bottomRadius,
+                          );
                         }
                         return Padding(
                           padding: const EdgeInsets.only(bottom: AppSpacing.xs),
                           child: PromoBannerCarousel(
                             banners: visibleBanners,
+                            topOverlap: AppBarDesign.bottomRadius,
                             onBannerTap: (b) {
                               switch (b.targetType) {
                                 case BannerTargetType.product:
@@ -220,7 +225,8 @@ class CustomerHomeScreen extends ConsumerWidget {
                           ),
                         );
                       },
-                      error: (_, _) => const SizedBox.shrink(),
+                      error: (_, _) =>
+                          const SizedBox(height: AppBarDesign.bottomRadius),
                     ),
 
                     // 2) Category Department Strip
@@ -251,8 +257,7 @@ class CustomerHomeScreen extends ConsumerWidget {
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            const _HomeSectionDivider(),
-                            _HomeSectionHeader(title: 'المتاجر المعتمدة'.tr),
+                            _HomeSectionHeader(title: 'المتاجر'.tr),
                             Padding(
                               padding: const EdgeInsets.only(
                                 top: AppSpacing.sm,
@@ -907,20 +912,6 @@ class _HomeHorizontalProductsSection extends StatelessWidget {
           const SizedBox(height: AppSpacing.md),
         ],
       ],
-    );
-  }
-}
-
-/// Clean flat SHEIN-style section divider band using our exact theme surface token.
-class _HomeSectionDivider extends StatelessWidget {
-  const _HomeSectionDivider();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 6,
-      margin: const EdgeInsets.only(bottom: AppSpacing.md),
-      color: AppColors.surfaceAlt,
     );
   }
 }

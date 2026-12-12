@@ -20,6 +20,7 @@ import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/app_skeleton.dart';
 import '../../../../core/widgets/curved_bar_surface.dart';
 import '../../../../core/widgets/loading_fixtures.dart';
+import '../../../../core/widgets/product_spotlight_stage.dart';
 import '../widgets/related_products_section.dart';
 import '../../../../router/routes.dart';
 import '../../../virtual_tryon/domain/tryon_quota.dart';
@@ -2405,14 +2406,15 @@ class _FullscreenGalleryPageState extends State<_FullscreenGalleryPage> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppColors.isDark;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: const SystemUiOverlayStyle(
+      value: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.dark,
-        statusBarBrightness: Brightness.light,
+        statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+        statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
       ),
       child: Scaffold(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.background,
         body: SafeArea(
           child: Stack(
             children: [
@@ -2421,19 +2423,38 @@ class _FullscreenGalleryPageState extends State<_FullscreenGalleryPage> {
                 itemCount: widget.images.length,
                 onPageChanged: (i) => setState(() => _index = i),
                 itemBuilder: (context, index) {
+                  final path = widget.images[index].filePath;
                   return Container(
                     decoration: BoxDecoration(
                       gradient: ProductDetailsDesign.studioGradient,
                     ),
-                    child: InteractiveViewer(
-                      maxScale: GalleryViewerDesign.maxZoom,
-                      child: Center(
+                    child: ProductSpotlightStage(
+                      imageUrl: path,
+                      mountStyle: SpotlightMountStyle.leftWall,
+                      fixtureTopOffset: 56,
+                      fixtureLeftOffset: 0,
+                      fixtureScale: 1.28,
+                      shadowBuilder: (_) => Center(
                         child: AppNetworkImage(
-                          widget.images[index].filePath,
+                          path,
                           fit: BoxFit.contain,
                           width: double.infinity,
                           height: double.infinity,
+                          cacheWidth: 140,
                           contentPadding: const EdgeInsets.all(AppSpacing.lg),
+                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                        ),
+                      ),
+                      child: InteractiveViewer(
+                        maxScale: GalleryViewerDesign.maxZoom,
+                        child: Center(
+                          child: AppNetworkImage(
+                            path,
+                            fit: BoxFit.contain,
+                            width: double.infinity,
+                            height: double.infinity,
+                            contentPadding: const EdgeInsets.all(AppSpacing.lg),
+                          ),
                         ),
                       ),
                     ),
@@ -2540,8 +2561,8 @@ class _HeroGallerySliverDelegate extends SliverPersistentHeaderDelegate {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // Full-bleed product image positioned cleanly below the top icons;
-          // moves smoothly upward and gently shrinks as the user scrolls down.
+          // Full-bleed studio stage stays 100% full screen width even while
+          // scrolling; only the garment & cast shadow parallax-shrink inside it.
           ClipRect(
             child: OverflowBox(
               alignment: Alignment.topCenter,
@@ -2549,57 +2570,79 @@ class _HeroGallerySliverDelegate extends SliverPersistentHeaderDelegate {
               maxHeight: maxExtent,
               child: SizedBox(
                 height: maxExtent,
-                child: Transform.translate(
-                  offset: Offset(0, -shrinkOffset * 0.48),
-                  child: Transform.scale(
-                    scale: imageScale,
-                    alignment: Alignment.center,
-                    child: Opacity(
-                      opacity: imageOpacity,
-                      child: product.images.isNotEmpty
-                          ? PageView.builder(
-                              controller: galleryController,
-                              itemCount: product.images.length,
-                              onPageChanged: onPageChanged,
-                              itemBuilder: (context, index) {
-                                final img = product.images[index];
-                                return GestureDetector(
-                                  onTap: AppHaptics.action(
-                                    () => onOpenFullscreen(index),
+                child: product.images.isNotEmpty
+                    ? PageView.builder(
+                        controller: galleryController,
+                        itemCount: product.images.length,
+                        onPageChanged: onPageChanged,
+                        itemBuilder: (context, index) {
+                          final img = product.images[index];
+                          final galleryPadding = EdgeInsets.fromLTRB(
+                            AppSpacing.lg,
+                            minExtent + 8,
+                            AppSpacing.lg,
+                            ProductDetailsDesign.contentOverlap + 18,
+                          );
+                          return ProductSpotlightStage(
+                            imageUrl: img.filePath,
+                            mountStyle: SpotlightMountStyle.leftWall,
+                            fixtureTopOffset: minExtent + 4,
+                            fixtureLeftOffset: 0,
+                            fixtureScale: 1.24,
+                            fixtureOpacity: controlsOpacity,
+                            contentTranslateY: -shrinkOffset * 0.48,
+                            contentScale: imageScale,
+                            contentOpacity: imageOpacity,
+                            shadowBuilder: (_) => AppNetworkImage(
+                              img.filePath,
+                              fit: ProductDetailsDesign.galleryImageFit,
+                              width: double.infinity,
+                              height: double.infinity,
+                              cacheWidth: 140,
+                              contentPadding: galleryPadding,
+                              errorBuilder: (_, _, _) =>
+                                  const SizedBox.shrink(),
+                            ),
+                            child: GestureDetector(
+                              onTap: AppHaptics.action(
+                                () => onOpenFullscreen(index),
+                              ),
+                              behavior: HitTestBehavior.opaque,
+                              child: AppNetworkImage(
+                                img.filePath,
+                                fit: ProductDetailsDesign.galleryImageFit,
+                                width: double.infinity,
+                                height: double.infinity,
+                                contentPadding: galleryPadding,
+                                errorBuilder: (_, _, _) => Center(
+                                  child: Icon(
+                                    AppIcons.garment,
+                                    size: 48,
+                                    color: AppColors.iconMuted,
                                   ),
-                                  behavior: HitTestBehavior.opaque,
-                                  child: AppNetworkImage(
-                                    img.filePath,
-                                    fit: ProductDetailsDesign.galleryImageFit,
-                                    width: double.infinity,
-                                    height: double.infinity,
-                                    contentPadding: EdgeInsets.fromLTRB(
-                                      AppSpacing.lg,
-                                      minExtent + 8,
-                                      AppSpacing.lg,
-                                      ProductDetailsDesign.contentOverlap + 18,
-                                    ),
-                                    errorBuilder: (_, _, _) => Center(
-                                      child: Icon(
-                                        AppIcons.garment,
-                                        size: 48,
-                                        color: AppColors.iconMuted,
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              },
-                            )
-                          : Center(
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      )
+                    : Transform.translate(
+                        offset: Offset(0, -shrinkOffset * 0.48),
+                        child: Transform.scale(
+                          scale: imageScale,
+                          alignment: Alignment.center,
+                          child: Opacity(
+                            opacity: imageOpacity,
+                            child: Center(
                               child: Icon(
                                 AppIcons.garment,
                                 size: 54,
                                 color: AppColors.iconMuted,
                               ),
                             ),
-                    ),
-                  ),
-                ),
+                          ),
+                        ),
+                      ),
               ),
             ),
           ),

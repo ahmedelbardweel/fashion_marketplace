@@ -231,6 +231,16 @@ class _QuickTalkBodyState extends State<_QuickTalkBody>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // Single ultra-clean compact row: Mic + Text + Mute + Close
+              if (_controller.voiceNotice != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  child: Text(
+                    _controller.voiceNotice!,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
               Row(
                 children: [
                   _LightweightMicButton(
