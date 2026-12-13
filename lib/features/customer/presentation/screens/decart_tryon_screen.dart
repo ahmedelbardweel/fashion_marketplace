@@ -615,7 +615,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
       useSafeArea: true,
       backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(SheetDesign.topRadius)),
       ),
       builder: (sheetContext) => SafeArea(
         top: true,
@@ -673,7 +673,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
       useSafeArea: true,
       backgroundColor: const Color(0xFF121212),
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(SheetDesign.topRadius)),
       ),
       builder: (sheetContext) {
         final zoneColor = Color(activeZone.colorHex);

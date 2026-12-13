@@ -115,7 +115,7 @@ class _InteractiveBodyZoneSelectorState
       useSafeArea: true,
       backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(SheetDesign.topRadius)),
       ),
       builder: (context) => SafeArea(
         top: true,

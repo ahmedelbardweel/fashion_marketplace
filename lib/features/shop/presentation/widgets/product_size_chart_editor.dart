@@ -67,7 +67,7 @@ class ProductSizeChartEditor extends StatelessWidget {
                   useSafeArea: true,
                   shape: const RoundedRectangleBorder(
                     borderRadius: BorderRadius.vertical(
-                      top: Radius.circular(24),
+                      top: Radius.circular(SheetDesign.topRadius),
                     ),
                   ),
                   builder: (_) => SafeArea(

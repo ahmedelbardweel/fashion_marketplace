@@ -198,6 +198,24 @@ final appLocaleProvider =
 });
 
 /// Material theme wiring. Every value comes from app_design.dart.
+class _InstantPageTransitionsBuilder extends PageTransitionsBuilder {
+  const _InstantPageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (animation.status == AnimationStatus.reverse) {
+      return const SizedBox.shrink();
+    }
+    return child;
+  }
+}
+
 class AppTheme {
   AppTheme._();
 
@@ -269,6 +287,16 @@ class AppTheme {
       brightness: brightness,
       scaffoldBackgroundColor: AppColors.background,
       splashFactory: InkSparkle.splashFactory,
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: _InstantPageTransitionsBuilder(),
+          TargetPlatform.iOS: _InstantPageTransitionsBuilder(),
+          TargetPlatform.macOS: _InstantPageTransitionsBuilder(),
+          TargetPlatform.windows: _InstantPageTransitionsBuilder(),
+          TargetPlatform.linux: _InstantPageTransitionsBuilder(),
+          TargetPlatform.fuchsia: _InstantPageTransitionsBuilder(),
+        },
+      ),
       colorScheme: scheme,
       textTheme: textTheme,
       iconTheme: IconThemeData(color: AppColors.icon, size: 24),

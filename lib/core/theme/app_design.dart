@@ -470,7 +470,7 @@ class AppRadii {
   static const double dialog = 20;
 
   /// حواف أعلى النافذة السفلية.
-  static const double bottomSheet = 24;
+  static const double bottomSheet = 8;
 
   /// حواف حقول الإدخال.
   static const double input = 14;
@@ -607,7 +607,7 @@ abstract final class AppBarDesign {
 abstract final class BottomNavDesign {
   static Color get background => AppColors.white;
   static Color get borderColor => AppColors.border;
-  static const double topRadius = 26;
+  static const double topRadius = 8;
   static const double height = 68;
   static const double iconSize = 22;
   static Color get selectedIcon => AppColors.icon;
@@ -635,9 +635,9 @@ abstract final class BottomNavDesign {
   static const double floatingIconSize = 21;
   static const double floatingLabelSize = 10.5;
   static Color get floatingSurface =>
-      AppColors.isDark ? const Color(0xD1222225) : const Color(0xD9EAEAEF);
+      AppColors.isDark ? const Color(0xF7000000) : const Color(0xF7FFFFFF);
   static Color get floatingBorder =>
-      AppColors.isDark ? const Color(0x8838383D) : const Color(0x99D8D8DE);
+      AppColors.isDark ? const Color(0xCC262629) : const Color(0xE6DCDCE2);
 }
 
 // -----------------------------------------------------------------------------

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
@@ -11,6 +12,7 @@ import '../ai/assistant_quick_overlay.dart';
 import '../theme/app_design.dart';
 import '../utils/app_haptics.dart';
 import 'app_ui_scale.dart';
+import 'auto_hide_bars_scaffold.dart';
 
 /// Descriptor for a single tab inside [LiquidGlassBottomNav].
 class LiquidGlassNavItem {
@@ -259,17 +261,39 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
   Widget build(BuildContext context) {
     final isRtl = Directionality.of(context) == TextDirection.rtl;
     final isDark = AppColors.isDark;
+    final expand = BottomNavScrollCollapseScope.of(context).clamp(0.0, 1.0);
+    final labelFactor = ((expand - 0.15) / 0.85).clamp(0.0, 1.0);
     final denseTabs = widget.items.length >= 6;
-    final horizontalMargin = denseTabs ? 10.0 : 14.0;
+    final expandedHorizontalMargin = denseTabs ? 10.0 : 14.0;
     final labelSize = denseTabs ? 10.0 : 11.0;
-    final iconSize = denseTabs ? 20.5 : 22.0;
+
+    // Smoothly morph between full height (62) + regular icons and compact
+    // icon-only bar (42) docked low & squeezed toward the center while scrolling.
+    const compactHeight = 42.0;
+    const compactGap = 6.0;
+    final barHeight = ui.lerpDouble(
+      compactHeight,
+      BottomNavDesign.floatingHeight,
+      expand,
+    )!;
+    final barRadius = barHeight / 2.0;
+    final expandedIconSize = denseTabs ? 20.5 : 22.0;
+    final compactIconSize = denseTabs ? 17.5 : 18.5;
+    final iconSize = ui.lerpDouble(compactIconSize, expandedIconSize, expand)!;
+    final topPad = ui.lerpDouble(2.0, 6.0, expand)!;
+    final bottomMargin = ui.lerpDouble(
+      4.0,
+      BottomNavDesign.floatingBottomMargin,
+      expand,
+    )!;
+    final gap = ui.lerpDouble(compactGap, 8.0, expand)!;
 
     final surfaceColor = BottomNavDesign.floatingSurface;
     final borderColor = BottomNavDesign.floatingBorder;
     final barShadow = <BoxShadow>[
       BoxShadow(
-        color: Colors.black.withValues(alpha: isDark ? 0.36 : 0.08),
-        blurRadius: isDark ? 18 : 14,
+        color: Colors.black.withValues(alpha: isDark ? 0.50 : 0.12),
+        blurRadius: isDark ? 20 : 18,
         offset: const Offset(0, 6),
       ),
     ];
@@ -299,74 +323,101 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
     final indicatorListenable = Listenable.merge([_pos, _velocity, _lift]);
 
     return AppUiUnscaledBox(
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            horizontalMargin,
-            6,
-            horizontalMargin,
-            BottomNavDesign.floatingBottomMargin,
-          ),
-          child: SizedBox(
-            height: BottomNavDesign.floatingHeight,
-            child: LayoutBuilder(
-              builder: (context, outerConstraints) {
-                final circleSize = outerConstraints.maxWidth < 360
-                    ? 54.0
-                    : BottomNavDesign.floatingHeight;
-                const gap = 8.0;
+      child: Builder(
+        builder: (unscaledCtx) {
+          final safeBottom = MediaQuery.paddingOf(unscaledCtx).bottom;
+          final screenWidth = MediaQuery.sizeOf(unscaledCtx).width;
 
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    // ── Main Floating Solid Gray Tab Pill ────────────────────
-                    Expanded(
-                      child: SizedBox(
-                        height: BottomNavDesign.floatingHeight,
-                        child: LayoutBuilder(
-                          builder: (context, constraints) {
-                            final trackWidth = constraints.maxWidth - 8.0;
-                            final slotWidth = trackWidth / widget.items.length;
-                            final trackHeight = constraints.maxHeight - 8.0;
-                            _trackWidth = trackWidth;
+          // Pull the compact bar inward toward the center so icon gaps stay
+          // tight and balanced instead of stretching edge-to-edge.
+          final compactSlotWidth = denseTabs ? 40.0 : 44.0;
+          final targetCompactRowWidth =
+              (widget.items.length * compactSlotWidth) +
+              8.0 +
+              (widget.showAssistantButton ? (compactHeight + compactGap) : 0.0);
+          final compactHorizontalMargin = math.max(
+            expandedHorizontalMargin,
+            (screenWidth - targetCompactRowWidth) / 2.0,
+          );
+          final horizontalMargin = ui.lerpDouble(
+            compactHorizontalMargin,
+            expandedHorizontalMargin,
+            expand,
+          )!;
 
-                            return Listener(
-                              onPointerDown: (e) =>
-                                  _handlePointerDown(e, isRtl),
-                              onPointerUp: (_) => _handlePointerUpOrCancel(),
-                              onPointerCancel: (_) =>
-                                  _handlePointerUpOrCancel(),
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onHorizontalDragStart: (d) =>
-                                    _handleDragStart(d, isRtl),
-                                onHorizontalDragUpdate: (d) =>
-                                    _handleDragUpdate(d, isRtl),
-                                onHorizontalDragEnd: (d) =>
-                                    _handleDragEnd(d, isRtl),
-                                onHorizontalDragCancel: _handleDragCancel,
-                                child: Stack(
-                                  clipBehavior: Clip.none,
-                                  children: [
-                                    // 1) Solid gray floating capsule (no outer blur/glass)
-                                    Positioned.fill(
-                                      child: RepaintBoundary(
-                                        child: DecoratedBox(
-                                          decoration: BoxDecoration(
-                                            color: surfaceColor,
-                                            borderRadius: BorderRadius.circular(
-                                              BottomNavDesign.floatingRadius,
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              horizontalMargin,
+              topPad,
+              horizontalMargin,
+              safeBottom + bottomMargin,
+            ),
+            child: SizedBox(
+              height: barHeight,
+              child: LayoutBuilder(
+                builder: (context, outerConstraints) {
+                  final expandedCircle =
+                      (screenWidth - expandedHorizontalMargin * 2) < 360
+                      ? 54.0
+                      : BottomNavDesign.floatingHeight;
+                  final circleSize = ui.lerpDouble(
+                    compactHeight,
+                    expandedCircle,
+                    expand,
+                  )!;
+
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      // ── Main Floating Solid Gray Tab Pill ──────────────────
+                      Expanded(
+                        child: SizedBox(
+                          height: barHeight,
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              final trackWidth = constraints.maxWidth - 8.0;
+                              final slotWidth =
+                                  trackWidth / widget.items.length;
+                              final trackHeight = constraints.maxHeight - 8.0;
+                              _trackWidth = trackWidth;
+
+                              return Listener(
+                                onPointerDown: (e) =>
+                                    _handlePointerDown(e, isRtl),
+                                onPointerUp: (_) => _handlePointerUpOrCancel(),
+                                onPointerCancel: (_) =>
+                                    _handlePointerUpOrCancel(),
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onHorizontalDragStart: (d) =>
+                                      _handleDragStart(d, isRtl),
+                                  onHorizontalDragUpdate: (d) =>
+                                      _handleDragUpdate(d, isRtl),
+                                  onHorizontalDragEnd: (d) =>
+                                      _handleDragEnd(d, isRtl),
+                                  onHorizontalDragCancel: _handleDragCancel,
+                                  child: Stack(
+                                    clipBehavior: Clip.none,
+                                    children: [
+                                      // 1) Solid gray floating capsule
+                                      Positioned.fill(
+                                        child: RepaintBoundary(
+                                          child: DecoratedBox(
+                                            decoration: BoxDecoration(
+                                              color: surfaceColor,
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                    barRadius,
+                                                  ),
+                                              border: Border.all(
+                                                color: borderColor,
+                                                width: 1.0,
+                                              ),
+                                              boxShadow: barShadow,
                                             ),
-                                            border: Border.all(
-                                              color: borderColor,
-                                              width: 1.0,
-                                            ),
-                                            boxShadow: barShadow,
                                           ),
                                         ),
                                       ),
-                                    ),
 
                                     // 2) Uniform borderless sliding pill
                                     Positioned.fill(
@@ -461,6 +512,8 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
                                                             : 0.0,
                                                         iconSize: iconSize,
                                                         labelSize: labelSize,
+                                                        labelFactor:
+                                                            labelFactor,
                                                         onTap: () =>
                                                             _handleTabTap(i),
                                                       ),
@@ -540,9 +593,11 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
 
                     // ── Detached Solid Gray AI Assistant Circle ────────────
                     if (widget.showAssistantButton) ...[
-                      const SizedBox(width: gap),
+                      SizedBox(width: gap),
                       _DetachedGlassAssistantButton(
                         size: circleSize,
+                        expand: expand,
+                        labelFactor: labelFactor,
                         isDark: isDark,
                         isRtl: isRtl,
                         horizontalMargin: horizontalMargin,
@@ -553,7 +608,8 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
               },
             ),
           ),
-        ),
+        );
+        },
       ),
     );
   }
@@ -565,12 +621,16 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
 class _DetachedGlassAssistantButton extends StatefulWidget {
   const _DetachedGlassAssistantButton({
     required this.size,
+    required this.expand,
+    required this.labelFactor,
     required this.isDark,
     required this.isRtl,
     required this.horizontalMargin,
   });
 
   final double size;
+  final double expand;
+  final double labelFactor;
   final bool isDark;
   final bool isRtl;
   final double horizontalMargin;
@@ -689,9 +749,9 @@ class _DetachedGlassAssistantButtonState
                   boxShadow: [
                     BoxShadow(
                       color: Colors.black.withValues(
-                        alpha: widget.isDark ? 0.36 : 0.08,
+                        alpha: widget.isDark ? 0.50 : 0.12,
                       ),
-                      blurRadius: widget.isDark ? 18 : 14,
+                      blurRadius: widget.isDark ? 20 : 18,
                       offset: const Offset(0, 6),
                     ),
                   ],
@@ -703,9 +763,9 @@ class _DetachedGlassAssistantButtonState
                   ),
                   child: Center(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: ui.lerpDouble(4, 8, widget.expand)!,
+                        vertical: ui.lerpDouble(2, 4, widget.expand)!,
                       ),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -716,7 +776,7 @@ class _DetachedGlassAssistantButtonState
                               isVerifying
                                   ? AppIcons.check
                                   : AppIcons.download,
-                              size: 22,
+                              size: ui.lerpDouble(18, 22, widget.expand)!,
                               color: AppColors.text,
                             )
                           else
@@ -724,30 +784,43 @@ class _DetachedGlassAssistantButtonState
                               active
                                   ? AppIcons.voiceAiActive
                                   : AppIcons.voiceAi,
-                              size: 26,
+                              size: ui.lerpDouble(20, 26, widget.expand)!,
                               color: active
                                   ? AppColors.text
                                   : AppColors.iconMuted,
                             ),
-                          const SizedBox(height: 1.5),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              assistantLabel,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: active
-                                    ? BottomNavDesign.selectedWeight
-                                    : BottomNavDesign.unselectedWeight,
-                                color: active
-                                    ? AppColors.text
-                                    : AppColors.textMuted,
-                                height: 1.05,
+                          if (widget.labelFactor > 0.02)
+                            ClipRect(
+                              child: Align(
+                                alignment: Alignment.topCenter,
+                                heightFactor: widget.labelFactor,
+                                child: Opacity(
+                                  opacity: widget.labelFactor,
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(top: 1.5),
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        assistantLabel,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: active
+                                              ? BottomNavDesign.selectedWeight
+                                              : BottomNavDesign
+                                                    .unselectedWeight,
+                                          color: active
+                                              ? AppColors.text
+                                              : AppColors.textMuted,
+                                          height: 1.05,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
                         ],
                       ),
                     ),
@@ -783,6 +856,7 @@ class _LiquidGlassTabSlot extends StatelessWidget {
     required this.liftAmount,
     required this.iconSize,
     required this.labelSize,
+    required this.labelFactor,
     required this.onTap,
   });
 
@@ -791,6 +865,7 @@ class _LiquidGlassTabSlot extends StatelessWidget {
   final double liftAmount;
   final double iconSize;
   final double labelSize;
+  final double labelFactor;
   final VoidCallback onTap;
 
   @override
@@ -808,7 +883,10 @@ class _LiquidGlassTabSlot extends StatelessWidget {
           child: Transform.scale(
             scale: scale,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 7.0, vertical: 5.0),
+              padding: EdgeInsets.symmetric(
+                horizontal: ui.lerpDouble(4.0, 7.0, labelFactor)!,
+                vertical: ui.lerpDouble(2.0, 5.0, labelFactor)!,
+              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -853,23 +931,35 @@ class _LiquidGlassTabSlot extends StatelessWidget {
                         ),
                     ],
                   ),
-                  const SizedBox(height: 2),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      AppLang.tr(item.label),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: labelSize,
-                        color: labelColor,
-                        fontWeight: selected
-                            ? BottomNavDesign.selectedWeight
-                            : BottomNavDesign.unselectedWeight,
-                        height: 1.1,
+                  if (labelFactor > 0.02)
+                    ClipRect(
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        heightFactor: labelFactor,
+                        child: Opacity(
+                          opacity: labelFactor,
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                AppLang.tr(item.label),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: labelSize,
+                                  color: labelColor,
+                                  fontWeight: selected
+                                      ? BottomNavDesign.selectedWeight
+                                      : BottomNavDesign.unselectedWeight,
+                                  height: 1.1,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ),

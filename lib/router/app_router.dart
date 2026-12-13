@@ -65,6 +65,9 @@ import 'shop_sign_in_gate.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
 
+Page<void> _instantTabPage(GoRouterState state, Widget child) =>
+    NoTransitionPage<void>(key: state.pageKey, child: child);
+
 class GoRouterRefresh extends ChangeNotifier {
   GoRouterRefresh(Ref ref) {
     ref.listen<AuthSessionState>(
@@ -128,237 +131,300 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: AppRoutes.onboarding,
-        builder: (context, state) => const OnboardingScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const OnboardingScreen()),
       ),
       GoRoute(
         path: AppRoutes.login,
-        builder: (context, state) => const ShopSignInGate(child: LoginScreen()),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const ShopSignInGate(child: LoginScreen())),
       ),
       GoRoute(
         path: AppRoutes.register,
-        builder: (context, state) =>
-            const ShopSignInGate(child: RegisterChoiceScreen()),
+        pageBuilder: (context, state) => _instantTabPage(
+          state,
+          const ShopSignInGate(child: RegisterChoiceScreen()),
+        ),
       ),
       GoRoute(
         path: AppRoutes.registerCustomer,
-        builder: (context, state) =>
-            const ShopSignInGate(child: RegisterCustomerScreen()),
+        pageBuilder: (context, state) => _instantTabPage(
+          state,
+          const ShopSignInGate(child: RegisterCustomerScreen()),
+        ),
       ),
       GoRoute(
         path: AppRoutes.registerShop,
-        builder: (context, state) =>
-            const ShopSignInGate(child: RegisterShopScreen()),
+        pageBuilder: (context, state) => _instantTabPage(
+          state,
+          const ShopSignInGate(child: RegisterShopScreen()),
+        ),
       ),
       GoRoute(
         path: AppRoutes.verifyEmail,
-        builder: (context, state) => ShopSignInGate(
-          child: VerifyEmailOtpScreen(
-            email: state.uri.queryParameters['email'] ?? '',
-            isLogin: state.uri.queryParameters['mode'] == 'login',
+        pageBuilder: (context, state) => _instantTabPage(
+          state,
+          ShopSignInGate(
+            child: VerifyEmailOtpScreen(
+              email: state.uri.queryParameters['email'] ?? '',
+              isLogin: state.uri.queryParameters['mode'] == 'login',
+            ),
           ),
         ),
       ),
       GoRoute(
         path: AppRoutes.adminHome,
-        builder: (context, state) => const AdminDashboardScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const AdminDashboardScreen()),
       ),
       GoRoute(
         path: AppRoutes.adminStats,
-        builder: (context, state) => const AdminStatsScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const AdminStatsScreen()),
       ),
       GoRoute(
         path: AppRoutes.adminShopApplications,
-        builder: (context, state) => const AdminShopApplicationsScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const AdminShopApplicationsScreen()),
       ),
       GoRoute(
         path: AppRoutes.adminShopReview,
-        builder: (context, state) =>
-            AdminShopReviewScreen(shopId: state.pathParameters['shopId']!),
+        pageBuilder: (context, state) => _instantTabPage(
+          state,
+          AdminShopReviewScreen(shopId: state.pathParameters['shopId']!),
+        ),
       ),
       GoRoute(
         path: AppRoutes.adminShopsManage,
-        builder: (context, state) => const AdminShopsManageScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const AdminShopsManageScreen()),
       ),
       GoRoute(
         path: AppRoutes.adminCategories,
-        builder: (context, state) => const AdminCategoriesScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const AdminCategoriesScreen()),
       ),
       GoRoute(
         path: AppRoutes.adminProducts,
-        builder: (context, state) => const AdminProductsScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const AdminProductsScreen()),
       ),
       GoRoute(
         path: AppRoutes.adminUsers,
-        builder: (context, state) => const AdminUsersScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const AdminUsersScreen()),
       ),
       GoRoute(
         path: AppRoutes.adminOrders,
-        builder: (context, state) => const AdminOrdersScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const AdminOrdersScreen()),
       ),
       GoRoute(
         path: AppRoutes.adminBanners,
-        builder: (context, state) => const AdminBannersScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const AdminBannersScreen()),
       ),
       GoRoute(
         path: AppRoutes.adminNotifications,
-        builder: (context, state) => const AdminNotificationsScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const AdminNotificationsScreen()),
       ),
       GoRoute(
         path: AppRoutes.adminReports,
-        builder: (context, state) => const AdminReportsScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const AdminReportsScreen()),
       ),
       GoRoute(
         path: AppRoutes.adminRegions,
-        builder: (context, state) => const AdminRegionsScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const AdminRegionsScreen()),
       ),
       GoRoute(
         path: AppRoutes.adminPaymentMethods,
-        builder: (context, state) => const AdminPaymentMethodsScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const AdminPaymentMethodsScreen()),
       ),
       GoRoute(
         path: AppRoutes.adminSubscriptionPlans,
-        builder: (context, state) => const AdminSubscriptionPlansScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const AdminSubscriptionPlansScreen()),
       ),
       GoRoute(
         path: AppRoutes.adminRevenue,
-        builder: (context, state) => const AdminRevenueScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const AdminRevenueScreen()),
       ),
       GoRoute(
         path: AppRoutes.adminSettings,
-        builder: (context, state) => const AdminSettingsScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const AdminSettingsScreen()),
       ),
       GoRoute(
         path: AppRoutes.shopHome,
-        builder: (context, state) => const ShopDashboardScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const ShopDashboardScreen()),
       ),
       GoRoute(
         path: AppRoutes.shopCompleteProfile,
-        builder: (context, state) => const ShopCompleteProfileScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const ShopCompleteProfileScreen()),
       ),
       GoRoute(
         path: AppRoutes.shopStatus,
-        builder: (context, state) => const ShopApplicationStatusScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const ShopApplicationStatusScreen()),
       ),
       GoRoute(
         path: AppRoutes.shopProducts,
-        builder: (context, state) => const ShopProductsScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const ShopProductsScreen()),
       ),
       GoRoute(
         path: AppRoutes.shopOffers,
-        builder: (context, state) => const ShopOffersScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const ShopOffersScreen()),
       ),
       GoRoute(
         path: AppRoutes.shopBanners,
-        builder: (context, state) => const ShopBannersScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const ShopBannersScreen()),
       ),
       GoRoute(
         path: AppRoutes.shopProductForm,
-        builder: (context, state) => const ShopProductFormScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const ShopProductFormScreen()),
       ),
       GoRoute(
         path: AppRoutes.shopProductEdit,
-        builder: (context, state) =>
-            ShopProductFormScreen(productId: state.pathParameters['productId']),
+        pageBuilder: (context, state) => _instantTabPage(
+          state,
+          ShopProductFormScreen(productId: state.pathParameters['productId']),
+        ),
       ),
       GoRoute(
         path: AppRoutes.shopOrders,
-        builder: (context, state) => const ShopOrdersScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const ShopOrdersScreen()),
       ),
       GoRoute(
         path: AppRoutes.shopOrderDetails,
-        builder: (context, state) => ShopOrderDetailsScreen(
-          orderId: state.pathParameters['orderId'] ?? '',
+        pageBuilder: (context, state) => _instantTabPage(
+          state,
+          ShopOrderDetailsScreen(orderId: state.pathParameters['orderId'] ?? ''),
         ),
       ),
       GoRoute(
         path: AppRoutes.shopSales,
-        builder: (context, state) => const ShopSalesScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const ShopSalesScreen()),
       ),
       GoRoute(
         path: AppRoutes.shopNotifications,
-        builder: (context, state) => const ShopNotificationsScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const ShopNotificationsScreen()),
       ),
       GoRoute(
         path: AppRoutes.shopProfile,
-        builder: (context, state) => const ShopProfileScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const ShopProfileScreen()),
       ),
       // Customer Routes
       GoRoute(
         path: AppRoutes.customerHome,
-        builder: (context, state) => const CustomerDashboardScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const CustomerDashboardScreen()),
       ),
       GoRoute(
         path: AppRoutes.customerCompleteProfile,
-        builder: (context, state) => const CustomerCompleteProfileScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const CustomerCompleteProfileScreen()),
       ),
       GoRoute(
         path: AppRoutes.customerCatalog,
-        builder: (context, state) => const CustomerCatalogScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const CustomerCatalogScreen()),
       ),
       GoRoute(
         path: AppRoutes.customerOffers,
-        builder: (context, state) => const CustomerOffersScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const CustomerOffersScreen()),
       ),
       GoRoute(
         path: AppRoutes.customerShops,
-        builder: (context, state) => const CustomerShopsScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const CustomerShopsScreen()),
       ),
       GoRoute(
         path: AppRoutes.customerShopProfile,
-        builder: (context, state) => ShopPublicProfileScreen(
-          shopId: state.pathParameters['shopId'] ?? '',
+        pageBuilder: (context, state) => _instantTabPage(
+          state,
+          ShopPublicProfileScreen(shopId: state.pathParameters['shopId'] ?? ''),
         ),
       ),
       GoRoute(
         path: AppRoutes.customerProductDetails,
-        builder: (context, state) => ProductDetailsScreen(
-          productId: state.pathParameters['productId'] ?? '',
+        pageBuilder: (context, state) => _instantTabPage(
+          state,
+          ProductDetailsScreen(
+            productId: state.pathParameters['productId'] ?? '',
+          ),
         ),
       ),
       GoRoute(
         path: AppRoutes.customerArTryon,
-        builder: (context, state) => DecartTryonScreen(
-          productId: state.pathParameters['productId'] ?? '',
+        pageBuilder: (context, state) => _instantTabPage(
+          state,
+          DecartTryonScreen(productId: state.pathParameters['productId'] ?? ''),
         ),
       ),
       GoRoute(
         path: AppRoutes.customerRealtimeTryon,
-        builder: (context, state) => DecartTryonScreen(
-          productId: state.pathParameters['productId'] ?? '',
+        pageBuilder: (context, state) => _instantTabPage(
+          state,
+          DecartTryonScreen(productId: state.pathParameters['productId'] ?? ''),
         ),
       ),
       GoRoute(
         path: AppRoutes.customerFavorites,
-        builder: (context, state) => const CustomerFavoritesScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const CustomerFavoritesScreen()),
       ),
       GoRoute(
         path: AppRoutes.customerCompare,
-        builder: (context, state) => const ProductComparisonScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const ProductComparisonScreen()),
       ),
       GoRoute(
         path: AppRoutes.customerCart,
-        builder: (context, state) => const CartScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const CartScreen()),
       ),
       GoRoute(
         path: AppRoutes.customerCheckout,
-        builder: (context, state) => const CheckoutScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const CheckoutScreen()),
       ),
       GoRoute(
         path: AppRoutes.customerOrders,
-        builder: (context, state) => const CustomerOrdersScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const CustomerOrdersScreen()),
       ),
       GoRoute(
         path: AppRoutes.customerOrderDetails,
-        builder: (context, state) =>
-            OrderDetailsScreen(orderId: state.pathParameters['orderId'] ?? ''),
+        pageBuilder: (context, state) => _instantTabPage(
+          state,
+          OrderDetailsScreen(orderId: state.pathParameters['orderId'] ?? ''),
+        ),
       ),
       GoRoute(
         path: AppRoutes.customerProfile,
-        builder: (context, state) => const CustomerProfileScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const CustomerProfileScreen()),
       ),
       GoRoute(
         path: AppRoutes.customerNotifications,
-        builder: (context, state) => const CustomerNotificationsScreen(),
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const CustomerNotificationsScreen()),
       ),
     ],
   );

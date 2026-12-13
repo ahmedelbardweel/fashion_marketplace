@@ -56,6 +56,30 @@ class HeroTopBarOverlayScope extends InheritedWidget {
       oldWidget.solidness != solidness || oldWidget.active != active;
 }
 
+/// Broadcasts the floating bottom navigation bar's scroll-driven expansion
+/// (`1.0` = full height with labels & regular icons, `0.0` = ultra-compact
+/// icon-only bar docked low at the bottom edge while scrolling down).
+class BottomNavScrollCollapseScope extends InheritedWidget {
+  const BottomNavScrollCollapseScope({
+    super.key,
+    required this.expansion,
+    required super.child,
+  });
+
+  /// `1.0` = expanded, `0.0` = compact icon-only.
+  final double expansion;
+
+  static double of(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<BottomNavScrollCollapseScope>()
+          ?.expansion ??
+      1.0;
+
+  @override
+  bool updateShouldNotify(BottomNavScrollCollapseScope oldWidget) =>
+      oldWidget.expansion != expansion;
+}
+
 class AutoHideBarsScaffold extends StatefulWidget {
   const AutoHideBarsScaffold({
     super.key,
@@ -475,27 +499,13 @@ class _AutoHideBarsScaffoldState extends State<AutoHideBarsScaffold>
             if (!hasAnyBottom) {
               bottomOverlay = const SizedBox.shrink();
             } else if (isFloatingBottom) {
-              if (t < 0.02) {
-                // Unmount shaders completely while hidden during scroll.
-                bottomOverlay = const SizedBox.shrink();
-              } else if (t >= 0.999) {
-                // Zero wrapper layers at rest so Impeller BackdropFilter /
-                // LiquidGlass shaders sample the real backdrop cleanly.
-                bottomOverlay = widget.bottomBar!;
-              } else {
-                final slideDistance =
-                    BottomNavDesign.floatingHeight +
-                    bottomInset +
-                    BottomNavDesign.floatingBottomMargin +
-                    24.0;
-                bottomOverlay = IgnorePointer(
-                  ignoring: t < 0.08,
-                  child: Transform.translate(
-                    offset: Offset(0, (1.0 - t) * slideDistance),
-                    child: widget.bottomBar!,
-                  ),
-                );
-              }
+              // Keep the floating bottom nav visible while scrolling: smoothly
+              // morphs into a compact icon-only bar docked near the bottom edge
+              // instead of disappearing completely.
+              bottomOverlay = BottomNavScrollCollapseScope(
+                expansion: t,
+                child: widget.bottomBar!,
+              );
             } else {
               bottomOverlay = Column(
                 mainAxisSize: MainAxisSize.min,
