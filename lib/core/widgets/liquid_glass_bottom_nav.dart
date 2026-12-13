@@ -290,13 +290,6 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
 
     final surfaceColor = BottomNavDesign.floatingSurface;
     final borderColor = BottomNavDesign.floatingBorder;
-    final barShadow = <BoxShadow>[
-      BoxShadow(
-        color: Colors.black.withValues(alpha: isDark ? 0.50 : 0.12),
-        blurRadius: isDark ? 20 : 18,
-        offset: const Offset(0, 6),
-      ),
-    ];
 
     // Pure transparent optical refraction lens (glassColor alpha = 0 so
     // GlassEffect never paints a milky-white edge ring in Dark Mode).
@@ -413,7 +406,6 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
                                                 color: borderColor,
                                                 width: 1.0,
                                               ),
-                                              boxShadow: barShadow,
                                             ),
                                           ),
                                         ),
@@ -746,15 +738,6 @@ class _DetachedGlassAssistantButtonState
                     color: BottomNavDesign.floatingBorder,
                     width: 1.0,
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(
-                        alpha: widget.isDark ? 0.50 : 0.12,
-                      ),
-                      blurRadius: widget.isDark ? 20 : 18,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
                 ),
                 child: DecoratedBox(
                   decoration: BoxDecoration(
