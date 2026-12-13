@@ -12,10 +12,9 @@ import '../../../../core/widgets/app_button.dart';
 import '../../../../router/routes.dart';
 import '../providers/auth_provider.dart';
 
-/// Ultra-minimal 3-step first-launch personalization:
-/// 1) هل أنت رجل أم امرأة؟ (Men's Blue / Women's Pink)
-/// 2) اختر اللغة (العربية / English)
-/// 3) اختر المظهر (فاتح / داكن)
+/// Ultra-minimal 2-step first-launch personalization:
+/// 1) اختر اللغة (العربية / English)
+/// 2) اختر المظهر (فاتح / داكن)
 /// Then navigates straight to Login (`AppRoutes.login`).
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key, this.onFinished});
@@ -30,7 +29,7 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 }
 
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
-  static const int _totalSteps = 3;
+  static const int _totalSteps = 2;
   int _stepIndex = 0;
 
   bool _isAuthenticated() {
@@ -74,7 +73,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final brandStyle = ref.watch(brandStyleProvider);
     final locale = ref.watch(appLocaleProvider);
     final themeMode = ref.watch(themeModeProvider);
     final isDark = themeMode == ThemeMode.dark;
@@ -200,22 +198,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       ),
                       child: switch (_stepIndex) {
                         0 => _MinimalChoiceStep(
-                          key: const ValueKey('step_gender'),
-                          question: 'هل أنت رجل أم امرأة؟'.tr,
-                          firstLabel: 'رجل'.tr,
-                          firstSelected: brandStyle == AppBrandStyle.men,
-                          onFirstTap: () {
-                            ref.read(brandStyleProvider.notifier).state =
-                                AppBrandStyle.men;
-                          },
-                          secondLabel: 'امرأة'.tr,
-                          secondSelected: brandStyle == AppBrandStyle.women,
-                          onSecondTap: () {
-                            ref.read(brandStyleProvider.notifier).state =
-                                AppBrandStyle.women;
-                          },
-                        ),
-                        1 => _MinimalChoiceStep(
                           key: const ValueKey('step_language'),
                           question: 'اختر اللغة'.tr,
                           firstLabel: 'العربية',

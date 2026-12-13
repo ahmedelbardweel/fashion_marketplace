@@ -16,14 +16,19 @@ class PromoBannerCarousel extends StatefulWidget {
     required this.banners,
     required this.onBannerTap,
     this.topOverlap = 0,
+    this.bottomSheetCapRadius = 8,
   });
 
   final List<AdminBanner> banners;
   final ValueChanged<AdminBanner> onBannerTap;
 
-  /// Extra top height painted underneath a curved AppBar so the rounded corners
-  /// sit cleanly over the banner while foreground text stays fully visible.
+  /// Extra top height painted underneath a curved/transparent AppBar so the
+  /// banner extends seamlessly to the top while foreground text stays visible.
   final double topOverlap;
+
+  /// Subtle top corner radius (`10` by default) of the content surface curving
+  /// cleanly over the bottom edge of full-bleed banners.
+  final double bottomSheetCapRadius;
 
   @override
   State<PromoBannerCarousel> createState() => _PromoBannerCarouselState();
@@ -120,7 +125,9 @@ class _PromoBannerCarouselState extends State<PromoBannerCarousel> {
             Positioned(
               left: 0,
               right: 0,
-              bottom: isActiveFramed ? 14 : 10,
+              bottom: isActiveFramed
+                  ? 14
+                  : 10 + widget.bottomSheetCapRadius,
               child: Center(
                 child: Container(
                   padding: const EdgeInsets.symmetric(
@@ -163,6 +170,23 @@ class _PromoBannerCarouselState extends State<PromoBannerCarousel> {
                         ),
                       );
                     }),
+                  ),
+                ),
+              ),
+            ),
+          if (!isActiveFramed && widget.bottomSheetCapRadius > 0)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: -0.5,
+              height: widget.bottomSheetCapRadius + 0.5,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: AppColors.background,
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(widget.bottomSheetCapRadius),
+                    ),
                   ),
                 ),
               ),

@@ -3299,6 +3299,7 @@ class AppLang {
         'Try Light or Dark mode and preview it live before starting',
     'حفظ والعودة': 'Save & Return',
     'إعداد وتخصيص التطبيق': 'App Setup & Personalization',
+    'إعادة اختيار اللغة والمظهر': 'Re-select language and appearance',
     'إعادة اختيار اللغة، الألوان والشعار، والمظهر':
         'Re-select language, theme colors & logo, and appearance',
     'الوضع النهاري': 'Light Mode',

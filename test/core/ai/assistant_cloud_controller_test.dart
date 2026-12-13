@@ -131,7 +131,7 @@ void main() {
     await controller.send('بدي جاكيت أسود');
     expect(local.calls, 0);
     expect(voice.spoken, isEmpty);
-    expect(controller.error, contains('الحصة المجانية'));
+    expect(controller.error, contains('حدود الاستخدام'));
     expect(controller.state, ConversationState.ready);
   });
   test('interrupted request cannot append or speak a late reply', () async {

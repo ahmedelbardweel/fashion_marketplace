@@ -190,54 +190,46 @@ enum AppBrandStyle {
 //  1) لوحة الألوان الخام  —  RAW PALETTE
 // =============================================================================
 abstract final class AppPalette {
-  // --- النمط الرجالي (أزرق فاتح وعصري) ---
-  static const Color menPrimary = Color(0xFF3B82F6);
-  static const Color menPrimaryDark = Color(0xFF2563EB);
-  static const Color menPrimarySoft = Color(0xFFEFF6FF);
-  static const Color menPrimaryBorder = Color(0xFFBFDBFE);
-  static const Color menDarkPrimary = Color(0xFF60A5FA);
-  static const Color menDarkPrimaryDark = Color(0xFF93C5FD);
-  static const Color menDarkPrimarySoft = Color(0xFF172844);
+  // --- الهوية الموحدة (أبيض وأسود نقي — Monochrome) ---
+  static const Color menPrimary = Color(0xFF111111);
+  static const Color menPrimaryDark = Color(0xFF000000);
+  static const Color menPrimarySoft = Color(0xFFF2F2F2);
+  static const Color menPrimaryBorder = Color(0xFFD6D6D6);
+  static const Color menDarkPrimary = Color(0xFFFFFFFF);
+  static const Color menDarkPrimaryDark = Color(0xFFE5E5E5);
+  static const Color menDarkPrimarySoft = Color(0xFF232325);
   static const List<Color> menLogoGradientLight = [
-    Color(0xFF2563EB),
-    Color(0xFF3B82F6),
-    Color(0xFF7DD3FC),
+    Color(0xFF000000),
+    Color(0xFF1A1A1A),
+    Color(0xFF3A3A3A),
   ];
   static const List<Color> menLogoGradientDark = [
-    Color(0xFF3B82F6),
-    Color(0xFF60A5FA),
-    Color(0xFF93C5FD),
+    Color(0xFFFFFFFF),
+    Color(0xFFEAEAEA),
+    Color(0xFFC8C8C8),
   ];
 
-  // --- النمط النسائي (زهري فُلّة فاتح وناعم) ---
-  static const Color womenPrimary = Color(0xFFF06292);
-  static const Color womenPrimaryDark = Color(0xFFEC407A);
-  static const Color womenPrimarySoft = Color(0xFFFFF0F6);
-  static const Color womenPrimaryBorder = Color(0xFFF8BBD0);
-  static const Color womenDarkPrimary = Color(0xFFF48FB1);
-  static const Color womenDarkPrimaryDark = Color(0xFFF8BBD0);
-  static const Color womenDarkPrimarySoft = Color(0xFF3A1A2B);
-  static const List<Color> womenLogoGradientLight = [
-    Color(0xFFEC407A),
-    Color(0xFFF06292),
-    Color(0xFFF8BBD0),
-  ];
-  static const List<Color> womenLogoGradientDark = [
-    Color(0xFFF06292),
-    Color(0xFFF48FB1),
-    Color(0xFFF8BBD0),
-  ];
+  // Kept for symbol compatibility — resolves to the same monochrome palette.
+  static const Color womenPrimary = menPrimary;
+  static const Color womenPrimaryDark = menPrimaryDark;
+  static const Color womenPrimarySoft = menPrimarySoft;
+  static const Color womenPrimaryBorder = menPrimaryBorder;
+  static const Color womenDarkPrimary = menDarkPrimary;
+  static const Color womenDarkPrimaryDark = menDarkPrimaryDark;
+  static const Color womenDarkPrimarySoft = menDarkPrimarySoft;
+  static const List<Color> womenLogoGradientLight = menLogoGradientLight;
+  static const List<Color> womenLogoGradientDark = menLogoGradientDark;
 
-  /// اللون الرئيسي الافتراضي (النمط الرجالي الأزرق).
+  /// اللون الرئيسي الموحد (أسود في الوضع النهاري، أبيض في الوضع الليلي).
   static const Color primary = menPrimary;
 
-  /// درجة أغمق من اللون الرئيسي (للضغط / النصوص فوق الخلفيات الفاتحة).
+  /// درجة أغمق/أقوى للضغط والتأكيد.
   static const Color primaryDark = menPrimaryDark;
 
-  /// خلفية فاتحة جداً (للعناصر المحددة والبطاقات المميزة).
+  /// خلفية رمادية ناعمة للعناصر المحددة والبطاقات المميزة.
   static const Color primarySoft = menPrimarySoft;
 
-  /// حدود فاتحة متناسقة مع اللون الرئيسي.
+  /// حدود رمادية متناسقة.
   static const Color primaryBorder = menPrimaryBorder;
 
   /// لون الحبر (الخط الأساسي) — أسود.
@@ -339,7 +331,7 @@ class AppColors {
     return dark ? AppPalette.menDarkPrimarySoft : AppPalette.menPrimarySoft;
   }
 
-  static const Color onPrimary = AppPalette.white;
+  static Color get onPrimary => isDark ? AppPalette.ink : AppPalette.white;
 
   // --- الخطوط ---
   /// لون الخط الأساسي.
@@ -584,7 +576,7 @@ abstract final class AppFormat {
 // -----------------------------------------------------------------------------
 abstract final class AppBarDesign {
   static const double height = 64;
-  static const double bottomRadius = 20;
+  static const double bottomRadius = 0;
   static const double logoSize = 36;
   static Color get background => AppColors.white;
   static Color get iconColor => AppColors.icon;
@@ -632,7 +624,7 @@ abstract final class BottomNavDesign {
   static const double indicatorHeight = 52;
   static const double indicatorRadius = 20;
 
-  // --- iOS Liquid Glass Floating Pill Bottom Nav tokens ---
+  // --- Floating Pill Bottom Nav tokens ---
   static const double floatingHeight = 62;
   static const double floatingHorizontalMargin = 14;
   static const double floatingBottomMargin = 10;
@@ -642,6 +634,10 @@ abstract final class BottomNavDesign {
   static const double pillRadius = 26;
   static const double floatingIconSize = 21;
   static const double floatingLabelSize = 10.5;
+  static Color get floatingSurface =>
+      AppColors.isDark ? const Color(0xD1222225) : const Color(0xD9EAEAEF);
+  static Color get floatingBorder =>
+      AppColors.isDark ? const Color(0x8838383D) : const Color(0x99D8D8DE);
 }
 
 // -----------------------------------------------------------------------------
@@ -772,7 +768,7 @@ abstract final class SnackBarDesign {
   static const Color background = AppPalette.ink;
   static const Color errorBackground = AppPalette.red;
   static const Color text = AppPalette.white;
-  static Color get action => AppColors.primarySoft;
+  static Color get action => AppPalette.white;
   static const double radius = AppRadii.md;
 }
 
@@ -824,13 +820,13 @@ abstract final class SectionDesign {
 abstract final class ProductCardDesign {
   // --- الصورة ---
   /// نسبة العرض إلى الارتفاع (أقل من 1 = صورة طولية).
-  static const double imageAspectRatio = 0.78;
+  static const double imageAspectRatio = 0.88;
   static const double imageRadius = AppRadii.image;
   static Color get imageBackground => AppColors.surfaceAlt;
   static Color get imageBorderColor => AppColors.border;
   static const double imageBorderWidth = 1;
   static const BoxFit imageFit = BoxFit.contain;
-  static const EdgeInsets imageInnerPadding = EdgeInsets.all(14);
+  static const EdgeInsets imageInnerPadding = EdgeInsets.all(20);
   static Color get placeholderIcon => AppColors.iconMuted;
 
   // --- البطاقة ---
@@ -843,24 +839,24 @@ abstract final class ProductCardDesign {
 
   // --- زر المفضلة فوق الصورة ---
   static const Alignment favoriteAlignment = Alignment.topRight;
-  static const double favoriteInset = 8;
-  static const double favoriteSize = 34;
-  static const double favoriteIconSize = 18;
+  static const double favoriteInset = 7;
+  static const double favoriteSize = 30;
+  static const double favoriteIconSize = 16;
   static Color get favoriteBackground => AppColors.isDark ? const Color(0xE6141414) : const Color(0xF2FFFFFF);
   static Color get favoriteIcon => AppColors.icon;
   static Color get favoriteActiveIcon => AppColors.icon;
   static const List<BoxShadow> favoriteShadow = AppShadows.soft;
 
   // --- السعر ---
-  static const double infoTopSpacing = 6;
-  static const double priceSize = 15;
+  static const double infoTopSpacing = 5;
+  static const double priceSize = 14;
   static const FontWeight priceWeight = AppFont.extraBold;
   static Color get priceColor => AppColors.text;
 
   // --- زر الإضافة للسلة ---
-  static const double cartButtonSize = 38;
+  static const double cartButtonSize = 33;
   static const double cartButtonRadius = AppRadii.pill;
-  static const double cartIconSize = 19;
+  static const double cartIconSize = 17;
   static Color get cartButtonBackground => AppColors.primary;
   static Color get cartButtonIcon => AppColors.onPrimary;
   static Color get cartButtonDisabledBackground => AppPalette.gray200;
@@ -873,7 +869,7 @@ abstract final class ProductCardDesign {
   static String get outOfStockLabel => AppLang.isEn ? 'Out of stock' : 'نفدت الكمية';
 
   /// ارتفاع منطقة السعر والزر أسفل الصورة (لحساب الشبكة).
-  static const double infoHeight = 44;
+  static const double infoHeight = 38;
 }
 
 // -----------------------------------------------------------------------------
@@ -883,8 +879,8 @@ abstract final class ProductGridDesign {
   static const double minCardWidth = 160;
   static const int minColumns = 2;
   static const int maxColumns = 6;
-  static const double crossSpacing = 10;
-  static const double mainSpacing = 12;
+  static const double crossSpacing = 12;
+  static const double mainSpacing = 14;
 }
 
 // -----------------------------------------------------------------------------
@@ -1034,7 +1030,7 @@ abstract final class ProductDetailsDesign {
   static Color get bottomBarBorder => AppColors.border;
   static const List<BoxShadow> bottomBarShadow = AppShadows.bar;
   static const EdgeInsets bottomBarPadding = EdgeInsets.fromLTRB(16, 12, 16, 12);
-  static const double bottomBarButtonHeight = 54;
+  static const double bottomBarButtonHeight = 44;
   static const double stepperWidth = 120;
   static Color get stepperBackground => AppColors.surfaceAlt;
   static Color get stepperIcon => AppColors.icon;
@@ -1075,7 +1071,8 @@ abstract final class HomeDesign {
   /// مقدار تضييق عرض بطاقة البانر من الأسفل من كل جهة (يزداد العرض كلما اتجهنا للأعلى).
   static const double bannerBottomInset = 0;
   static const double bannerViewportFraction = 1.0;
-  static Color get bannerBackground => AppColors.primary;
+  static Color get bannerBackground =>
+      AppColors.isDark ? const Color(0xFF1A1A1D) : AppPalette.ink;
   static const Color bannerTitle = AppPalette.white;
   static const double bannerTitleSize = 21;
   static const FontWeight bannerTitleWeight = AppFont.extraBold;

@@ -13,6 +13,7 @@ import '../../../../core/widgets/app_empty.dart';
 import '../../../../core/widgets/app_pagination_footer.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/app_skeleton.dart';
+import '../../../../core/widgets/auto_hide_bars_scaffold.dart';
 import '../../../../core/widgets/loading_fixtures.dart';
 import '../../../../core/widgets/product_grid_card.dart';
 import '../../../../core/widgets/promo_banner_carousel.dart';
@@ -54,6 +55,14 @@ class CustomerHomeScreen extends ConsumerWidget {
     final productsState = ref.watch(homeProductsProvider);
     final homeFilter = ref.watch(homeProductFilterProvider);
     final currentUser = ref.watch(authControllerProvider).user;
+    final bannersList = bannersAsync.asData?.value;
+    final hasHeroBanner =
+        bannersList == null ||
+        bannersList.any(
+          (b) => b.isVisibleToCustomer(currentBrandStyle: brandStyle),
+        );
+    final heroTopBarHeight =
+        MediaQuery.paddingOf(context).top + (AppBarDesign.height - 10) + 58.0;
 
     return CustomerScaffold(
       title: 'مرحباً'.tr,
@@ -61,7 +70,8 @@ class CustomerHomeScreen extends ConsumerWidget {
       currentNavIndex: 0,
       showBack: false,
       showProfile: true,
-      extendBodyUnderTopCorners: true,
+      extendBodyUnderTopCorners: !hasHeroBanner,
+      extendBodyBehindTopBar: hasHeroBanner,
       appBarBottom: AppFilterToolbar(
         padding: const EdgeInsets.fromLTRB(
           12,
@@ -126,7 +136,8 @@ class CustomerHomeScreen extends ConsumerWidget {
             ProductFilter.empty,
       ),
       body: AppRefreshIndicator(
-        edgeOffset: AppBarDesign.bottomRadius,
+        inlineSlot: hasHeroBanner,
+        edgeOffset: hasHeroBanner ? 0 : AppBarDesign.bottomRadius,
         onRefresh: () async {
           final repo = ref.read(customerRepositoryProvider);
           repo.invalidateCatalogCache(includeStatic: true);
@@ -175,7 +186,9 @@ class CustomerHomeScreen extends ConsumerWidget {
                           padding: const EdgeInsets.only(bottom: AppSpacing.xs),
                           child: PromoBannerCarousel(
                             banners: visibleBanners,
-                            topOverlap: AppBarDesign.bottomRadius,
+                            topOverlap: hasHeroBanner
+                                ? heroTopBarHeight
+                                : AppBarDesign.bottomRadius,
                             onBannerTap: (b) {
                               switch (b.targetType) {
                                 case BannerTargetType.product:
@@ -228,6 +241,8 @@ class CustomerHomeScreen extends ConsumerWidget {
                       error: (_, _) =>
                           const SizedBox(height: AppBarDesign.bottomRadius),
                     ),
+
+                    if (hasHeroBanner) const AppRefreshInlineSlot(),
 
                     // 2) Category Department Strip
                     categoriesAsync.skeletonWhen(
@@ -526,6 +541,31 @@ class _HomeGreetingHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final heroScope = HeroTopBarOverlayScope.maybeOf(context);
+    final overHero = heroScope?.useHeroForeground ?? false;
+    final onWhiteBar = heroScope?.useLightSurfaceForeground ?? false;
+
+    final titleColor = overHero
+        ? AppPalette.white
+        : onWhiteBar
+        ? AppPalette.ink
+        : AppBarDesign.titleColor;
+    final mutedColor = overHero
+        ? const Color(0xCCFFFFFF)
+        : onWhiteBar
+        ? AppPalette.gray500
+        : AppColors.textMuted;
+    final secondaryColor = overHero
+        ? const Color(0xEBFFFFFF)
+        : onWhiteBar
+        ? AppPalette.gray700
+        : AppColors.textSecondary;
+    final locIconColor = overHero
+        ? AppPalette.white
+        : onWhiteBar
+        ? AppPalette.ink
+        : AppColors.primary;
+
     final fullName = user?.fullName?.trim();
     final email = user?.email.trim() ?? '';
     final city = user?.city?.trim() ?? '';
@@ -548,7 +588,7 @@ class _HomeGreetingHeader extends StatelessWidget {
           style: TextStyle(
             fontSize: 15,
             fontWeight: AppBarDesign.titleWeight,
-            color: AppBarDesign.titleColor,
+            color: titleColor,
             height: 1.15,
           ),
         ),
@@ -565,7 +605,7 @@ class _HomeGreetingHeader extends StatelessWidget {
                       Icon(
                         AppIcons.mail,
                         size: 11.5,
-                        color: AppColors.textMuted,
+                        color: mutedColor,
                       ),
                       const SizedBox(width: 3),
                       Flexible(
@@ -576,7 +616,7 @@ class _HomeGreetingHeader extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: AppFont.medium,
-                            color: AppColors.textMuted,
+                            color: mutedColor,
                             height: 1.2,
                           ),
                         ),
@@ -591,7 +631,7 @@ class _HomeGreetingHeader extends StatelessWidget {
                     '•',
                     style: TextStyle(
                       fontSize: 11,
-                      color: AppColors.textMuted,
+                      color: mutedColor,
                       height: 1.2,
                     ),
                   ),
@@ -605,7 +645,7 @@ class _HomeGreetingHeader extends StatelessWidget {
                       Icon(
                         AppIcons.location,
                         size: 11.5,
-                        color: AppColors.primary,
+                        color: locIconColor,
                       ),
                       const SizedBox(width: 2),
                       Flexible(
@@ -616,7 +656,7 @@ class _HomeGreetingHeader extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: AppFont.semiBold,
-                            color: AppColors.textSecondary,
+                            color: secondaryColor,
                             height: 1.2,
                           ),
                         ),
@@ -654,13 +694,16 @@ class _ApprovedShopsStrip extends StatelessWidget {
               0.0,
               double.infinity,
             );
-        const tileSize = HomeDesign.departmentSquareSize;
+        const gap = HomeDesign.departmentGridGap;
         final refSlots = referenceSlots < 2 ? 6 : referenceSlots;
-        final rawGap =
-            (availableWidth - (refSlots * tileSize)) / (refSlots - 1);
-        final gap = rawGap >= 3.0 ? rawGap : HomeDesign.departmentGridGap;
+        final computedWidth =
+            (availableWidth - ((refSlots - 1) * gap)) / refSlots;
+        final tileWidth = computedWidth < HomeDesign.departmentSquareSize
+            ? HomeDesign.departmentSquareSize
+            : computedWidth;
+        const tileHeight = 46.0;
         final contentWidth =
-            (shops.length * tileSize) + ((shops.length - 1) * gap);
+            (shops.length * tileWidth) + ((shops.length - 1) * gap);
         final needsScroll = contentWidth > availableWidth + 0.5;
 
         final row = Row(
@@ -668,8 +711,14 @@ class _ApprovedShopsStrip extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             for (var i = 0; i < shops.length; i++) ...[
-              if (i > 0) SizedBox(width: gap),
-              _buildTile(context, shops[i], isSkeleton),
+              if (i > 0) const SizedBox(width: gap),
+              _buildTile(
+                context,
+                shops[i],
+                isSkeleton,
+                tileWidth: tileWidth,
+                tileHeight: tileHeight,
+              ),
             ],
           ],
         );
@@ -693,7 +742,13 @@ class _ApprovedShopsStrip extends StatelessWidget {
     );
   }
 
-  Widget _buildTile(BuildContext context, CustomerShop shop, bool isSkeleton) {
+  Widget _buildTile(
+    BuildContext context,
+    CustomerShop shop,
+    bool isSkeleton, {
+    required double tileWidth,
+    required double tileHeight,
+  }) {
     final hasLogo = shop.logoPath != null && shop.logoPath!.trim().isNotEmpty;
     final label = shop.localizedName.trim();
     final labelStyle = TextStyle(
@@ -725,7 +780,7 @@ class _ApprovedShopsStrip extends StatelessWidget {
           );
 
     return SizedBox(
-      width: HomeDesign.departmentSquareSize,
+      width: tileWidth,
       child: Semantics(
         button: true,
         child: InkWell(
@@ -739,15 +794,16 @@ class _ApprovedShopsStrip extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               isSkeleton
-                  ? Bone.square(
-                      size: HomeDesign.departmentSquareSize,
+                  ? Bone(
+                      width: tileWidth,
+                      height: tileHeight,
                       borderRadius: BorderRadius.circular(
                         HomeDesign.departmentCornerRadius,
                       ),
                     )
                   : Container(
-                      width: HomeDesign.departmentSquareSize,
-                      height: HomeDesign.departmentSquareSize,
+                      width: tileWidth,
+                      height: tileHeight,
                       padding: const EdgeInsets.all(5),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(

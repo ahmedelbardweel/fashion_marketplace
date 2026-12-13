@@ -10,6 +10,7 @@ import '../ai/assistant_button.dart';
 import '../ai/assistant_quick_overlay.dart';
 import '../theme/app_design.dart';
 import '../utils/app_haptics.dart';
+import 'app_ui_scale.dart';
 
 /// Descriptor for a single tab inside [LiquidGlassBottomNav].
 class LiquidGlassNavItem {
@@ -260,31 +261,18 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
     final isDark = AppColors.isDark;
     final denseTabs = widget.items.length >= 6;
     final horizontalMargin = denseTabs ? 10.0 : 14.0;
-    final labelSize = denseTabs ? 11.0 : 11.5;
-    final iconSize = denseTabs ? 21.5 : 22.5;
+    final labelSize = denseTabs ? 10.0 : 11.0;
+    final iconSize = denseTabs ? 20.5 : 22.0;
 
-    final barShape = LiquidRoundedRectangle(
-      borderRadius: BottomNavDesign.floatingRadius,
-    );
-
-    final barSettings = LiquidGlassSettings(
-      thickness: 0,
-      blur: isDark ? 18 : 16,
-      frost: 14,
-      refractiveIndex: 1.0,
-      chromaticAberration: 0.0,
-      lightIntensity: 0.0,
-      ambientStrength: 0.0,
-      ambientRim: 0.0,
-      fresnelStrength: 0.0,
-      rimLight: 0.0,
-      rimShade: 0.0,
-      rimShadeEnds: 0.0,
-      lensModel: GlassLensModel.paraxial,
-      glassColor: isDark
-          ? const Color(0xC218181B)
-          : const Color(0xCCFFFFFF),
-    );
+    final surfaceColor = BottomNavDesign.floatingSurface;
+    final borderColor = BottomNavDesign.floatingBorder;
+    final barShadow = <BoxShadow>[
+      BoxShadow(
+        color: Colors.black.withValues(alpha: isDark ? 0.36 : 0.08),
+        blurRadius: isDark ? 18 : 14,
+        offset: const Offset(0, 6),
+      ),
+    ];
 
     // Pure transparent optical refraction lens (glassColor alpha = 0 so
     // GlassEffect never paints a milky-white edge ring in Dark Mode).
@@ -310,21 +298,15 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
 
     final indicatorListenable = Listenable.merge([_pos, _velocity, _lift]);
 
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          horizontalMargin,
-          6,
-          horizontalMargin,
-          BottomNavDesign.floatingBottomMargin,
-        ),
-        child: AdaptiveLiquidGlassLayer(
-          quality: GlassQuality.premium,
-          settings: barSettings,
-          clipExpansion: const EdgeInsets.symmetric(
-            horizontal: 18,
-            vertical: 14,
+    return AppUiUnscaledBox(
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            horizontalMargin,
+            6,
+            horizontalMargin,
+            BottomNavDesign.floatingBottomMargin,
           ),
           child: SizedBox(
             height: BottomNavDesign.floatingHeight,
@@ -338,7 +320,7 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
                 return Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    // ── Main Floating Liquid Glass Tab Pill ──────────────────
+                    // ── Main Floating Solid Gray Tab Pill ────────────────────
                     Expanded(
                       child: SizedBox(
                         height: BottomNavDesign.floatingHeight,
@@ -367,13 +349,21 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
                                 child: Stack(
                                   clipBehavior: Clip.none,
                                   children: [
-                                    // 1) Borderless frosted glass capsule
+                                    // 1) Solid gray floating capsule (no outer blur/glass)
                                     Positioned.fill(
                                       child: RepaintBoundary(
-                                        child: AdaptiveGlass.grouped(
-                                          shape: barShape,
-                                          quality: GlassQuality.premium,
-                                          child: const SizedBox.expand(),
+                                        child: DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            color: surfaceColor,
+                                            borderRadius: BorderRadius.circular(
+                                              BottomNavDesign.floatingRadius,
+                                            ),
+                                            border: Border.all(
+                                              color: borderColor,
+                                              width: 1.0,
+                                            ),
+                                            boxShadow: barShadow,
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -548,7 +538,7 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
                       ),
                     ),
 
-                    // ── Detached iOS 26 Liquid Glass AI Assistant Circle ─────
+                    // ── Detached Solid Gray AI Assistant Circle ────────────
                     if (widget.showAssistantButton) ...[
                       const SizedBox(width: gap),
                       _DetachedGlassAssistantButton(
@@ -686,62 +676,79 @@ class _DetachedGlassAssistantButtonState
                   ? '${(progress * 100).floor()}%'
                   : (AppLang.isEn ? 'AI' : 'المساعد');
 
-              Widget circle = AdaptiveGlass.grouped(
-                shape: const LiquidOval(),
-                quality: GlassQuality.premium,
-                child: SizedBox.square(
-                  dimension: widget.size,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: active ? activeFill : Colors.transparent,
+              Widget circle = Container(
+                width: widget.size,
+                height: widget.size,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: BottomNavDesign.floatingSurface,
+                  border: Border.all(
+                    color: BottomNavDesign.floatingBorder,
+                    width: 1.0,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(
+                        alpha: widget.isDark ? 0.36 : 0.08,
+                      ),
+                      blurRadius: widget.isDark ? 18 : 14,
+                      offset: const Offset(0, 6),
                     ),
-                    child: Center(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            if (showProgress)
-                              Icon(
-                                isVerifying
-                                    ? AppIcons.check
-                                    : AppIcons.download,
-                                size: 22,
-                                color: AppColors.text,
-                              )
-                            else
-                              Icon(
-                                active
-                                    ? AppIcons.voiceAiActive
-                                    : AppIcons.voiceAi,
-                                size: 26,
+                  ],
+                ),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: active ? activeFill : Colors.transparent,
+                  ),
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          if (showProgress)
+                            Icon(
+                              isVerifying
+                                  ? AppIcons.check
+                                  : AppIcons.download,
+                              size: 22,
+                              color: AppColors.text,
+                            )
+                          else
+                            Icon(
+                              active
+                                  ? AppIcons.voiceAiActive
+                                  : AppIcons.voiceAi,
+                              size: 26,
+                              color: active
+                                  ? AppColors.text
+                                  : AppColors.iconMuted,
+                            ),
+                          const SizedBox(height: 1.5),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              assistantLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: active
+                                    ? BottomNavDesign.selectedWeight
+                                    : BottomNavDesign.unselectedWeight,
                                 color: active
                                     ? AppColors.text
-                                    : AppBarDesign.iconColor,
-                              ),
-                            const SizedBox(height: 1.5),
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                assistantLabel,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: active
-                                      ? BottomNavDesign.selectedWeight
-                                      : BottomNavDesign.unselectedWeight,
-                                  color: active
-                                      ? AppColors.text
-                                      : AppColors.textMuted,
-                                  height: 1.05,
-                                ),
+                                    : AppColors.textMuted,
+                                height: 1.05,
                               ),
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -791,7 +798,7 @@ class _LiquidGlassTabSlot extends StatelessWidget {
     final activeColor = AppColors.text;
     final inactiveColor = AppColors.iconMuted;
     final labelColor = selected ? AppColors.text : AppColors.textMuted;
-    final scale = selected ? (1.03 + 0.09 * liftAmount) : 0.98;
+    final scale = selected ? (1.0 + 0.08 * liftAmount) : 0.98;
 
     return Expanded(
       child: GestureDetector(
@@ -801,7 +808,7 @@ class _LiquidGlassTabSlot extends StatelessWidget {
           child: Transform.scale(
             scale: scale,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 1.5),
+              padding: const EdgeInsets.symmetric(horizontal: 7.0, vertical: 5.0),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,

@@ -35,7 +35,9 @@ enum BannerColorPreset {
   final String labelAr;
 
   List<Color> gradientColors() => switch (this) {
-    BannerColorPreset.brand => [AppColors.primaryDark, AppColors.primary],
+    BannerColorPreset.brand => AppColors.isDark
+        ? const [Color(0xFF0D0D0F), Color(0xFF28282C)]
+        : const [Color(0xFF111111), Color(0xFF333336)],
     BannerColorPreset.obsidian => const [Color(0xFF111318), Color(0xFF2B2F3A)],
     BannerColorPreset.sand => const [Color(0xFF9E7B56), Color(0xFFC9A984)],
     BannerColorPreset.sky => const [Color(0xFF2563EB), Color(0xFF60A5FA)],
@@ -237,11 +239,7 @@ enum BannerAudienceStyle {
   final String key;
   final String labelAr;
 
-  bool matches(AppBrandStyle current) => switch (this) {
-    BannerAudienceStyle.all => true,
-    BannerAudienceStyle.men => current == AppBrandStyle.men,
-    BannerAudienceStyle.women => current == AppBrandStyle.women,
-  };
+  bool matches(AppBrandStyle current) => true;
 
   static BannerAudienceStyle fromKey(String? raw) {
     final clean = (raw ?? '').trim().toLowerCase();

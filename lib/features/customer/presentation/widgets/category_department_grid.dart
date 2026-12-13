@@ -27,24 +27,29 @@ class CategoryDepartmentGrid extends StatelessWidget {
                 0.0,
                 double.infinity,
               );
-          final minContentWidth =
-              (roots.length * HomeDesign.departmentSquareSize) +
-              ((roots.length - 1) * 3.0);
-          final needsScroll = minContentWidth > availableWidth;
+          const gap = HomeDesign.departmentGridGap;
+          final computedWidth =
+              (availableWidth - ((roots.length - 1) * gap)) / roots.length;
+          final needsScroll = computedWidth < HomeDesign.departmentSquareSize;
+          final tileWidth = needsScroll
+              ? HomeDesign.departmentSquareSize
+              : computedWidth;
+          const tileHeight = 46.0;
 
-          final row = ConstrainedBox(
-            constraints: BoxConstraints(minWidth: availableWidth),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                for (var i = 0; i < roots.length; i++) ...[
-                  if (needsScroll && i > 0)
-                    const SizedBox(width: HomeDesign.departmentGridGap),
-                  _tile(context, roots[i]),
-                ],
+          final row = Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < roots.length; i++) ...[
+                if (i > 0) const SizedBox(width: gap),
+                _tile(
+                  context,
+                  roots[i],
+                  tileWidth: tileWidth,
+                  tileHeight: tileHeight,
+                ),
               ],
-            ),
+            ],
           );
 
           if (!needsScroll) {
@@ -60,7 +65,12 @@ class CategoryDepartmentGrid extends StatelessWidget {
     );
   }
 
-  Widget _tile(BuildContext context, CatalogCategory category) {
+  Widget _tile(
+    BuildContext context,
+    CatalogCategory category, {
+    required double tileWidth,
+    required double tileHeight,
+  }) {
     final isSkeleton = AppSkeleton.isActive(context);
     final label = category.localizedName;
     final labelStyle = TextStyle(
@@ -70,7 +80,7 @@ class CategoryDepartmentGrid extends StatelessWidget {
       color: AppColors.text,
     );
     final labelWidget = SizedBox(
-      width: HomeDesign.departmentSquareSize,
+      width: tileWidth,
       child: Text(
         label,
         maxLines: 1,
@@ -82,7 +92,7 @@ class CategoryDepartmentGrid extends StatelessWidget {
     );
 
     return SizedBox(
-      width: HomeDesign.departmentSquareSize,
+      width: tileWidth,
       child: Semantics(
         button: true,
         child: InkWell(
@@ -94,15 +104,16 @@ class CategoryDepartmentGrid extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               isSkeleton
-                  ? Bone.square(
-                      size: HomeDesign.departmentSquareSize,
+                  ? Bone(
+                      width: tileWidth,
+                      height: tileHeight,
                       borderRadius: BorderRadius.circular(
                         HomeDesign.departmentCornerRadius,
                       ),
                     )
                   : Container(
-                      width: HomeDesign.departmentSquareSize,
-                      height: HomeDesign.departmentSquareSize,
+                      width: tileWidth,
+                      height: tileHeight,
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(
                           HomeDesign.departmentCornerRadius,

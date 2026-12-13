@@ -16,6 +16,7 @@ import 'app_bottom_sheet.dart';
 import 'app_button.dart';
 import 'app_empty.dart';
 import 'app_skeleton.dart';
+import 'auto_hide_bars_scaffold.dart';
 
 /// Quick pill option rendered inside [AppFilterToolbar].
 class AppQuickFilterOption {
@@ -223,15 +224,48 @@ class _AppSearchFieldState extends State<AppSearchField> {
   @override
   Widget build(BuildContext context) {
     final hasText = _controller.text.isNotEmpty;
+    final heroScope = HeroTopBarOverlayScope.maybeOf(context);
+    final overHero = heroScope?.useHeroForeground ?? false;
+    final onWhiteBar = heroScope?.useLightSurfaceForeground ?? false;
+
+    final resolvedFill = overHero
+        ? const Color(0x45000000)
+        : onWhiteBar
+        ? AppPalette.gray100
+        : AppBarDesign.searchBackground;
+    final resolvedBorder = overHero
+        ? const Color(0x40FFFFFF)
+        : onWhiteBar
+        ? (_focused ? AppPalette.ink : AppPalette.gray200)
+        : (_focused ? AppColors.primaryBorder : AppColors.border);
+    final resolvedText = overHero
+        ? AppPalette.white
+        : onWhiteBar
+        ? AppPalette.ink
+        : AppColors.text;
+    final resolvedHint = overHero
+        ? const Color(0xCCFFFFFF)
+        : onWhiteBar
+        ? AppPalette.gray500
+        : AppBarDesign.searchHint;
+    final resolvedIcon = overHero
+        ? AppPalette.white
+        : onWhiteBar
+        ? AppPalette.ink
+        : AppBarDesign.searchIcon;
+    final resolvedCursor = overHero
+        ? AppPalette.white
+        : onWhiteBar
+        ? AppPalette.ink
+        : InputDesign.cursor;
+
     return AnimatedContainer(
       duration: AppMotion.fast,
       height: AppBarDesign.searchHeight,
       decoration: BoxDecoration(
-        color: AppBarDesign.searchBackground,
+        color: resolvedFill,
         borderRadius: BorderRadius.circular(AppBarDesign.searchRadius),
-        border: Border.all(
-          color: _focused ? AppColors.primaryBorder : AppColors.border,
-        ),
+        border: Border.all(color: resolvedBorder),
       ),
       child: Row(
         children: [
@@ -255,11 +289,11 @@ class _AppSearchFieldState extends State<AppSearchField> {
                 widget.onSubmitted?.call(value);
               },
               textInputAction: TextInputAction.search,
-              cursorColor: InputDesign.cursor,
+              cursorColor: resolvedCursor,
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: AppFont.medium,
-                color: AppColors.text,
+                color: resolvedText,
               ),
               decoration: InputDecoration(
                 border: InputBorder.none,
@@ -273,12 +307,12 @@ class _AppSearchFieldState extends State<AppSearchField> {
                 hintText: widget.hint.tr,
                 hintStyle: TextStyle(
                   fontSize: 13.5,
-                  color: AppBarDesign.searchHint,
+                  color: resolvedHint,
                 ),
                 prefixIcon: Icon(
                   AppIcons.search,
                   size: 19,
-                  color: AppBarDesign.searchIcon,
+                  color: resolvedIcon,
                 ),
                 suffixIcon: hasText
                     ? IconButton(
@@ -292,7 +326,7 @@ class _AppSearchFieldState extends State<AppSearchField> {
                         icon: Icon(
                           AppIcons.close,
                           size: 18,
-                          color: AppColors.iconMuted,
+                          color: resolvedHint,
                         ),
                       )
                     : null,
@@ -1406,10 +1440,30 @@ class _CircleToolbarButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final heroScope = HeroTopBarOverlayScope.maybeOf(context);
+    final overHero = heroScope?.useHeroForeground ?? false;
+    final onWhiteBar = heroScope?.useLightSurfaceForeground ?? false;
+
+    final resolvedFill = overHero
+        ? const Color(0x45000000)
+        : onWhiteBar
+        ? (isActive ? AppPalette.gray200 : AppPalette.gray100)
+        : (isActive ? AppColors.primarySoft : AppColors.surfaceAlt);
+    final resolvedBorder = overHero
+        ? const Color(0x40FFFFFF)
+        : onWhiteBar
+        ? (isActive ? AppPalette.gray400 : AppPalette.gray200)
+        : (isActive ? AppColors.primaryBorder : AppColors.border);
+    final resolvedIcon = overHero
+        ? AppPalette.white
+        : onWhiteBar
+        ? AppPalette.ink
+        : (isActive ? AppColors.primaryDark : CatalogDesign.filterButtonIcon);
+
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: isActive ? AppColors.primarySoft : AppColors.surfaceAlt,
+        color: resolvedFill,
         shape: const CircleBorder(),
         child: InkWell(
           customBorder: const CircleBorder(),
@@ -1419,18 +1473,10 @@ class _CircleToolbarButton extends StatelessWidget {
             height: AppBarDesign.searchHeight,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              border: Border.all(
-                color: isActive ? AppColors.primaryBorder : AppColors.border,
-              ),
+              border: Border.all(color: resolvedBorder),
             ),
             alignment: Alignment.center,
-            child: Icon(
-              icon,
-              size: 19,
-              color: isActive
-                  ? AppColors.primaryDark
-                  : CatalogDesign.filterButtonIcon,
-            ),
+            child: Icon(icon, size: 19, color: resolvedIcon),
           ),
         ),
       ),
@@ -1450,10 +1496,32 @@ class _FilterTriggerButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasActive = activeCount > 0;
+    final heroScope = HeroTopBarOverlayScope.maybeOf(context);
+    final overHero = heroScope?.useHeroForeground ?? false;
+    final onWhiteBar = heroScope?.useLightSurfaceForeground ?? false;
+
+    final resolvedFill = overHero
+        ? const Color(0x38000000)
+        : onWhiteBar
+        ? (hasActive ? AppPalette.gray200 : AppPalette.white)
+        : (hasActive ? AppColors.primarySoft : AppColors.surface);
+    final resolvedBorder = overHero
+        ? const Color(0x40FFFFFF)
+        : onWhiteBar
+        ? (hasActive ? AppPalette.gray400 : AppPalette.gray200)
+        : (hasActive ? AppColors.primaryBorder : AppColors.border);
+    final resolvedIcon = overHero
+        ? AppPalette.white
+        : onWhiteBar
+        ? AppPalette.ink
+        : (hasActive ? AppColors.primaryDark : CatalogDesign.filterButtonIcon);
+    final resolvedBadgeBg = onWhiteBar ? AppPalette.ink : AppColors.primary;
+    final resolvedBadgeFg = onWhiteBar ? AppPalette.white : AppColors.onPrimary;
+
     return Tooltip(
       message: 'فلترة'.tr,
       child: Material(
-        color: hasActive ? AppColors.primarySoft : AppColors.surface,
+        color: resolvedFill,
         borderRadius: BorderRadius.circular(AppRadii.pill),
         child: InkWell(
           borderRadius: BorderRadius.circular(AppRadii.pill),
@@ -1463,9 +1531,7 @@ class _FilterTriggerButton extends StatelessWidget {
             padding: EdgeInsets.symmetric(horizontal: hasActive ? 10 : 9),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(AppRadii.pill),
-              border: Border.all(
-                color: hasActive ? AppColors.primaryBorder : AppColors.border,
-              ),
+              border: Border.all(color: resolvedBorder),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -1473,9 +1539,7 @@ class _FilterTriggerButton extends StatelessWidget {
                 Icon(
                   AppIcons.filter,
                   size: 18,
-                  color: hasActive
-                      ? AppColors.primaryDark
-                      : CatalogDesign.filterButtonIcon,
+                  color: resolvedIcon,
                 ),
                 if (hasActive) ...[
                   const SizedBox(width: 5),
@@ -1485,13 +1549,13 @@ class _FilterTriggerButton extends StatelessWidget {
                       vertical: 1,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.primary,
+                      color: resolvedBadgeBg,
                       borderRadius: BorderRadius.circular(AppRadii.pill),
                     ),
                     child: Text(
                       '$activeCount',
-                      style: const TextStyle(
-                        color: AppColors.onPrimary,
+                      style: TextStyle(
+                        color: resolvedBadgeFg,
                         fontSize: 10.5,
                         fontWeight: AppFont.bold,
                       ),

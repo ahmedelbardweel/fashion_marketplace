@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_design.dart';
 import '../utils/app_haptics.dart';
+import 'auto_hide_bars_scaffold.dart';
 
 /// Circular AppBar icon button matching the exact visual language of the search
 /// toolbar's voice/camera buttons (`AppColors.surfaceAlt` fill, subtle border,
@@ -14,7 +15,7 @@ class AppBarCircleButton extends StatelessWidget {
     required this.onTap,
     this.badgeCount = 0,
     this.isActive = false,
-    this.size = 40,
+    this.size = AppBarDesign.searchHeight,
     this.iconSize = 19,
     this.iconColor,
     this.margin,
@@ -32,15 +33,35 @@ class AppBarCircleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final resolvedIconColor = iconColor ??
-        (onTap == null
-            ? AppColors.iconMuted
-            : (isActive ? AppColors.primaryDark : AppBarDesign.iconColor));
+    final heroScope = HeroTopBarOverlayScope.maybeOf(context);
+    final overHero = heroScope?.useHeroForeground ?? false;
+    final onWhiteBar = heroScope?.useLightSurfaceForeground ?? false;
+
+    final resolvedIconColor = overHero
+        ? AppPalette.white
+        : onWhiteBar
+        ? (onTap == null ? AppPalette.gray500 : AppPalette.ink)
+        : (iconColor ??
+              (onTap == null
+                  ? AppColors.iconMuted
+                  : (isActive ? AppColors.primaryDark : AppBarDesign.iconColor)));
+
+    final resolvedFill = overHero
+        ? const Color(0x45000000)
+        : onWhiteBar
+        ? (isActive ? AppPalette.gray200 : AppPalette.gray100)
+        : (isActive ? AppColors.primarySoft : AppColors.surfaceAlt);
+
+    final resolvedBorder = overHero
+        ? const Color(0x40FFFFFF)
+        : onWhiteBar
+        ? (isActive ? AppPalette.gray400 : AppPalette.gray200)
+        : (isActive ? AppColors.primaryBorder : AppColors.border);
 
     Widget button = Tooltip(
       message: tooltip,
       child: Material(
-        color: isActive ? AppColors.primarySoft : AppColors.surfaceAlt,
+        color: resolvedFill,
         shape: const CircleBorder(),
         child: InkWell(
           customBorder: const CircleBorder(),
@@ -50,9 +71,7 @@ class AppBarCircleButton extends StatelessWidget {
             height: size,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              border: Border.all(
-                color: isActive ? AppColors.primaryBorder : AppColors.border,
-              ),
+              border: Border.all(color: resolvedBorder),
             ),
             alignment: Alignment.center,
             child: Icon(icon, size: iconSize, color: resolvedIconColor),
@@ -64,8 +83,10 @@ class AppBarCircleButton extends StatelessWidget {
     if (badgeCount > 0) {
       button = Badge(
         label: Text(badgeCount > 99 ? '99+' : '$badgeCount'),
-        backgroundColor: AppBarDesign.badgeBackground,
-        textColor: AppBarDesign.badgeText,
+        backgroundColor: onWhiteBar
+            ? AppPalette.ink
+            : AppBarDesign.badgeBackground,
+        textColor: onWhiteBar ? AppPalette.white : AppBarDesign.badgeText,
         offset: const Offset(-2, 2),
         child: button,
       );

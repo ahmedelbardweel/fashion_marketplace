@@ -511,7 +511,7 @@ class _ChatGptVoiceOrbOverlayWidgetState
                                   ],
                                 ),
                                 child: hasError
-                                    ? const Icon(
+                                    ? Icon(
                                         AppIcons.refresh,
                                         size: 26,
                                         color: AppColors.onPrimary,

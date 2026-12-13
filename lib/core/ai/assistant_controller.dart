@@ -87,8 +87,8 @@ class AssistantController extends ChangeNotifier {
     error = null;
     if (cloud != null) {
       voiceNotice = label(
-        'تجربة سحابية مجانية محدودة. تُرسل المحادثة إلى Google وقد تُستخدم لتحسين خدماتها. لا تشارك معلومات شخصية أو سرية.',
-        'Limited free cloud trial. Conversation is sent to Google and may improve its services. Do not share personal or confidential information.',
+        'مساعد سحابي عبر Groq بحصة استخدام محدودة. تُرسل المحادثة وبيانات المنتجات العامة للمزوّد. لا تشارك معلومات شخصية أو سرية.',
+        'Cloud assistant via Groq with usage limits. Conversation and public product facts are sent to the provider. Do not share personal or confidential information.',
       );
     }
     // Mark ready immediately so Quick Talk & Deep Chat open with zero wait;
@@ -514,8 +514,8 @@ class AssistantController extends ChangeNotifier {
       'Cloud assistant is not configured yet. The app administrator must set up the service and its key.',
     ),
     'quota_exceeded' => label(
-      'الحصة المجانية لمزوّد الذكاء الاصطناعي انتهت مؤقتًا. جرّب لاحقًا؛ لم ننتقل إلى خدمة مدفوعة.',
-      'The AI provider’s free quota is temporarily exhausted. Try later; no paid fallback was used.',
+      'وصل مشروع الذكاء الاصطناعي إلى أحد حدود الاستخدام لدى المزوّد. قد يكون حدًا مؤقتًا أو يوميًا؛ جرّب لاحقًا.',
+      'The AI project reached a provider usage limit. This may be a short-term or daily limit; please try later.',
     ),
     'daily_limit' => label(
       'وصلت إلى حد التجربة أو أرسلت طلبات بسرعة. انتظر قليلًا؛ الحد اليومي ٣٠ طلبًا.',
@@ -528,6 +528,18 @@ class AssistantController extends ChangeNotifier {
     'model_unavailable' => label(
       'النموذج السحابي غير متاح بالإعداد الحالي. يلزم مراجعة إعداد الخدمة.',
       'The cloud model is unavailable with the current configuration. Service configuration needs review.',
+    ),
+    'provider_auth_failed' => label(
+      'تعذّر تفعيل مزوّد المساعد. يلزم مراجعة مفتاح Groq وصلاحياته من إدارة التطبيق.',
+      'The assistant provider could not be authorized. The administrator must check the Groq key and its permissions.',
+    ),
+    'provider_unavailable' => label(
+      'مزوّد الذكاء الاصطناعي غير متاح حاليًا. جرّب بعد قليل.',
+      'The AI provider is currently unavailable. Please try again shortly.',
+    ),
+    'database_unavailable' => label(
+      'تعذّر جلب بيانات المنتجات حاليًا. جرّب لاحقًا.',
+      'Product data could not be retrieved right now. Please try later.',
     ),
     'timeout' => label(
       'الرد أخذ وقتًا أطول من المتوقع. جرّب مرة أخرى.',

@@ -43,12 +43,26 @@ class CustomerAppBar extends ConsumerWidget implements PreferredSizeWidget {
       customerUnreadNotificationsCountProvider,
     );
 
+    final heroScope = HeroTopBarOverlayScope.maybeOf(context);
+    final isHero = heroScope != null && heroScope.active;
+    final heroSolidness = isHero ? heroScope.solidness : 1.0;
+    final baseBg = isHero
+        ? HeroTopBarOverlayScope.scrolledBackground
+        : AppBarDesign.background;
+    final baseBorder = isHero
+        ? HeroTopBarOverlayScope.scrolledBorder
+        : AppBarDesign.borderColor;
+
     return CurvedBarSurface(
       edge: CurvedBarEdge.bottom,
       radius: AppBarDesign.bottomRadius,
-      backgroundColor: AppBarDesign.background,
-      borderColor: AppBarDesign.borderColor,
-      showBorder: showBottomBorder,
+      backgroundColor: isHero
+          ? baseBg.withValues(alpha: baseBg.a * heroSolidness)
+          : baseBg,
+      borderColor: isHero
+          ? baseBorder.withValues(alpha: baseBorder.a * heroSolidness)
+          : baseBorder,
+      showBorder: showBottomBorder && heroSolidness > 0.05,
       child: SafeArea(
         bottom: false,
         child: SizedBox(
@@ -94,7 +108,7 @@ class CustomerAppBar extends ConsumerWidget implements PreferredSizeWidget {
                     badgeCount: compareCount,
                     onTap: () => context.push(AppRoutes.customerCompare),
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: AppSpacing.xs),
                 ],
                 AppBarCircleButton(
                   tooltip: 'الإشعارات'.tr,
@@ -102,7 +116,7 @@ class CustomerAppBar extends ConsumerWidget implements PreferredSizeWidget {
                   badgeCount: unreadNotificationsCount,
                   onTap: () => context.push(AppRoutes.customerNotifications),
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: AppSpacing.xs),
                 AppBarCircleButton(
                   tooltip: 'سلة المشتريات'.tr,
                   icon: AppIcons.bag,
@@ -229,6 +243,7 @@ class CustomerScaffold extends StatelessWidget {
     this.floatingActionButton,
     this.showBottomNav = true,
     this.extendBodyUnderTopCorners = false,
+    this.extendBodyBehindTopBar = false,
     this.bottomSheet,
     this.bottomNavigationBar,
   });
@@ -244,6 +259,7 @@ class CustomerScaffold extends StatelessWidget {
   final Widget? floatingActionButton;
   final bool showBottomNav;
   final bool extendBodyUnderTopCorners;
+  final bool extendBodyBehindTopBar;
   final Widget? bottomSheet;
   final Widget? bottomNavigationBar;
 
@@ -260,15 +276,33 @@ class CustomerScaffold extends StatelessWidget {
 
     final pinnedTopBar = appBarBottom == null
         ? null
-        : CurvedBarSurface(
-            edge: CurvedBarEdge.bottom,
-            radius: AppBarDesign.bottomRadius,
-            backgroundColor: AppBarDesign.background,
-            borderColor: AppBarDesign.borderColor,
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: appBarBottom!,
-            ),
+        : Builder(
+            builder: (ctx) {
+              final heroScope = HeroTopBarOverlayScope.maybeOf(ctx);
+              final isHero = heroScope != null && heroScope.active;
+              final solidness = isHero ? heroScope.solidness : 1.0;
+              final baseBg = isHero
+                  ? HeroTopBarOverlayScope.scrolledBackground
+                  : AppBarDesign.background;
+              final baseBorder = isHero
+                  ? HeroTopBarOverlayScope.scrolledBorder
+                  : AppBarDesign.borderColor;
+              return CurvedBarSurface(
+                edge: CurvedBarEdge.bottom,
+                radius: AppBarDesign.bottomRadius,
+                backgroundColor: isHero
+                    ? baseBg.withValues(alpha: baseBg.a * solidness)
+                    : baseBg,
+                borderColor: isHero
+                    ? baseBorder.withValues(alpha: baseBorder.a * solidness)
+                    : baseBorder,
+                showBorder: solidness > 0.05,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: appBarBottom!,
+                ),
+              );
+            },
           );
 
     return AutoHideBarsScaffold(
@@ -288,6 +322,7 @@ class CustomerScaffold extends StatelessWidget {
       floatingActionButton: floatingActionButton,
       bottomSheet: bottomSheet,
       extendBodyUnderTopCorners: extendBodyUnderTopCorners,
+      extendBodyBehindTopBar: extendBodyBehindTopBar,
       resetKey: currentNavIndex ?? title,
     );
   }

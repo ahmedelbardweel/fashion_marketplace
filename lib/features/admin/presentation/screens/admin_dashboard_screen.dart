@@ -65,6 +65,8 @@ class AdminDashboardScreen extends ConsumerWidget {
         ),
       ],
       body: AppRefreshIndicator(
+        inlineSlot:
+            bannersAsync.asData?.value.any((b) => b.isActive) ?? false,
         onRefresh: handleRefresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -85,6 +87,8 @@ class AdminDashboardScreen extends ConsumerWidget {
                 );
               },
             ),
+            if (bannersAsync.asData?.value.any((b) => b.isActive) ?? false)
+              const AppRefreshInlineSlot(),
 
             Padding(
               padding: AppSpacing.page,

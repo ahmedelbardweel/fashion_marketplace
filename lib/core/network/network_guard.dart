@@ -24,6 +24,9 @@ abstract final class AppTimeouts {
   /// Edge Functions (Decart session/credits, push notifications).
   static const Duration edgeFunction = Duration(seconds: 20);
 
+  /// Conversational AI may require multiple provider/tool calls.
+  static const Duration assistant = Duration(seconds: 115);
+
   /// Media/file uploads to Supabase Storage (images, logos, banners, receipts, docs).
   static const Duration upload = Duration(seconds: 35);
 
@@ -120,6 +123,9 @@ class AppHttpClient extends http.BaseClient {
       return AppTimeouts.upload;
     }
     if (path.contains('/functions/v1/')) {
+      if (path == '/functions/v1/assistant-chat') {
+        return AppTimeouts.assistant;
+      }
       return AppTimeouts.edgeFunction;
     }
     if (path.contains('/auth/v1/')) {
@@ -134,8 +140,8 @@ class AppHttpClient extends http.BaseClient {
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    final hasInterface =
-        await NetworkMonitorService.instance.hasNetworkInterface();
+    final hasInterface = await NetworkMonitorService.instance
+        .hasNetworkInterface();
     if (!hasInterface) {
       NetworkMonitorService.instance.reportNetworkFailure();
       throw AppNetworkException.noInternet();
@@ -177,8 +183,8 @@ class AppHttpClient extends http.BaseClient {
     } catch (error) {
       if (error is AppNetworkException) rethrow;
       NetworkMonitorService.instance.reportNetworkFailure();
-      final stillHasInterface =
-          await NetworkMonitorService.instance.hasNetworkInterface();
+      final stillHasInterface = await NetworkMonitorService.instance
+          .hasNetworkInterface();
       if (!stillHasInterface) {
         throw AppNetworkException.noInternet();
       }
@@ -239,8 +245,8 @@ class NetworkGuard {
     } catch (error) {
       if (AppErrorMapper.isNetworkError(error)) {
         NetworkMonitorService.instance.reportNetworkFailure();
-        final hasInterface =
-            await NetworkMonitorService.instance.hasNetworkInterface();
+        final hasInterface = await NetworkMonitorService.instance
+            .hasNetworkInterface();
         if (!hasInterface) {
           throw AppNetworkException.noInternet();
         }
@@ -308,7 +314,8 @@ class AppErrorMapper {
           ? AppNetworkException.unreachable().userMessage
           : AppNetworkException.noInternet().userMessage;
     }
-    if (typeName.contains('handshakeexception') || error is http.ClientException) {
+    if (typeName.contains('handshakeexception') ||
+        error is http.ClientException) {
       return NetworkMonitorService.instance.isOnline
           ? AppNetworkException.connectionDropped().userMessage
           : AppNetworkException.noInternet().userMessage;
@@ -386,14 +393,16 @@ class AppErrorMapper {
         return raw.tr;
       }
       if (lower.contains('image_url') && lower.contains('product_images')) {
-        return 'يرجى تشغيل كود تحديث قاعدة البيانات (إصلاح حفظ المنتج) في Supabase SQL Editor.'.tr;
+        return 'يرجى تشغيل كود تحديث قاعدة البيانات (إصلاح حفظ المنتج) في Supabase SQL Editor.'
+            .tr;
       }
       if (lower.contains('subscription') || lower.contains('اشتراك')) {
         return 'يرجى التأكد من تفعيل اشتراك المتجر لنشر المنتجات.'.tr;
       }
       switch (error.code) {
         case '42703':
-          return 'توجد دالة في قاعدة البيانات تحتاج لتحديث. يرجى تشغيل كود SQL المرفق في Supabase.'.tr;
+          return 'توجد دالة في قاعدة البيانات تحتاج لتحديث. يرجى تشغيل كود SQL المرفق في Supabase.'
+              .tr;
         case '42501':
           return 'ليس لديك صلاحية لتنفيذ هذا الإجراء.'.tr;
         case '23505':

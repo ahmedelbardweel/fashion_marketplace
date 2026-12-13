@@ -54,6 +54,7 @@ class _ShopPublicProfileScreenState
       data: (shop) {
         if (shop == null) {
           return CustomerScaffold(
+            showBottomNav: false,
             title: 'المتجر'.tr,
             body: AppEmpty(
               icon: AppIcons.shop,
@@ -99,6 +100,7 @@ class _ShopPublicProfileScreenState
             (productsState.items.isNotEmpty || filter.hasActiveFilters);
 
         return CustomerScaffold(
+          showBottomNav: false,
           title: shop.localizedName,
           appBarBottom: !showShopToolbar
               ? null
@@ -357,6 +359,7 @@ class _ShopPublicProfileScreenState
     );
       },
       error: (e, _) => CustomerScaffold(
+        showBottomNav: false,
         title: 'المتجر'.tr,
         body: AppEmpty(
           actionLabel: 'إعادة المحاولة'.tr,

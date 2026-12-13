@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/app_design.dart';
+import 'app_ui_scale.dart';
 
 enum _BarSlot { body, topBar, bottomBar }
 
@@ -16,6 +17,45 @@ enum _BarSlot { body, topBar, bottomBar }
 /// behind the rounded bottom corners of the AppBar and the rounded top corners
 /// of the Bottom Navigation / sticky bottom bars — eliminating solid corner
 /// cutouts while keeping scroll=0 and list-end content 100% unclipped.
+/// Broadcasts transparent-hero top-bar transition state (`solidness`: 0.0 at
+/// scroll=0 over the hero banner -> 1.0 once scrolled past the banner) so
+/// AppBar surfaces, titles, and icon buttons adapt seamlessly in Light & Dark.
+class HeroTopBarOverlayScope extends InheritedWidget {
+  const HeroTopBarOverlayScope({
+    super.key,
+    required this.solidness,
+    required this.active,
+    required super.child,
+  });
+
+  /// `0.0` = fully transparent over hero banner, `1.0` = solid scrolled AppBar.
+  final double solidness;
+  final bool active;
+
+  /// True while the top bar is visually over the hero banner (crisp white
+  /// foreground + translucent dark-glass pills).
+  bool get useHeroForeground => active && solidness < 0.45;
+
+  /// True once scrolled past the hero banner in Light Mode (forces crisp dark
+  /// foreground on the pure-white AppBar surface).
+  bool get useLightSurfaceForeground =>
+      active && solidness >= 0.45 && !AppColors.isDark;
+
+  /// Scrolled top bar surface: crisp pure white in Light Mode, sleek solid
+  /// dark surface (`AppBarDesign.background`) in Dark Mode.
+  static Color get scrolledBackground =>
+      AppColors.isDark ? AppBarDesign.background : AppPalette.white;
+  static Color get scrolledBorder =>
+      AppColors.isDark ? AppBarDesign.borderColor : AppPalette.gray200;
+
+  static HeroTopBarOverlayScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<HeroTopBarOverlayScope>();
+
+  @override
+  bool updateShouldNotify(HeroTopBarOverlayScope oldWidget) =>
+      oldWidget.solidness != solidness || oldWidget.active != active;
+}
+
 class AutoHideBarsScaffold extends StatefulWidget {
   const AutoHideBarsScaffold({
     super.key,
@@ -30,6 +70,7 @@ class AutoHideBarsScaffold extends StatefulWidget {
     this.bottomSheet,
     this.enableAutoHide = true,
     this.extendBodyUnderTopCorners = false,
+    this.extendBodyBehindTopBar = false,
     this.floatingBottomBar = true,
     this.resetKey,
   });
@@ -45,6 +86,7 @@ class AutoHideBarsScaffold extends StatefulWidget {
   final Widget? bottomSheet;
   final bool enableAutoHide;
   final bool extendBodyUnderTopCorners;
+  final bool extendBodyBehindTopBar;
   final bool floatingBottomBar;
   final Object? resetKey;
 
@@ -131,8 +173,10 @@ class _AutoHideBarsScaffoldState extends State<AutoHideBarsScaffold>
     required bool defer,
   }) {
     final next = (
-      top: topOverlap.clamp(0.0, AppBarDesign.bottomRadius),
-      bottom: bottomOverlap.clamp(0.0, BottomNavDesign.topRadius),
+      top: topOverlap
+          .clamp(0.0, math.max(AppBarDesign.bottomRadius, 24.0))
+          .toDouble(),
+      bottom: bottomOverlap.clamp(0.0, BottomNavDesign.topRadius).toDouble(),
     );
     final current = _queuedOverlap ?? _overlapNotifier.value;
     if ((next.top - current.top).abs() < 0.5 &&
@@ -292,12 +336,14 @@ class _AutoHideBarsScaffoldState extends State<AutoHideBarsScaffold>
         widget.bottomBar != null &&
         widget.pinnedBottom == null;
 
+    final uiScale = AppUiScaleScope.of(context);
+    final floatingNavVirtualHeight =
+        (BottomNavDesign.floatingHeight + BottomNavDesign.floatingBottomMargin) /
+        uiScale;
+
     Widget bodyContent = widget.body;
     if (isFloatingBottom) {
-      final floatingClearance =
-          BottomNavDesign.floatingHeight +
-          BottomNavDesign.floatingBottomMargin +
-          8.0;
+      final floatingClearance = floatingNavVirtualHeight + (8.0 / uiScale);
       bodyContent = MediaQuery(
         data: mediaQuery.copyWith(
           padding: mediaQuery.padding.copyWith(
@@ -314,10 +360,30 @@ class _AutoHideBarsScaffoldState extends State<AutoHideBarsScaffold>
     );
 
     final hasAnyBottom = widget.pinnedBottom != null || widget.bottomBar != null;
+    final theme = Theme.of(context);
+    final snackBarBottomMargin = isFloatingBottom
+        ? floatingNavVirtualHeight + (14.0 / uiScale)
+        : (widget.bottomBar != null
+            ? (BottomNavDesign.height + 12.0) / uiScale
+            : 12.0);
+    final effectiveTheme = hasAnyBottom
+        ? theme.copyWith(
+            snackBarTheme: theme.snackBarTheme.copyWith(
+              insetPadding: EdgeInsets.fromLTRB(
+                16,
+                0,
+                16,
+                snackBarBottomMargin,
+              ),
+            ),
+          )
+        : theme;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: overlayStyle.copyWith(statusBarColor: Colors.transparent),
-      child: Scaffold(
+      child: Theme(
+        data: effectiveTheme,
+        child: Scaffold(
         backgroundColor: widget.backgroundColor,
         floatingActionButton: widget.floatingActionButton,
         bottomSheet: widget.bottomSheet,
@@ -327,17 +393,30 @@ class _AutoHideBarsScaffoldState extends State<AutoHideBarsScaffold>
           builder: (context, cachedBody) {
             final t = _curve.value;
             final overlap = _overlapNotifier.value;
+            final isHero = widget.extendBodyBehindTopBar;
+            final heroSolidness = isHero
+                ? (overlap.top > 1.0 ? 1.0 : 0.0)
+                : 1.0;
 
-            final statusBarColor = widget.pinnedTopBar != null
-                ? widget.topBarBackgroundColor
-                : (Color.lerp(
-                        widget.backgroundColor,
-                        widget.topBarBackgroundColor,
-                        t,
-                      ) ??
-                      widget.backgroundColor);
+            final heroScrolledBg = HeroTopBarOverlayScope.scrolledBackground;
+            final effectiveTopBg = isHero
+                ? heroScrolledBg.withValues(
+                    alpha: heroScrolledBg.a * heroSolidness,
+                  )
+                : widget.topBarBackgroundColor;
 
-            final topOverlay = Column(
+            final statusBarColor = isHero
+                ? effectiveTopBg
+                : (widget.pinnedTopBar != null
+                      ? widget.topBarBackgroundColor
+                      : (Color.lerp(
+                              widget.backgroundColor,
+                              widget.topBarBackgroundColor,
+                              t,
+                            ) ??
+                            widget.backgroundColor));
+
+            Widget topOverlay = Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (topInset > 0)
@@ -357,7 +436,7 @@ class _AutoHideBarsScaffoldState extends State<AutoHideBarsScaffold>
                 ),
                 if (widget.pinnedTopBar != null && t < 1.0)
                   ColoredBox(
-                    color: widget.topBarBackgroundColor,
+                    color: effectiveTopBg,
                     child: SizedBox(
                       width: double.infinity,
                       height: (1.0 - t) * 6.0,
@@ -366,6 +445,31 @@ class _AutoHideBarsScaffoldState extends State<AutoHideBarsScaffold>
                 if (widget.pinnedTopBar != null) widget.pinnedTopBar!,
               ],
             );
+
+            if (isHero) {
+              final scrimAlpha = 0.34 * (1.0 - heroSolidness);
+              topOverlay = HeroTopBarOverlayScope(
+                solidness: heroSolidness,
+                active: true,
+                child: DecoratedBox(
+                  decoration: scrimAlpha > 0.01
+                      ? BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Colors.black.withValues(alpha: scrimAlpha),
+                              Colors.black.withValues(alpha: scrimAlpha * 0.45),
+                              Colors.transparent,
+                            ],
+                            stops: const [0.0, 0.62, 1.0],
+                          ),
+                        )
+                      : const BoxDecoration(),
+                  child: topOverlay,
+                ),
+              );
+            }
 
             final Widget bottomOverlay;
             if (!hasAnyBottom) {
@@ -412,25 +516,38 @@ class _AutoHideBarsScaffoldState extends State<AutoHideBarsScaffold>
               );
             }
 
-            return CustomMultiChildLayout(
-              delegate: _AutoHideBarsLayoutDelegate(
-                topInset: topInset,
-                topOverlap: widget.extendBodyUnderTopCorners
-                    ? AppBarDesign.bottomRadius
-                    : overlap.top,
-                bottomOverlap: overlap.bottom,
-                topCornerMax: AppBarDesign.bottomRadius,
-                bottomCornerMax: BottomNavDesign.topRadius,
-                floatingBottomBar: isFloatingBottom,
+            final dynamicOverlayStyle = isHero
+                ? (heroSolidness < 0.45
+                      ? SystemUiOverlayStyle.light
+                      : overlayStyle)
+                : overlayStyle;
+
+            return AnnotatedRegion<SystemUiOverlayStyle>(
+              value: dynamicOverlayStyle.copyWith(
+                statusBarColor: Colors.transparent,
               ),
-              children: [
-                // Painted first (underneath the rounded corners of top & bottom bars)
-                LayoutId(id: _BarSlot.body, child: cachedBody!),
-                LayoutId(id: _BarSlot.topBar, child: topOverlay),
-                LayoutId(id: _BarSlot.bottomBar, child: bottomOverlay),
-              ],
+              child: CustomMultiChildLayout(
+                delegate: _AutoHideBarsLayoutDelegate(
+                  topInset: topInset,
+                  topOverlap: widget.extendBodyUnderTopCorners
+                      ? AppBarDesign.bottomRadius
+                      : overlap.top,
+                  bottomOverlap: overlap.bottom,
+                  topCornerMax: AppBarDesign.bottomRadius,
+                  bottomCornerMax: BottomNavDesign.topRadius,
+                  floatingBottomBar: isFloatingBottom,
+                  extendBodyBehindTopBar: isHero,
+                ),
+                children: [
+                  // Painted first (underneath top & bottom bars)
+                  LayoutId(id: _BarSlot.body, child: cachedBody!),
+                  LayoutId(id: _BarSlot.topBar, child: topOverlay),
+                  LayoutId(id: _BarSlot.bottomBar, child: bottomOverlay),
+                ],
+              ),
             );
           },
+        ),
         ),
       ),
     );
@@ -445,6 +562,7 @@ class _AutoHideBarsLayoutDelegate extends MultiChildLayoutDelegate {
     required this.topCornerMax,
     required this.bottomCornerMax,
     required this.floatingBottomBar,
+    this.extendBodyBehindTopBar = false,
   });
 
   final double topInset;
@@ -453,6 +571,7 @@ class _AutoHideBarsLayoutDelegate extends MultiChildLayoutDelegate {
   final double topCornerMax;
   final double bottomCornerMax;
   final bool floatingBottomBar;
+  final bool extendBodyBehindTopBar;
 
   @override
   void performLayout(Size size) {
@@ -476,7 +595,9 @@ class _AutoHideBarsLayoutDelegate extends MultiChildLayoutDelegate {
       math.min(bottomCornerMax, bottomSize.height),
     );
 
-    final bodyTop = math.max(topInset, topSize.height - effectiveTopOverlap);
+    final bodyTop = extendBodyBehindTopBar
+        ? 0.0
+        : math.max(topInset, topSize.height - effectiveTopOverlap);
     final bodyBottom = floatingBottomBar
         ? 0.0
         : math.max(0.0, bottomSize.height - effectiveBottomOverlap);
@@ -499,6 +620,7 @@ class _AutoHideBarsLayoutDelegate extends MultiChildLayoutDelegate {
         oldDelegate.bottomOverlap != bottomOverlap ||
         oldDelegate.topCornerMax != topCornerMax ||
         oldDelegate.bottomCornerMax != bottomCornerMax ||
-        oldDelegate.floatingBottomBar != floatingBottomBar;
+        oldDelegate.floatingBottomBar != floatingBottomBar ||
+        oldDelegate.extendBodyBehindTopBar != extendBodyBehindTopBar;
   }
 }

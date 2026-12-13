@@ -19,7 +19,7 @@ class _PendingLuminanceJob {
   }) : checks = isStillNeeded != null ? <bool Function()>[isStillNeeded] : [];
 
   final String url;
-  final Completer<bool> completer;
+  final Completer<double?> completer;
   final List<bool Function()> checks;
 
   bool get anyStillNeeded {
@@ -33,25 +33,32 @@ class _PendingLuminanceJob {
 
 /// Ultra-lightweight, LRU-cached, concurrency-throttled analyzer that samples a
 /// 16x16 thumbnail of a product image (skipping transparent PNG pixels) to
-/// determine whether the garment is dark so the dark-mode studio spotlight
-/// turns on automatically without ever causing scroll jank.
+/// compute mean garment luminance (`0.0..1.0`):
+/// - In Dark Mode: dark garments (`luma < 0.34`) turn the spotlight ON automatically.
+/// - In Light Mode: very light/white garments (`luma > 0.78`) turn the studio
+///   spotlight & gallery shadow ON automatically so they separate cleanly from
+///   the white backdrop.
 class GarmentLuminanceAnalyzer {
   GarmentLuminanceAnalyzer._();
 
   static const int _maxCacheEntries = 500;
   static const int _maxConcurrentJobs = 2;
-  static const double _darkLuminanceThreshold = 0.34;
+  static const double darkLuminanceThreshold = 0.34;
+  static const double lightLuminanceThreshold = 0.78;
 
-  static final LinkedHashMap<String, bool> _cache =
-      LinkedHashMap<String, bool>();
+  static final LinkedHashMap<String, double> _cache =
+      LinkedHashMap<String, double>();
   static final Map<String, _PendingLuminanceJob> _inFlight =
       <String, _PendingLuminanceJob>{};
   static final List<_PendingLuminanceJob> _queue = <_PendingLuminanceJob>[];
   static int _activeJobs = 0;
 
+  static bool shouldAutoLight(double luma, {required bool isDark}) =>
+      isDark ? luma < darkLuminanceThreshold : luma > lightLuminanceThreshold;
+
   /// Synchronous cache lookup so scrolled cards render their spotlight state
   /// immediately on frame 0 without flickering.
-  static bool? peekIsDark(String? url) {
+  static double? peekLuminance(String? url) {
     final clean = url?.trim() ?? '';
     if (clean.isEmpty) return null;
     final hit = _cache.remove(clean);
@@ -61,18 +68,23 @@ class GarmentLuminanceAnalyzer {
     return hit;
   }
 
-  /// Resolves whether the garment in [url] is dark-toned (true) or light-toned
-  /// (false). Deduplicates concurrent calls, limits GPU texture readbacks to
+  static bool? peekIsDark(String? url) {
+    final luma = peekLuminance(url);
+    return luma == null ? null : luma < darkLuminanceThreshold;
+  }
+
+  /// Resolves the mean opaque luminance (`0.0..1.0`) of [url].
+  /// Deduplicates concurrent calls, limits GPU texture readbacks to
   /// [_maxConcurrentJobs] LIFO workers, and skips cards scrolled off-screen.
-  static Future<bool> isDarkGarment(
+  static Future<double?> measureLuminance(
     String? url, {
     bool Function()? isStillNeeded,
   }) {
     final clean = url?.trim() ?? '';
-    if (clean.isEmpty) return Future<bool>.value(false);
+    if (clean.isEmpty) return Future<double?>.value(null);
 
-    final cached = peekIsDark(clean);
-    if (cached != null) return Future<bool>.value(cached);
+    final cached = peekLuminance(clean);
+    if (cached != null) return Future<double?>.value(cached);
 
     final existing = _inFlight[clean];
     if (existing != null) {
@@ -84,7 +96,7 @@ class GarmentLuminanceAnalyzer {
 
     final job = _PendingLuminanceJob(
       url: clean,
-      completer: Completer<bool>(),
+      completer: Completer<double?>(),
       isStillNeeded: isStillNeeded,
     );
     _inFlight[clean] = job;
@@ -93,14 +105,21 @@ class GarmentLuminanceAnalyzer {
     return job.completer.future;
   }
 
+  static Future<bool> isDarkGarment(
+    String? url, {
+    bool Function()? isStillNeeded,
+  }) async {
+    final luma = await measureLuminance(url, isStillNeeded: isStillNeeded);
+    return luma != null && luma < darkLuminanceThreshold;
+  }
+
   static void _drainQueue() {
     while (_activeJobs < _maxConcurrentJobs && _queue.isNotEmpty) {
-      // LIFO: prioritize the most recently visible cards on screen.
       final job = _queue.removeLast();
       if (!job.anyStillNeeded) {
         _inFlight.remove(job.url);
         if (!job.completer.isCompleted) {
-          job.completer.complete(false);
+          job.completer.complete(null);
         }
         continue;
       }
@@ -112,17 +131,19 @@ class GarmentLuminanceAnalyzer {
 
   static Future<void> _runJob(_PendingLuminanceJob job) async {
     try {
-      final result = await _computeIsDark(job.url);
-      _cache[job.url] = result;
-      if (_cache.length > _maxCacheEntries) {
-        _cache.remove(_cache.keys.first);
+      final result = await _computeLuminance(job.url);
+      if (result != null) {
+        _cache[job.url] = result;
+        if (_cache.length > _maxCacheEntries) {
+          _cache.remove(_cache.keys.first);
+        }
       }
       if (!job.completer.isCompleted) {
         job.completer.complete(result);
       }
     } catch (_) {
       if (!job.completer.isCompleted) {
-        job.completer.complete(false);
+        job.completer.complete(null);
       }
     } finally {
       _inFlight.remove(job.url);
@@ -131,7 +152,7 @@ class GarmentLuminanceAnalyzer {
     }
   }
 
-  static Future<bool> _computeIsDark(String url) async {
+  static Future<double?> _computeLuminance(String url) async {
     ImageProvider provider;
     final cachedFile = OfflineImageCacheService.instance.getCachedFileSync(url);
     if (cachedFile != null) {
@@ -139,7 +160,7 @@ class GarmentLuminanceAnalyzer {
     } else if (url.startsWith('http://') || url.startsWith('https://')) {
       provider = ResizeImage(NetworkImage(url), width: 16, height: 16);
     } else {
-      return false;
+      return null;
     }
 
     final completer = Completer<ui.Image?>();
@@ -166,13 +187,13 @@ class GarmentLuminanceAnalyzer {
         return null;
       },
     );
-    if (image == null) return false;
+    if (image == null) return null;
 
     try {
       final byteData = await image.toByteData(
         format: ui.ImageByteFormat.rawRgba,
       );
-      if (byteData == null) return false;
+      if (byteData == null) return null;
 
       final bytes = byteData.buffer.asUint8List();
       final w = image.width;
@@ -188,7 +209,7 @@ class GarmentLuminanceAnalyzer {
           final idx = (y * w + x) * 4;
           if (idx + 3 >= bytes.length) continue;
           final a = bytes[idx + 3];
-          if (a < 48) continue; // Ignore transparent PNG background
+          if (a < 48) continue;
 
           opaquePixels++;
           final r = bytes[idx];
@@ -206,9 +227,8 @@ class GarmentLuminanceAnalyzer {
         }
       }
 
-      if (opaquePixels < 4 || totalWeight <= 0) return false;
-      final meanLuma = weightedLuma / totalWeight;
-      return meanLuma < _darkLuminanceThreshold;
+      if (opaquePixels < 4 || totalWeight <= 0) return null;
+      return weightedLuma / totalWeight;
     } finally {
       image.dispose();
     }
@@ -216,11 +236,6 @@ class GarmentLuminanceAnalyzer {
 }
 
 /// Real 7-node Verlet rope simulation for the hanging spotlight pull-cord.
-/// - Supports real compression slack (cord bends & buckles into S-curves on
-///   snap-back release and upward scroll instead of staying rigid)
-/// - Supports subtle elastic tension while pulling
-/// - Reacts proportionally to both slow and fast vertical & horizontal scroll
-/// - Auto-sleeps rapidly when kinetic energy settles (0% CPU at rest)
 class _VerletCordSimulation extends ChangeNotifier {
   _VerletCordSimulation() {
     resetToRest();
@@ -256,8 +271,6 @@ class _VerletCordSimulation extends ChangeNotifier {
     _idleFrames = 999;
   }
 
-  /// Updates the top anchor dynamically as the user rotates the spotlight head
-  /// and injects a tiny realistic pendulum nudge.
   void setAnchor(Offset nextAnchor, {double impulseX = 0.0}) {
     anchor = nextAnchor;
     nodes[0] = nextAnchor;
@@ -287,8 +300,6 @@ class _VerletCordSimulation extends ChangeNotifier {
     _idleFrames = 0;
   }
 
-  /// Releases the cord with realistic elastic snap-back + sideways whip impulse
-  /// so the slack middle nodes physically buckle & wave before settling.
   void releaseFromDrag({double velocityY = 0.0, double velocityX = 0.0}) {
     final extension = currentPullExtension;
     isDragging = false;
@@ -496,13 +507,13 @@ enum SpotlightMountStyle {
   leftWall,
 }
 
-/// Performance-engineered interactive dark-mode studio spotlight stage:
-/// - **Zero widget rebuilds** during 120fps cord physics, aim rotation, or light fade
-/// - **Strict `RepaintBoundary` isolation**: static lighting & blurred garment shadow
-///   are GPU-cached and never re-rasterized while the pull-cord swings during scroll
-/// - **Single-pass silhouette blur**: garment shadow blur runs once and is moved/faded
-///   purely on the GPU compositor (even during gallery scroll parallax!)
-/// - **Zero-cost Light Mode & viewport culling**: off-screen cached cards run 0% CPU/GPU
+/// Performance-engineered interactive studio spotlight stage supporting BOTH
+/// Dark Mode and Light Mode with tailored editorial lighting & metal finishes:
+/// - **Dark Mode**: Brushed silver/titanium spotlight, bright warm-white
+///   volumetric beam, deep silhouette shadow; auto-ON for dark garments.
+/// - **Light Mode**: Matte obsidian/black gallery spotlight, sculpted studio
+///   cyclorama contrast + warm champagne daylight cone + airy directional
+///   gallery shadow; auto-ON for white/very-light garments.
 class ProductSpotlightStage extends StatefulWidget {
   const ProductSpotlightStage({
     super.key,
@@ -523,25 +534,15 @@ class ProductSpotlightStage extends StatefulWidget {
 
   final String? imageUrl;
   final Widget child;
-
-  /// Optional pre-built shadow widget (kept for backward compatibility).
   final Widget? shadowChild;
-
-  /// Preferred lazy builder for the silhouette shadow — invoked only in Dark Mode
-  /// when the spotlight actually turns on, avoiding unused image decodes.
   final WidgetBuilder? shadowBuilder;
-
   final double fixtureTopOffset;
   final double fixtureLeftOffset;
   final double fixtureScale;
   final double fixtureOpacity;
-
-  /// Optional GPU-composited scroll parallax applied to garment & shadow while
-  /// keeping the spotlight lighting 100% full-width without re-blurring shadow.
   final double contentTranslateY;
   final double contentScale;
   final double contentOpacity;
-
   final SpotlightMountStyle mountStyle;
   final bool showFixture;
 
@@ -580,6 +581,7 @@ class _ProductSpotlightStageState extends State<ProductSpotlightStage>
   bool _dragTriggeredToggle = false;
   bool _hasMoved = false;
   bool _disableAnimations = false;
+  bool _lastIsDark = AppColors.isDark;
   double _viewportHeight = 900.0;
   _SpotlightTouchTarget _activeTarget = _SpotlightTouchTarget.none;
   Offset _dragStartLocal = Offset.zero;
@@ -588,7 +590,6 @@ class _ProductSpotlightStageState extends State<ProductSpotlightStage>
   int _lastDetentIndex = 1; // 0=Up, 1=Center, 2=Down
   int _presetCycleIndex = 0;
   int _analysisGen = 0;
-  bool _resolvedInDarkMode = false;
 
   final List<ScrollPosition> _scrollPositions = <ScrollPosition>[];
   final Map<ScrollPosition, double> _lastPixels = <ScrollPosition, double>{};
@@ -611,6 +612,7 @@ class _ProductSpotlightStageState extends State<ProductSpotlightStage>
   @override
   void initState() {
     super.initState();
+    _lastIsDark = AppColors.isDark;
     _lightController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 420),
@@ -635,10 +637,7 @@ class _ProductSpotlightStageState extends State<ProductSpotlightStage>
     _fixtureRepaint = Listenable.merge([_lightCurve, _aimController, _cordSim]);
     _physicsTicker = createTicker(_onPhysicsTick);
 
-    if (AppColors.isDark) {
-      _resolvedInDarkMode = true;
-      _resolveAutoSpotlight(initial: true);
-    }
+    _resolveAutoSpotlight(initial: true);
   }
 
   void _onLightValueChanged() {
@@ -667,20 +666,14 @@ class _ProductSpotlightStageState extends State<ProductSpotlightStage>
     super.didChangeDependencies();
     _disableAnimations = MediaQuery.disableAnimationsOf(context);
     _viewportHeight = MediaQuery.sizeOf(context).height;
-
-    if (!AppColors.isDark) {
-      _detachScrollListeners();
-      if (_physicsTicker.isActive) {
-        _physicsTicker.stop();
-      }
-      _analysisDebounce?.cancel();
-      return;
-    }
-
     _attachAncestorScrollListeners();
-    if (!_resolvedInDarkMode) {
-      _resolvedInDarkMode = true;
-      _resolveAutoSpotlight(initial: true);
+
+    final darkNow = AppColors.isDark;
+    if (darkNow != _lastIsDark) {
+      _lastIsDark = darkNow;
+      if (!_userOverridden) {
+        _resolveAutoSpotlight(initial: false);
+      }
     }
   }
 
@@ -737,14 +730,13 @@ class _ProductSpotlightStageState extends State<ProductSpotlightStage>
   }
 
   void _onScrollPositionChanged(ScrollPosition pos) {
-    if (!pos.hasPixels || !AppColors.isDark || _disableAnimations) return;
+    if (!pos.hasPixels || _disableAnimations) return;
     final current = pos.pixels;
     final prev = _lastPixels[pos] ?? current;
     final delta = current - prev;
     _lastPixels[pos] = current;
 
     if (delta.abs() < 0.08) return;
-    // Viewport culling: never spend CPU/GPU simulating off-screen cached cards.
     if (!_isVisibleOnScreen()) {
       if (_physicsTicker.isActive) {
         _physicsTicker.stop();
@@ -761,7 +753,7 @@ class _ProductSpotlightStageState extends State<ProductSpotlightStage>
   }
 
   void _wakePhysics() {
-    if (!mounted || _disableAnimations || !AppColors.isDark) return;
+    if (!mounted || _disableAnimations) return;
     if (!_physicsTicker.isActive) {
       _lastTickElapsed = Duration.zero;
       _physicsTicker.start();
@@ -787,12 +779,7 @@ class _ProductSpotlightStageState extends State<ProductSpotlightStage>
     if (oldWidget.imageUrl != widget.imageUrl) {
       _userOverridden = false;
       _aimController.value = _centerAimAngle;
-      if (AppColors.isDark) {
-        _resolvedInDarkMode = true;
-        _resolveAutoSpotlight(initial: false);
-      } else {
-        _resolvedInDarkMode = false;
-      }
+      _resolveAutoSpotlight(initial: false);
     }
   }
 
@@ -804,9 +791,13 @@ class _ProductSpotlightStageState extends State<ProductSpotlightStage>
       return;
     }
 
-    final cached = GarmentLuminanceAnalyzer.peekIsDark(url);
-    if (cached != null) {
-      _applyLightState(cached, instant: initial);
+    final cachedLuma = GarmentLuminanceAnalyzer.peekLuminance(url);
+    if (cachedLuma != null) {
+      final autoOn = GarmentLuminanceAnalyzer.shouldAutoLight(
+        cachedLuma,
+        isDark: AppColors.isDark,
+      );
+      _applyLightState(autoOn, instant: initial);
       return;
     }
 
@@ -816,23 +807,22 @@ class _ProductSpotlightStageState extends State<ProductSpotlightStage>
     }
 
     final gen = ++_analysisGen;
-    // Brief settle debounce so cards flying past during a fast fling never
-    // trigger unnecessary 16x16 GPU texture readbacks.
     _analysisDebounce = Timer(const Duration(milliseconds: 90), () {
-      if (!mounted || gen != _analysisGen || _userOverridden || !AppColors.isDark) {
-        return;
-      }
+      if (!mounted || gen != _analysisGen || _userOverridden) return;
       unawaited(
-        GarmentLuminanceAnalyzer.isDarkGarment(
+        GarmentLuminanceAnalyzer.measureLuminance(
           url,
           isStillNeeded: () =>
-              mounted &&
-              gen == _analysisGen &&
-              !_userOverridden &&
-              AppColors.isDark,
-        ).then((isDark) {
+              mounted && gen == _analysisGen && !_userOverridden,
+        ).then((luma) {
           if (!mounted || gen != _analysisGen || _userOverridden) return;
-          _applyLightState(isDark, instant: false);
+          final autoOn =
+              luma != null &&
+              GarmentLuminanceAnalyzer.shouldAutoLight(
+                luma,
+                isDark: AppColors.isDark,
+              );
+          _applyLightState(autoOn, instant: false);
         }),
       );
     });
@@ -1059,15 +1049,18 @@ class _ProductSpotlightStageState extends State<ProductSpotlightStage>
 
   @override
   Widget build(BuildContext context) {
-    if (!AppColors.isDark) {
-      return _applyContentParallax(widget.child);
-    }
-
+    final isDark = AppColors.isDark;
     final scale = widget.fixtureScale;
     final hitWidth = 72.0 * scale;
     final hitHeight = 152.0 * scale;
     final hasShadowSource =
         widget.shadowBuilder != null || widget.shadowChild != null;
+
+    // Dark Mode: deeper studio cast shadow (0.58 alpha).
+    // Light Mode: crisp airy gallery shadow (0.24 alpha) that lifts white garments!
+    final shadowTint = isDark
+        ? const Color(0x94000000)
+        : const Color(0x3D000000);
 
     return Stack(
       fit: StackFit.expand,
@@ -1084,15 +1077,14 @@ class _ProductSpotlightStageState extends State<ProductSpotlightStage>
                   fixtureLeftOffset: widget.fixtureLeftOffset,
                   fixtureTopOffset: widget.fixtureTopOffset,
                   scale: scale,
+                  isDark: isDark,
                 ),
               ),
             ),
           ),
         ),
 
-        // 2) Single-Pass GPU-Cached Directional Silhouette Shadow:
-        //    ImageFiltered blur lives INSIDE its own RepaintBoundary, while
-        //    scroll parallax, aim offset & light fade happen OUTSIDE on the GPU!
+        // 2) Single-Pass GPU-Cached Directional Silhouette Shadow
         if (_shadowMounted && hasShadowSource)
           Positioned.fill(
             child: IgnorePointer(
@@ -1115,12 +1107,12 @@ class _ProductSpotlightStageState extends State<ProductSpotlightStage>
                     child: RepaintBoundary(
                       child: ImageFiltered(
                         imageFilter: ui.ImageFilter.blur(
-                          sigmaX: 6.0 * scale,
-                          sigmaY: 6.0 * scale,
+                          sigmaX: (isDark ? 6.0 : 5.2) * scale,
+                          sigmaY: (isDark ? 6.0 : 5.2) * scale,
                         ),
                         child: ColorFiltered(
-                          colorFilter: const ColorFilter.mode(
-                            Color(0x94000000), // Colors.black @ 0.58 alpha
+                          colorFilter: ColorFilter.mode(
+                            shadowTint,
                             BlendMode.srcIn,
                           ),
                           child:
@@ -1135,10 +1127,10 @@ class _ProductSpotlightStageState extends State<ProductSpotlightStage>
             ),
           ),
 
-        // 3) Actual Product Garment Image (untouched by 120fps cord repaints!)
+        // 3) Actual Product Garment Image
         _applyContentParallax(widget.child),
 
-        // 4) Dynamic Specular Rim Highlight (repaint-driven, zero widget rebuilds)
+        // 4) Dynamic Specular Rim Highlight
         Positioned.fill(
           child: IgnorePointer(
             child: CustomPaint(
@@ -1149,13 +1141,13 @@ class _ProductSpotlightStageState extends State<ProductSpotlightStage>
                 fixtureLeftOffset: widget.fixtureLeftOffset,
                 fixtureTopOffset: widget.fixtureTopOffset,
                 scale: scale,
+                isDark: isDark,
               ),
             ),
           ),
         ),
 
         // 5) Tiny Isolated RepaintBoundary for Gimbal Fixture + Verlet Pull-Cord
-        //    (Zero widget rebuilds & zero blur passes during 120fps scrolling!)
         if (widget.showFixture && widget.fixtureOpacity > 0.02)
           Positioned(
             top: widget.fixtureTopOffset,
@@ -1192,7 +1184,7 @@ class _ProductSpotlightStageState extends State<ProductSpotlightStage>
                         aimController: _aimController,
                         cordSim: _cordSim,
                         scale: scale,
-                        accentColor: AppColors.primary,
+                        isDark: isDark,
                         mountStyle: widget.mountStyle,
                       ),
                     ),
@@ -1207,7 +1199,8 @@ class _ProductSpotlightStageState extends State<ProductSpotlightStage>
 }
 
 /// Paints the physical studio wall lighting rotated live to [aimController],
-/// driven directly via [CustomPainter.repaint] with zero widget rebuilds.
+/// tailored for both Dark Mode (high-contrast bright studio beam) and Light
+/// Mode (sculpted gallery cyclorama contrast + warm-daylight volumetric cone).
 class _SpotlightBackdropPainter extends CustomPainter {
   _SpotlightBackdropPainter({
     required super.repaint,
@@ -1216,6 +1209,7 @@ class _SpotlightBackdropPainter extends CustomPainter {
     required this.fixtureLeftOffset,
     required this.fixtureTopOffset,
     required this.scale,
+    required this.isDark,
   });
 
   final Animation<double> lightAnimation;
@@ -1223,6 +1217,7 @@ class _SpotlightBackdropPainter extends CustomPainter {
   final double fixtureLeftOffset;
   final double fixtureTopOffset;
   final double scale;
+  final bool isDark;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1249,114 +1244,194 @@ class _SpotlightBackdropPainter extends CustomPainter {
     final perpX = -dirY;
     final perpY = dirX;
 
-    // A) Elevated studio backlight pool shifting dynamically with aimAngle
     final poolDist = diag * 0.46;
     final haloCenter = Offset(
       (origin.dx + dirX * poolDist).clamp(w * 0.24, w * 0.78),
       (origin.dy + dirY * poolDist).clamp(h * 0.16, h * 0.80),
     );
     final haloRadius = math.max(w, h) * 0.78;
-    final haloPaint = Paint()
-      ..shader = ui.Gradient.radial(
-        haloCenter,
-        haloRadius,
-        [
-          Color.fromRGBO(250, 248, 244, 0.45 * intensity),
-          Color.fromRGBO(224, 226, 236, 0.26 * intensity),
-          Color.fromRGBO(178, 183, 196, 0.10 * intensity),
-          const Color(0x00000000),
-        ],
-        const [0.0, 0.45, 0.78, 1.0],
+
+    if (isDark) {
+      // ── DARK MODE STUDIO LIGHTING ────────────────────────────────────────
+      final haloPaint = Paint()
+        ..shader = ui.Gradient.radial(
+          haloCenter,
+          haloRadius,
+          [
+            Color.fromRGBO(250, 248, 244, 0.45 * intensity),
+            Color.fromRGBO(224, 226, 236, 0.26 * intensity),
+            Color.fromRGBO(178, 183, 196, 0.10 * intensity),
+            const Color(0x00000000),
+          ],
+          const [0.0, 0.45, 0.78, 1.0],
+        );
+      canvas.drawRect(Offset.zero & size, haloPaint);
+
+      final outerLen = diag * 1.22;
+      final outerHalfStart = 18.0 * scale;
+      final outerHalfEnd = outerLen * 0.72;
+      final outerEndCenter = Offset(
+        origin.dx + dirX * outerLen,
+        origin.dy + dirY * outerLen,
       );
-    canvas.drawRect(Offset.zero & size, haloPaint);
-
-    // B) Wide Volumetric Outer Light Cone — broad studio flood opening
-    final outerLen = diag * 1.22;
-    final outerHalfStart = 18.0 * scale;
-    final outerHalfEnd = outerLen * 0.72;
-    final outerEndCenter = Offset(
-      origin.dx + dirX * outerLen,
-      origin.dy + dirY * outerLen,
-    );
-    final outerCone = Path()
-      ..moveTo(
-        origin.dx + perpX * outerHalfStart,
-        origin.dy + perpY * outerHalfStart,
-      )
-      ..lineTo(
-        origin.dx - perpX * outerHalfStart,
-        origin.dy - perpY * outerHalfStart,
-      )
-      ..lineTo(
-        outerEndCenter.dx - perpX * outerHalfEnd,
-        outerEndCenter.dy - perpY * outerHalfEnd,
-      )
-      ..lineTo(
-        outerEndCenter.dx + perpX * outerHalfEnd,
-        outerEndCenter.dy + perpY * outerHalfEnd,
-      )
-      ..close();
-
-    final outerConePaint = Paint()
-      ..shader = ui.Gradient.linear(
+      final outerCone = _conePath(
         origin,
         outerEndCenter,
-        [
-          Color.fromRGBO(255, 253, 247, 0.56 * intensity),
-          Color.fromRGBO(255, 252, 244, 0.30 * intensity),
-          Color.fromRGBO(255, 251, 242, 0.11 * intensity),
-          const Color(0x00000000),
-        ],
-        const [0.0, 0.38, 0.74, 1.0],
-      )
-      ..maskFilter = MaskFilter.blur(BlurStyle.normal, 20.0 * scale);
-    canvas.drawPath(outerCone, outerConePaint);
+        perpX,
+        perpY,
+        outerHalfStart,
+        outerHalfEnd,
+      );
+      canvas.drawPath(
+        outerCone,
+        Paint()
+          ..shader = ui.Gradient.linear(
+            origin,
+            outerEndCenter,
+            [
+              Color.fromRGBO(255, 253, 247, 0.56 * intensity),
+              Color.fromRGBO(255, 252, 244, 0.30 * intensity),
+              Color.fromRGBO(255, 251, 242, 0.11 * intensity),
+              const Color(0x00000000),
+            ],
+            const [0.0, 0.38, 0.74, 1.0],
+          )
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 20.0 * scale),
+      );
 
-    // C) Wider Inner Volumetric Core Beam directly from the lens
-    final innerLen = diag * 0.98;
-    final innerHalfStart = 11.0 * scale;
-    final innerHalfEnd = innerLen * 0.44;
-    final innerEndCenter = Offset(
-      origin.dx + dirX * innerLen,
-      origin.dy + dirY * innerLen,
-    );
-    final innerCone = Path()
-      ..moveTo(
-        origin.dx + perpX * innerHalfStart,
-        origin.dy + perpY * innerHalfStart,
-      )
-      ..lineTo(
-        origin.dx - perpX * innerHalfStart,
-        origin.dy - perpY * innerHalfStart,
-      )
-      ..lineTo(
-        innerEndCenter.dx - perpX * innerHalfEnd,
-        innerEndCenter.dy - perpY * innerHalfEnd,
-      )
-      ..lineTo(
-        innerEndCenter.dx + perpX * innerHalfEnd,
-        innerEndCenter.dy + perpY * innerHalfEnd,
-      )
-      ..close();
-
-    final innerConePaint = Paint()
-      ..shader = ui.Gradient.linear(
+      final innerLen = diag * 0.98;
+      final innerHalfStart = 11.0 * scale;
+      final innerHalfEnd = innerLen * 0.44;
+      final innerEndCenter = Offset(
+        origin.dx + dirX * innerLen,
+        origin.dy + dirY * innerLen,
+      );
+      final innerCone = _conePath(
         origin,
         innerEndCenter,
-        [
-          Color.fromRGBO(255, 254, 250, 0.60 * intensity),
-          Color.fromRGBO(255, 253, 246, 0.25 * intensity),
-          const Color(0x00000000),
-        ],
-        const [0.0, 0.48, 1.0],
-      )
-      ..maskFilter = MaskFilter.blur(BlurStyle.normal, 11.0 * scale);
-    canvas.drawPath(innerCone, innerConePaint);
+        perpX,
+        perpY,
+        innerHalfStart,
+        innerHalfEnd,
+      );
+      canvas.drawPath(
+        innerCone,
+        Paint()
+          ..shader = ui.Gradient.linear(
+            origin,
+            innerEndCenter,
+            [
+              Color.fromRGBO(255, 254, 250, 0.60 * intensity),
+              Color.fromRGBO(255, 253, 246, 0.25 * intensity),
+              const Color(0x00000000),
+            ],
+            const [0.0, 0.48, 1.0],
+          )
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 11.0 * scale),
+      );
+    } else {
+      // ── LIGHT MODE GALLERY STUDIO LIGHTING ───────────────────────────────
+      // 1) Gentle architectural studio contrast vignette outside the lit pool
+      //    so white garments & the bright spotlight beam visibly pop!
+      final vignettePaint = Paint()
+        ..shader = ui.Gradient.radial(
+          haloCenter,
+          haloRadius * 1.08,
+          [
+            const Color(0x00000000),
+            Color.fromRGBO(24, 26, 32, 0.055 * intensity),
+            Color.fromRGBO(20, 22, 28, 0.14 * intensity),
+          ],
+          const [0.0, 0.56, 1.0],
+        );
+      canvas.drawRect(Offset.zero & size, vignettePaint);
+
+      // 2) Luminous warm-ivory studio pool directly where the spotlight lands
+      final poolPaint = Paint()
+        ..shader = ui.Gradient.radial(
+          haloCenter,
+          haloRadius * 0.78,
+          [
+            Color.fromRGBO(255, 255, 255, 0.90 * intensity),
+            Color.fromRGBO(255, 247, 228, 0.36 * intensity),
+            const Color(0x00000000),
+          ],
+          const [0.0, 0.52, 1.0],
+        );
+      canvas.drawRect(Offset.zero & size, poolPaint);
+
+      // 3) Warm champagne-daylight outer volumetric cone
+      final outerLen = diag * 1.18;
+      final outerHalfStart = 18.0 * scale;
+      final outerHalfEnd = outerLen * 0.68;
+      final outerEndCenter = Offset(
+        origin.dx + dirX * outerLen,
+        origin.dy + dirY * outerLen,
+      );
+      final outerCone = _conePath(
+        origin,
+        outerEndCenter,
+        perpX,
+        perpY,
+        outerHalfStart,
+        outerHalfEnd,
+      );
+      canvas.drawPath(
+        outerCone,
+        Paint()
+          ..shader = ui.Gradient.linear(
+            origin,
+            outerEndCenter,
+            [
+              Color.fromRGBO(255, 242, 206, 0.58 * intensity),
+              Color.fromRGBO(255, 248, 228, 0.30 * intensity),
+              Color.fromRGBO(255, 252, 244, 0.10 * intensity),
+              const Color(0x00000000),
+            ],
+            const [0.0, 0.38, 0.74, 1.0],
+          )
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 18.0 * scale),
+      );
+
+      // 4) Pure bright white-ivory core beam from the warm LED lens
+      final innerLen = diag * 0.92;
+      final innerHalfStart = 10.5 * scale;
+      final innerHalfEnd = innerLen * 0.40;
+      final innerEndCenter = Offset(
+        origin.dx + dirX * innerLen,
+        origin.dy + dirY * innerLen,
+      );
+      final innerCone = _conePath(
+        origin,
+        innerEndCenter,
+        perpX,
+        perpY,
+        innerHalfStart,
+        innerHalfEnd,
+      );
+      canvas.drawPath(
+        innerCone,
+        Paint()
+          ..shader = ui.Gradient.linear(
+            origin,
+            innerEndCenter,
+            [
+              Color.fromRGBO(255, 255, 255, 0.78 * intensity),
+              Color.fromRGBO(255, 250, 236, 0.30 * intensity),
+              const Color(0x00000000),
+            ],
+            const [0.0, 0.46, 1.0],
+          )
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 10.0 * scale),
+      );
+    }
 
     // D) Zero-Blur Elliptical Radial Ground Shadow shifting with aimAngle
     final floorCenter = Offset(w * (0.48 + dirX * 0.12), h * 0.87);
     final floorRx = w * 0.34;
     final floorRy = math.max(1.0, h * 0.068);
+    final floorMaxAlpha = isDark ? 0.46 : 0.22;
+    final floorMidAlpha = isDark ? 0.20 : 0.09;
     canvas.save();
     canvas.translate(floorCenter.dx, floorCenter.dy);
     canvas.scale(1.0, floorRy / floorRx);
@@ -1368,8 +1443,8 @@ class _SpotlightBackdropPainter extends CustomPainter {
           Offset.zero,
           floorRx,
           [
-            Colors.black.withValues(alpha: 0.46 * intensity),
-            Colors.black.withValues(alpha: 0.20 * intensity),
+            Colors.black.withValues(alpha: floorMaxAlpha * intensity),
+            Colors.black.withValues(alpha: floorMidAlpha * intensity),
             const Color(0x00000000),
           ],
           const [0.0, 0.55, 1.0],
@@ -1378,11 +1453,26 @@ class _SpotlightBackdropPainter extends CustomPainter {
     canvas.restore();
   }
 
+  Path _conePath(
+    Offset origin,
+    Offset endCenter,
+    double perpX,
+    double perpY,
+    double halfStart,
+    double halfEnd,
+  ) => Path()
+    ..moveTo(origin.dx + perpX * halfStart, origin.dy + perpY * halfStart)
+    ..lineTo(origin.dx - perpX * halfStart, origin.dy - perpY * halfStart)
+    ..lineTo(endCenter.dx - perpX * halfEnd, endCenter.dy - perpY * halfEnd)
+    ..lineTo(endCenter.dx + perpX * halfEnd, endCenter.dy + perpY * halfEnd)
+    ..close();
+
   @override
   bool shouldRepaint(covariant _SpotlightBackdropPainter oldDelegate) =>
       oldDelegate.fixtureLeftOffset != fixtureLeftOffset ||
       oldDelegate.fixtureTopOffset != fixtureTopOffset ||
-      oldDelegate.scale != scale;
+      oldDelegate.scale != scale ||
+      oldDelegate.isDark != isDark;
 }
 
 /// Paints an ultra-subtle directional specular sheen over the garment aligned
@@ -1395,6 +1485,7 @@ class _SpotlightSheenPainter extends CustomPainter {
     required this.fixtureLeftOffset,
     required this.fixtureTopOffset,
     required this.scale,
+    required this.isDark,
   });
 
   final Animation<double> lightAnimation;
@@ -1402,6 +1493,7 @@ class _SpotlightSheenPainter extends CustomPainter {
   final double fixtureLeftOffset;
   final double fixtureTopOffset;
   final double scale;
+  final bool isDark;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1431,11 +1523,17 @@ class _SpotlightSheenPainter extends CustomPainter {
       ..shader = ui.Gradient.linear(
         origin,
         end,
-        [
-          Color.fromRGBO(255, 253, 248, 0.20 * intensity),
-          Color.fromRGBO(255, 252, 244, 0.08 * intensity),
-          const Color(0x00000000),
-        ],
+        isDark
+            ? [
+                Color.fromRGBO(255, 253, 248, 0.20 * intensity),
+                Color.fromRGBO(255, 252, 244, 0.08 * intensity),
+                const Color(0x00000000),
+              ]
+            : [
+                Color.fromRGBO(255, 248, 224, 0.16 * intensity),
+                Color.fromRGBO(255, 251, 238, 0.06 * intensity),
+                const Color(0x00000000),
+              ],
         const [0.0, 0.46, 1.0],
       );
     canvas.drawRect(Offset.zero & size, paint);
@@ -1445,12 +1543,14 @@ class _SpotlightSheenPainter extends CustomPainter {
   bool shouldRepaint(covariant _SpotlightSheenPainter oldDelegate) =>
       oldDelegate.fixtureLeftOffset != fixtureLeftOffset ||
       oldDelegate.fixtureTopOffset != fixtureTopOffset ||
-      oldDelegate.scale != scale;
+      oldDelegate.scale != scale ||
+      oldDelegate.isDark != isDark;
 }
 
-/// Paints the miniature anodized theme-colored gimbal spotlight + Verlet pull-cord.
-/// Completely blur-free (`0 MaskFilter.blur` passes!) and driven directly via
-/// [CustomPainter.repaint] so 120fps scrolling costs < 0.08ms per card.
+/// Paints the miniature monochrome gimbal spotlight + Verlet pull-cord:
+/// - **Dark Mode**: Brushed silver/titanium anodized housing & light metallic cord
+/// - **Light Mode**: Matte obsidian/black anodized gallery housing & dark cord
+/// Completely blur-free (`0 MaskFilter.blur` passes!) at 120fps.
 class _SpotlightFixtureAndCordPainter extends CustomPainter {
   _SpotlightFixtureAndCordPainter({
     required super.repaint,
@@ -1458,7 +1558,7 @@ class _SpotlightFixtureAndCordPainter extends CustomPainter {
     required this.aimController,
     required this.cordSim,
     required this.scale,
-    required this.accentColor,
+    required this.isDark,
     required this.mountStyle,
   });
 
@@ -1466,7 +1566,7 @@ class _SpotlightFixtureAndCordPainter extends CustomPainter {
   final AnimationController aimController;
   final _VerletCordSimulation cordSim;
   final double scale;
-  final Color accentColor;
+  final bool isDark;
   final SpotlightMountStyle mountStyle;
 
   Path _buildSmoothCordPath(List<Offset> pts) {
@@ -1500,12 +1600,40 @@ class _SpotlightFixtureAndCordPainter extends CustomPainter {
     canvas.save();
     canvas.scale(scale, scale);
 
-    final metalLight = Color.lerp(accentColor, Colors.white, 0.42)!;
-    final metalMid = Color.lerp(accentColor, Colors.black, 0.10)!;
-    final metalDark = Color.lerp(accentColor, Colors.black, 0.52)!;
-    final metalBracket = Color.lerp(accentColor, Colors.black, 0.32)!;
-    final cordRest = Color.lerp(accentColor, Colors.white, 0.25)!;
-    final cordLit = Color.lerp(accentColor, Colors.white, 0.65)!;
+    // Tailored monochrome metal finish per mode
+    final Color metalLight;
+    final Color metalMid;
+    final Color metalDark;
+    final Color metalBracket;
+    final Color cordRest;
+    final Color cordLit;
+    final Color lensOffColor;
+    final Color lensOnColor;
+    final double shadowAlphaScale;
+
+    if (isDark) {
+      // Luxury brushed titanium / satin silver
+      metalLight = const Color(0xFFE5E5EA);
+      metalMid = const Color(0xFFAEAEB4);
+      metalDark = const Color(0xFF5D5D63);
+      metalBracket = const Color(0xFF83838A);
+      cordRest = const Color(0xFFD1D1D6);
+      cordLit = const Color(0xFFF5F5F7);
+      lensOffColor = const Color(0xFF323236);
+      lensOnColor = const Color(0xFFFFFDF7);
+      shadowAlphaScale = 1.0;
+    } else {
+      // Matte obsidian / anodized black architectural gallery lamp
+      metalLight = const Color(0xFF56565C);
+      metalMid = const Color(0xFF28282C);
+      metalDark = const Color(0xFF101012);
+      metalBracket = const Color(0xFF1E1E22);
+      cordRest = const Color(0xFF3A3A40);
+      cordLit = const Color(0xFF141416);
+      lensOffColor = const Color(0xFF424248);
+      lensOnColor = const Color(0xFFFFF6DC);
+      shadowAlphaScale = 0.55;
+    }
 
     // 1) Smooth Curved Verlet Pull-Cord + Tangent-Rotated Teardrop Bead
     if (cordNodes.length >= 2) {
@@ -1514,7 +1642,7 @@ class _SpotlightFixtureAndCordPainter extends CustomPainter {
       canvas.drawPath(
         cordPath.shift(const Offset(1.5, 1.5)),
         Paint()
-          ..color = Colors.black.withValues(alpha: 0.44)
+          ..color = Colors.black.withValues(alpha: 0.40 * shadowAlphaScale)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.5
           ..strokeCap = StrokeCap.round
@@ -1546,7 +1674,6 @@ class _SpotlightFixtureAndCordPainter extends CustomPainter {
         width: 7.4,
         height: 8.8,
       );
-      // Zero-blur soft radial drop shadow under bead
       canvas.drawCircle(
         Offset(beadRect.center.dx + 1.2, beadRect.center.dy + 1.6),
         5.8,
@@ -1555,7 +1682,7 @@ class _SpotlightFixtureAndCordPainter extends CustomPainter {
             Offset(beadRect.center.dx + 1.2, beadRect.center.dy + 1.6),
             5.8,
             [
-              Colors.black.withValues(alpha: 0.42),
+              Colors.black.withValues(alpha: 0.38 * shadowAlphaScale),
               const Color(0x00000000),
             ],
           ),
@@ -1567,7 +1694,7 @@ class _SpotlightFixtureAndCordPainter extends CustomPainter {
             beadRect.topLeft,
             beadRect.bottomRight,
             [
-              Color.lerp(metalLight, Colors.white, 0.22 * intensity)!,
+              Color.lerp(metalLight, Colors.white, 0.16 * intensity)!,
               Color.lerp(metalDark, metalMid, 0.45 * intensity)!,
             ],
           )
@@ -1576,12 +1703,15 @@ class _SpotlightFixtureAndCordPainter extends CustomPainter {
       canvas.drawCircle(
         Offset(beadRect.center.dx - 1.2, beadRect.center.dy - 1.5),
         1.2,
-        Paint()..color = Colors.white.withValues(alpha: 0.62 + 0.30 * intensity),
+        Paint()
+          ..color = Colors.white.withValues(
+            alpha: (isDark ? 0.62 : 0.42) + 0.25 * intensity,
+          ),
       );
       canvas.restore();
     }
 
-    // 2) Anodized Theme Mounting Bracket bolted completely flush to edge/corner
+    // 2) Anodized Mounting Bracket bolted completely flush to edge/corner
     const hingePivot = _ProductSpotlightStageState._hingePivot;
     if (mountStyle == SpotlightMountStyle.leftWall) {
       final wallPlate = RRect.fromLTRBAndCorners(
@@ -1594,7 +1724,8 @@ class _SpotlightFixtureAndCordPainter extends CustomPainter {
       );
       canvas.drawRRect(
         wallPlate.shift(const Offset(1.0, 1.4)),
-        Paint()..color = Colors.black.withValues(alpha: 0.34),
+        Paint()
+          ..color = Colors.black.withValues(alpha: 0.30 * shadowAlphaScale),
       );
       canvas.drawRRect(
         wallPlate,
@@ -1646,14 +1777,13 @@ class _SpotlightFixtureAndCordPainter extends CustomPainter {
       topRight: const Radius.circular(2.5),
       bottomRight: const Radius.circular(2.5),
     );
-    // Lightweight zero-blur two-step soft shadow under barrel
     canvas.drawRRect(
       barrelRect.inflate(1.2).shift(const Offset(1.4, 2.6)),
-      Paint()..color = Colors.black.withValues(alpha: 0.18),
+      Paint()..color = Colors.black.withValues(alpha: 0.16 * shadowAlphaScale),
     );
     canvas.drawRRect(
       barrelRect.shift(const Offset(1.1, 2.1)),
-      Paint()..color = Colors.black.withValues(alpha: 0.32),
+      Paint()..color = Colors.black.withValues(alpha: 0.28 * shadowAlphaScale),
     );
 
     canvas.drawRRect(
@@ -1673,7 +1803,9 @@ class _SpotlightFixtureAndCordPainter extends CustomPainter {
       const Offset(-0.5, -4.6),
       const Offset(14.8, -4.6),
       Paint()
-        ..color = Colors.white.withValues(alpha: 0.38 + 0.18 * intensity)
+        ..color = Colors.white.withValues(
+          alpha: (isDark ? 0.40 : 0.24) + 0.16 * intensity,
+        )
         ..strokeWidth = 1.3
         ..strokeCap = StrokeCap.round,
     );
@@ -1700,15 +1832,11 @@ class _SpotlightFixtureAndCordPainter extends CustomPainter {
     canvas.drawOval(
       innerLens,
       Paint()
-        ..color = Color.lerp(
-          Color.lerp(accentColor, Colors.black, 0.25)!,
-          const Color(0xFFFFFDF7),
-          intensity,
-        )!
+        ..color = Color.lerp(lensOffColor, lensOnColor, intensity)!
         ..isAntiAlias = true,
     );
 
-    // Lens bloom / optical halo when spotlight is ON (radial gradient, zero blur)
+    // Lens bloom / optical halo when spotlight is ON
     if (intensity > 0.02) {
       canvas.drawCircle(
         const Offset(18.6, 0),
@@ -1717,11 +1845,17 @@ class _SpotlightFixtureAndCordPainter extends CustomPainter {
           ..shader = ui.Gradient.radial(
             const Offset(18.6, 0),
             14.0,
-            [
-              Color.fromRGBO(255, 253, 245, 0.85 * intensity),
-              Color.fromRGBO(255, 250, 238, 0.30 * intensity),
-              const Color(0x00000000),
-            ],
+            isDark
+                ? [
+                    Color.fromRGBO(255, 253, 245, 0.85 * intensity),
+                    Color.fromRGBO(255, 250, 238, 0.30 * intensity),
+                    const Color(0x00000000),
+                  ]
+                : [
+                    Color.fromRGBO(255, 245, 210, 0.88 * intensity),
+                    Color.fromRGBO(255, 238, 190, 0.38 * intensity),
+                    const Color(0x00000000),
+                  ],
             const [0.0, 0.44, 1.0],
           ),
       );
@@ -1746,7 +1880,7 @@ class _SpotlightFixtureAndCordPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _SpotlightFixtureAndCordPainter oldDelegate) =>
       oldDelegate.scale != scale ||
-      oldDelegate.accentColor != accentColor ||
+      oldDelegate.isDark != isDark ||
       oldDelegate.mountStyle != mountStyle;
 }
 

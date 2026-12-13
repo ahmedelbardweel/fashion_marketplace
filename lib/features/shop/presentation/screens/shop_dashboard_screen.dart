@@ -56,6 +56,8 @@ class ShopDashboardScreen extends ConsumerWidget {
               actionLabel: 'إعادة المحاولة'.tr,
               onAction: () => ref.invalidate(myShopProvider))
           : AppRefreshIndicator(
+        inlineSlot: approved &&
+            (bannersAsync.asData?.value.any((b) => b.isActive) ?? false),
         onRefresh: handleRefresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -78,6 +80,9 @@ class ShopDashboardScreen extends ConsumerWidget {
                   );
                 },
               ),
+            if (approved &&
+                (bannersAsync.asData?.value.any((b) => b.isActive) ?? false))
+              const AppRefreshInlineSlot(),
             Padding(
               padding: AppSpacing.page,
               child: Column(

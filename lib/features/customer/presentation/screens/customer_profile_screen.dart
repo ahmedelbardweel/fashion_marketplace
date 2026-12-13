@@ -9,7 +9,6 @@ import '../../../../core/theme/app_design.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/snackbar_utils.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
-import '../../../../core/widgets/app_brand_style_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
@@ -394,7 +393,6 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
   Widget build(BuildContext context) {
     final user = ref.watch(authControllerProvider).user;
     final themeMode = ref.watch(themeModeProvider);
-    final brandStyle = ref.watch(brandStyleProvider);
     final locale = ref.watch(appLocaleProvider);
     final initial =
         (user?.fullName != null && user!.fullName!.trim().isNotEmpty)
@@ -527,15 +525,6 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
                     ),
                     const Divider(height: 1),
                     _ProfileMenuRow(
-                      icon: IconsaxPlusLinear.colorfilter,
-                      title: 'تخصيص ألوان التصميم والشعار'.tr,
-                      subtitle: brandStyle == AppBrandStyle.women
-                          ? 'نسائي (زهري)'.tr
-                          : 'رجالي (أزرق)'.tr,
-                      onTap: () => showAppBrandStyleSheet(context),
-                    ),
-                    const Divider(height: 1),
-                    _ProfileMenuRow(
                       icon: IconsaxPlusLinear.global,
                       title: 'لغة التطبيق'.tr,
                       subtitle: locale.languageCode == 'en'
@@ -547,7 +536,7 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
                     _ProfileMenuRow(
                       icon: AppIcons.sparkles,
                       title: 'إعداد وتخصيص التطبيق'.tr,
-                      subtitle: 'إعادة اختيار اللغة، الألوان والشعار، والمظهر'.tr,
+                      subtitle: 'إعادة اختيار اللغة والمظهر'.tr,
                       onTap: () => context.push(AppRoutes.onboarding),
                     ),
                     const Divider(height: 1),

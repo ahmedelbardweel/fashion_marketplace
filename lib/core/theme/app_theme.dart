@@ -430,7 +430,7 @@ class AppTheme {
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith(
           (s) => s.contains(WidgetState.selected)
-              ? AppPalette.white
+              ? AppColors.onPrimary
               : AppPalette.gray500,
         ),
         trackColor: WidgetStateProperty.resolveWith(
@@ -450,7 +450,7 @@ class AppTheme {
               ? AppColors.primary
               : Colors.transparent,
         ),
-        checkColor: const WidgetStatePropertyAll(AppColors.onPrimary),
+        checkColor: WidgetStatePropertyAll(AppColors.onPrimary),
         side: BorderSide(color: AppColors.borderStrong, width: 1.5),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadii.xs),
@@ -514,8 +514,10 @@ class AppTheme {
           fontWeight: AppFont.semiBold,
         ),
         behavior: SnackBarBehavior.floating,
+        insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(SnackBarDesign.radius),
+          side: BorderSide(color: AppColors.borderStrong),
         ),
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(

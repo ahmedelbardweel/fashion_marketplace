@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../features/customer/domain/models/customer_product.dart';
+import '../network/network_guard.dart';
 
 /// Cloud is the default. Local mode is an explicit build-time opt-in only.
 bool get assistantCloudEnabled =>
@@ -66,7 +67,7 @@ class AssistantCloudClient implements AssistantCloudConversation {
               'english': english,
             },
           )
-          .timeout(const Duration(seconds: 115));
+          .timeout(AppTimeouts.assistant);
       if (client.auth.currentUser?.id != userId) {
         throw const AssistantCloudException('unauthorized');
       }
@@ -87,11 +88,21 @@ class AssistantCloudClient implements AssistantCloudConversation {
       );
     } on FunctionException catch (e) {
       final details = e.details;
+      if (details is AppNetworkException &&
+          details.kind == AppNetworkFailureKind.timeout) {
+        throw const AssistantCloudException('timeout');
+      }
       throw AssistantCloudException(
         details is Map && details['error'] is String
             ? details['error'] as String
             : e.status == 404
             ? 'assistant_not_configured'
+            : 'temporarily_unavailable',
+      );
+    } on AppNetworkException catch (e) {
+      throw AssistantCloudException(
+        e.kind == AppNetworkFailureKind.timeout
+            ? 'timeout'
             : 'temporarily_unavailable',
       );
     } on TimeoutException {

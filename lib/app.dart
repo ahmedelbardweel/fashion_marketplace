@@ -15,6 +15,7 @@ import 'core/sharing/deep_link_service.dart';
 import 'core/theme/app_design.dart';
 import 'core/theme/app_launcher_icon_service.dart';
 import 'core/theme/app_theme.dart';
+import 'core/widgets/app_ui_scale.dart';
 import 'core/widgets/global_haptics_host.dart';
 import 'core/widgets/keyboard_dismiss_host.dart';
 import 'features/admin/presentation/providers/admin_providers.dart';
@@ -307,17 +308,19 @@ class _FashionMarketplaceAppState extends ConsumerState<FashionMarketplaceApp>
                 isDark ? Brightness.light : Brightness.dark,
             systemNavigationBarDividerColor: Colors.transparent,
           ),
-          child: Directionality(
-            textDirection: locale.languageCode == 'en'
-                ? TextDirection.ltr
-                : TextDirection.rtl,
-            child: KeyedSubtree(
-              key: ValueKey('${themeMode.name}_${locale.languageCode}'),
-              child: GlobalHapticsHost(
-                child: InAppNotificationOverlay(
-                  onNotificationTap: _handleNotificationTap,
-                  child: KeyboardDismissHost(
-                    child: child ?? const SizedBox.shrink(),
+          child: AppUiScaleHost(
+            child: Directionality(
+              textDirection: locale.languageCode == 'en'
+                  ? TextDirection.ltr
+                  : TextDirection.rtl,
+              child: KeyedSubtree(
+                key: ValueKey('${themeMode.name}_${locale.languageCode}'),
+                child: GlobalHapticsHost(
+                  child: InAppNotificationOverlay(
+                    onNotificationTap: _handleNotificationTap,
+                    child: KeyboardDismissHost(
+                      child: child ?? const SizedBox.shrink(),
+                    ),
                   ),
                 ),
               ),

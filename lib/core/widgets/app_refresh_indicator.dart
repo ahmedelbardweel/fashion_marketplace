@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:custom_refresh_indicator/custom_refresh_indicator.dart';
 import 'package:flutter/material.dart';
@@ -7,10 +6,9 @@ import 'package:flutter/material.dart';
 import '../theme/app_design.dart';
 import '../utils/app_haptics.dart';
 
-/// Luxury branded pull-to-refresh wrapper powered by [CustomRefreshIndicator].
-/// Elastic content push-down reveals an Inshow logo medallion with a real-time
-/// progress arc while pulling, an orbiting gradient halo while refreshing, and
-/// a crisp checkmark + haptic confirmation on completion.
+/// Minimalist luxury pull-to-refresh indicator across the entire app:
+/// reveals a bold, wide **INSHOW** wordmark with the app's skeleton shimmer
+/// wave sweeping continuously inside every letter.
 class AppRefreshIndicator extends StatefulWidget {
   const AppRefreshIndicator({
     super.key,
@@ -18,12 +16,18 @@ class AppRefreshIndicator extends StatefulWidget {
     required this.child,
     this.displacement = 48,
     this.edgeOffset = 0,
+    this.inlineSlot = false,
   });
 
   final Future<void> Function() onRefresh;
   final Widget child;
   final double displacement;
   final double edgeOffset;
+
+  /// When `true`, the pull-to-refresh shimmer wordmark renders inside a
+  /// descendant [AppRefreshInlineSlot] (e.g. directly below a top hero banner)
+  /// instead of pushing down or overlapping the top of the viewport.
+  final bool inlineSlot;
 
   static const Duration _doubleTapWindow = Duration(milliseconds: 650);
   static final List<_AppRefreshIndicatorState> _activeInstances = [];
@@ -107,16 +111,14 @@ class AppRefreshIndicator extends StatefulWidget {
 }
 
 class _AppRefreshIndicatorState extends State<AppRefreshIndicator>
-    with TickerProviderStateMixin {
-  static const double _headerHeight = 86;
-  static const double _offsetToArmed = 88;
+    with SingleTickerProviderStateMixin {
+  static const double _headerHeight = 62;
+  static const double _offsetToArmed = 66;
 
   final GlobalKey<CustomRefreshIndicatorState> _indicatorKey =
       GlobalKey<CustomRefreshIndicatorState>();
   late final IndicatorController _indicatorController;
-  late final AnimationController _orbitController;
-  late final AnimationController _pulseController;
-  late final Animation<double> _pulseScale;
+  late final AnimationController _shimmerController;
 
   bool _isRefreshing = false;
 
@@ -125,24 +127,16 @@ class _AppRefreshIndicatorState extends State<AppRefreshIndicator>
     super.initState();
     AppRefreshIndicator._activeInstances.add(this);
     _indicatorController = IndicatorController();
-    _orbitController = AnimationController(
+    _shimmerController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 920),
-    );
-    _pulseController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 700),
-    );
-    _pulseScale = Tween<double>(begin: 0.92, end: 1.06).animate(
-      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
+      duration: SkeletonDesign.duration,
     );
   }
 
   @override
   void dispose() {
     AppRefreshIndicator._activeInstances.remove(this);
-    _orbitController.dispose();
-    _pulseController.dispose();
+    _shimmerController.dispose();
     _indicatorController.dispose();
     super.dispose();
   }
@@ -161,13 +155,14 @@ class _AppRefreshIndicatorState extends State<AppRefreshIndicator>
     }
   }
 
-  static ScrollableState? _findVerticalScrollable(BuildContext root) {
+  ScrollableState? _findVerticalScrollable(BuildContext root) {
     ScrollableState? found;
     void visit(Element element) {
       if (found != null) return;
       if (element is StatefulElement && element.state is ScrollableState) {
         final state = element.state as ScrollableState;
-        if (state.position.axis == Axis.vertical) {
+        if (state.axisDirection == AxisDirection.down ||
+            state.axisDirection == AxisDirection.up) {
           found = state;
           return;
         }
@@ -180,12 +175,10 @@ class _AppRefreshIndicatorState extends State<AppRefreshIndicator>
   }
 
   Future<void> _triggerProgrammaticRefresh() async {
-    if (!mounted || _isRefreshing) return;
     final indicatorState = _indicatorKey.currentState;
-    if (indicatorState != null && _indicatorController.state.isIdle) {
+    if (indicatorState != null && indicatorState.mounted) {
       await indicatorState.refresh(
-        draggingDuration: const Duration(milliseconds: 120),
-        draggingCurve: Curves.easeOutCubic,
+        draggingDuration: const Duration(milliseconds: 200),
       );
       return;
     }
@@ -211,8 +204,7 @@ class _AppRefreshIndicatorState extends State<AppRefreshIndicator>
     } else if (change.didChange(to: IndicatorState.loading)) {
       AppHaptics.tap();
       if (mounted && !MediaQuery.disableAnimationsOf(context)) {
-        unawaited(_orbitController.repeat());
-        unawaited(_pulseController.repeat(reverse: true));
+        unawaited(_shimmerController.repeat());
       }
     } else if (change.didChange(to: IndicatorState.complete) ||
         change.didChange(
@@ -220,25 +212,12 @@ class _AppRefreshIndicatorState extends State<AppRefreshIndicator>
           to: IndicatorState.finalizing,
         )) {
       AppHaptics.success();
-      _orbitController.stop();
-      _pulseController.stop();
-      _pulseController.reset();
+      _shimmerController.stop();
     } else if (change.didChange(to: IndicatorState.idle) ||
         change.didChange(to: IndicatorState.canceling)) {
-      _orbitController.stop();
-      _orbitController.reset();
-      _pulseController.stop();
-      _pulseController.reset();
+      _shimmerController.stop();
+      _shimmerController.reset();
     }
-  }
-
-  String _statusLabel(IndicatorState state) {
-    return switch (state) {
-      IndicatorState.armed => 'اترك للتحديث'.tr,
-      IndicatorState.settling || IndicatorState.loading => 'جارٍ جلب الجديد...'.tr,
-      IndicatorState.complete || IndicatorState.finalizing => 'تم التحديث'.tr,
-      _ => 'اسحب للتحديث'.tr,
-    };
   }
 
   @override
@@ -254,12 +233,20 @@ class _AppRefreshIndicatorState extends State<AppRefreshIndicator>
           notification.depth == 0 && notification.metrics.axis == Axis.vertical,
       durations: const RefreshIndicatorDurations(
         settleDuration: Duration(milliseconds: 130),
-        finalizeDuration: Duration(milliseconds: 260),
-        cancelDuration: Duration(milliseconds: 220),
+        finalizeDuration: Duration(milliseconds: 240),
+        cancelDuration: Duration(milliseconds: 200),
       ),
       builder: (context, child, controller) {
+        if (widget.inlineSlot) {
+          return _AppRefreshScope(
+            controller: controller,
+            shimmerController: _shimmerController,
+            child: child,
+          );
+        }
+
         return AnimatedBuilder(
-          animation: Listenable.merge([controller, _orbitController]),
+          animation: Listenable.merge([controller, _shimmerController]),
           child: child,
           builder: (context, scrollableChild) {
             final value = controller.value.clamp(0.0, 1.35);
@@ -277,12 +264,13 @@ class _AppRefreshIndicatorState extends State<AppRefreshIndicator>
                     right: 0,
                     height: translateY.clamp(0.0, _headerHeight * 1.35),
                     child: IgnorePointer(
-                      child: _InshowRefreshHeader(
-                        progress: value.clamp(0.0, 1.0),
-                        state: state,
-                        orbitTurns: _orbitController.value,
-                        pulseScale: _pulseScale,
-                        label: _statusLabel(state),
+                      child: Center(
+                        child: _InshowWordmarkRefresh(
+                          progress: value.clamp(0.0, 1.0),
+                          state: state,
+                          shimmerPhase: _shimmerController.value,
+                          overDarkBanner: false,
+                        ),
                       ),
                     ),
                   ),
@@ -300,243 +288,179 @@ class _AppRefreshIndicatorState extends State<AppRefreshIndicator>
   }
 }
 
-class _InshowRefreshHeader extends StatelessWidget {
-  const _InshowRefreshHeader({
+class _AppRefreshScope extends InheritedWidget {
+  const _AppRefreshScope({
+    required this.controller,
+    required this.shimmerController,
+    required super.child,
+  });
+
+  final IndicatorController controller;
+  final AnimationController shimmerController;
+
+  static _AppRefreshScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_AppRefreshScope>();
+
+  @override
+  bool updateShouldNotify(_AppRefreshScope oldWidget) =>
+      oldWidget.controller != controller ||
+      oldWidget.shimmerController != shimmerController;
+}
+
+/// Renders the shimmering **INSHOW** pull-to-refresh wordmark inline (for
+/// example right below a full-bleed hero banner) when its ancestor
+/// [AppRefreshIndicator] has `inlineSlot: true`.
+class AppRefreshInlineSlot extends StatelessWidget {
+  const AppRefreshInlineSlot({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = _AppRefreshScope.maybeOf(context);
+    if (scope == null) return const SizedBox.shrink();
+
+    return AnimatedBuilder(
+      animation: Listenable.merge([scope.controller, scope.shimmerController]),
+      builder: (context, _) {
+        final value = scope.controller.value.clamp(0.0, 1.35);
+        final state = scope.controller.state;
+        if (state.isIdle || value <= 0.01) {
+          return const SizedBox.shrink();
+        }
+        final height = (value * _AppRefreshIndicatorState._headerHeight).clamp(
+          0.0,
+          _AppRefreshIndicatorState._headerHeight * 1.35,
+        );
+        return SizedBox(
+          width: double.infinity,
+          height: height,
+          child: ClipRect(
+            child: Center(
+              child: _InshowWordmarkRefresh(
+                progress: value.clamp(0.0, 1.0),
+                state: state,
+                shimmerPhase: scope.shimmerController.value,
+                overDarkBanner: false,
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Pure, wide, heavy **INSHOW** wordmark with the app's diagonal skeleton
+/// shimmer loading wave animated strictly inside the letterforms.
+class _InshowWordmarkRefresh extends StatelessWidget {
+  const _InshowWordmarkRefresh({
     required this.progress,
     required this.state,
-    required this.orbitTurns,
-    required this.pulseScale,
-    required this.label,
+    required this.shimmerPhase,
+    required this.overDarkBanner,
   });
 
   final double progress;
   final IndicatorState state;
-  final double orbitTurns;
-  final Animation<double> pulseScale;
-  final String label;
+  final double shimmerPhase;
+  final bool overDarkBanner;
 
   @override
   Widget build(BuildContext context) {
     final isLoading = state.isLoading || state.isSettling;
     final isComplete = state.isComplete || state.isFinalizing;
-    final isArmed = state.isArmed;
+    final isDark = AppColors.isDark;
 
     final opacity = isLoading || isComplete
         ? 1.0
-        : ((progress - 0.12) / 0.55).clamp(0.0, 1.0);
-    final badgeScale = isLoading || isComplete
-        ? 1.0
-        : (0.76 + 0.24 * Curves.easeOutBack.transform(progress));
-    final accentColor = AppColors.primary;
+        : ((progress - 0.10) / 0.50).clamp(0.0, 1.0);
+    final scale = isComplete
+        ? 1.04
+        : (isLoading
+              ? 1.0
+              : (0.86 + 0.14 * Curves.easeOutCubic.transform(progress)));
 
-    return ClipRect(
-      child: OverflowBox(
-        minHeight: 0,
-        maxHeight: 112,
-        alignment: Alignment.bottomCenter,
-        child: Padding(
-          padding: const EdgeInsets.only(top: 14, bottom: 8),
-          child: Opacity(
-            opacity: opacity,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Transform.scale(
-                  scale: badgeScale,
-                  child: SizedBox(
-                    width: 40,
-                    height: 40,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        // Soft medallion backdrop
-                        AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            color: isComplete
-                                ? AppColors.primarySoft
-                                : AppColors.surface,
-                            shape: BoxShape.circle,
-                            boxShadow: [
-                              BoxShadow(
-                                color: (isArmed || isComplete)
-                                    ? accentColor.withValues(alpha: 0.22)
-                                    : const Color(0x14000000),
-                                blurRadius: isArmed || isComplete ? 14 : 8,
-                                offset: const Offset(0, 3),
-                              ),
-                            ],
-                          ),
-                        ),
-                        // Precision progress / orbiting gradient halo ring
-                        CustomPaint(
-                          size: const Size(40, 40),
-                          painter: _InshowOrbitRingPainter(
-                            progress: progress,
-                            isLoading: isLoading,
-                            isComplete: isComplete,
-                            orbitTurns: orbitTurns,
-                            accentColor: accentColor,
-                            trackColor: AppColors.border,
-                          ),
-                        ),
-                        // Center mark: logo while dragging/loading, crisp check on complete
-                        AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 180),
-                          transitionBuilder: (child, anim) => ScaleTransition(
-                            scale: anim,
-                            child: FadeTransition(opacity: anim, child: child),
-                          ),
-                          child: isComplete
-                              ? Icon(
-                                  Icons.check_rounded,
-                                  key: const ValueKey('refresh_done'),
-                                  size: 20,
-                                  color: accentColor,
-                                )
-                              : ScaleTransition(
-                                  key: const ValueKey('refresh_logo'),
-                                  scale: isLoading
-                                      ? pulseScale
-                                      : const AlwaysStoppedAnimation<double>(
-                                          1.0,
-                                        ),
-                                  child: const AppLogoMark(size: 21),
-                                ),
-                        ),
-                      ],
-                    ),
+    // Skeleton shimmer palette inside the letterforms tailored per surface
+    final Color baseColor;
+    final Color shimmerColor;
+    final Color completeColor;
+    if (overDarkBanner) {
+      baseColor = const Color(0x59FFFFFF);
+      shimmerColor = const Color(0xFFFFFFFF);
+      completeColor = const Color(0xFFFFFFFF);
+    } else if (isDark) {
+      baseColor = const Color(0xFF3A3A3E);
+      shimmerColor = const Color(0xFFFFFFFF);
+      completeColor = const Color(0xFFFFFFFF);
+    } else {
+      baseColor = const Color(0xFFC8C8CE);
+      shimmerColor = const Color(0xFF111111);
+      completeColor = const Color(0xFF111111);
+    }
+
+    // While dragging: sweep tracks pull progress cleanly; while loading:
+    // continuous skeleton shimmer wave sweeps across every letter.
+    final sweepCenter = isLoading
+        ? (-0.45 + shimmerPhase * 1.90)
+        : (-0.30 + progress * 1.45);
+
+    final wordmarkText = Directionality(
+      textDirection: TextDirection.ltr,
+      child: Text(
+        'INSHOW',
+        maxLines: 1,
+        softWrap: false,
+        style: TextStyle(
+          fontSize: 24,
+          fontWeight: FontWeight.w900,
+          letterSpacing: 5.5,
+          height: 1.0,
+          color: AppPalette.white,
+          shadows: overDarkBanner
+              ? const [
+                  Shadow(
+                    color: Color(0x66000000),
+                    blurRadius: 10,
+                    offset: Offset(0, 2),
                   ),
-                ),
-                const SizedBox(height: 6),
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 160),
-                  child: Text(
-                    label,
-                    key: ValueKey(label),
-                    maxLines: 1,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: (isArmed || isComplete)
-                          ? AppFont.bold
-                          : AppFont.semiBold,
-                      color: (isArmed || isComplete)
-                          ? accentColor
-                          : AppColors.textSecondary,
-                      height: 1.15,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+                ]
+              : null,
+        ),
+      ),
+    );
+
+    final shadedWordmark = ShaderMask(
+      blendMode: BlendMode.srcIn,
+      shaderCallback: (bounds) {
+        if (isComplete) {
+          return LinearGradient(
+            colors: [completeColor, completeColor],
+          ).createShader(bounds);
+        }
+        final s0 = (sweepCenter - 0.34).clamp(0.0, 1.0);
+        final s1 = sweepCenter.clamp(0.0, 1.0);
+        final s2 = (sweepCenter + 0.34).clamp(0.0, 1.0);
+        return LinearGradient(
+          begin: const Alignment(-1.0, -0.35),
+          end: const Alignment(1.0, 0.35),
+          colors: [baseColor, shimmerColor, baseColor],
+          stops: [s0, s1, s2],
+        ).createShader(bounds);
+      },
+      child: wordmarkText,
+    );
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Opacity(
+          opacity: opacity,
+          child: Transform(
+            alignment: Alignment.center,
+            transform: Matrix4.diagonal3Values(1.16 * scale, scale, 1.0),
+            child: shadedWordmark,
           ),
         ),
       ),
     );
   }
-}
-
-class _InshowOrbitRingPainter extends CustomPainter {
-  const _InshowOrbitRingPainter({
-    required this.progress,
-    required this.isLoading,
-    required this.isComplete,
-    required this.orbitTurns,
-    required this.accentColor,
-    required this.trackColor,
-  });
-
-  final double progress;
-  final bool isLoading;
-  final bool isComplete;
-  final double orbitTurns;
-  final Color accentColor;
-  final Color trackColor;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const strokeWidth = 2.2;
-    final rect = Offset.zero & size;
-    final ringRect = rect.deflate(strokeWidth / 2);
-
-    // Subtle track
-    canvas.drawOval(
-      ringRect,
-      Paint()
-        ..color = trackColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2
-        ..isAntiAlias = true,
-    );
-
-    if (isComplete) {
-      canvas.drawOval(
-        ringRect,
-        Paint()
-          ..color = accentColor
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = strokeWidth
-          ..isAntiAlias = true,
-      );
-      return;
-    }
-
-    if (isLoading) {
-      final startAngle = orbitTurns * math.pi * 2 - math.pi / 2;
-      const sweepAngle = math.pi * 1.45;
-      final gradient = SweepGradient(
-        startAngle: 0,
-        endAngle: sweepAngle,
-        colors: [
-          accentColor.withValues(alpha: 0.0),
-          accentColor.withValues(alpha: 0.45),
-          accentColor,
-        ],
-        stops: const [0.0, 0.55, 1.0],
-        transform: GradientRotation(startAngle),
-      );
-      canvas.drawArc(
-        ringRect,
-        startAngle,
-        sweepAngle,
-        false,
-        Paint()
-          ..shader = gradient.createShader(ringRect)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = strokeWidth
-          ..strokeCap = StrokeCap.round
-          ..isAntiAlias = true,
-      );
-      return;
-    }
-
-    // Dragging / armed progress arc
-    final sweep = (progress.clamp(0.0, 1.0)) * math.pi * 2;
-    if (sweep <= 0.01) return;
-    canvas.drawArc(
-      ringRect,
-      -math.pi / 2,
-      sweep,
-      false,
-      Paint()
-        ..color = accentColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = strokeWidth
-        ..strokeCap = StrokeCap.round
-        ..isAntiAlias = true,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _InshowOrbitRingPainter oldDelegate) =>
-      oldDelegate.progress != progress ||
-      oldDelegate.isLoading != isLoading ||
-      oldDelegate.isComplete != isComplete ||
-      oldDelegate.orbitTurns != orbitTurns ||
-      oldDelegate.accentColor != accentColor ||
-      oldDelegate.trackColor != trackColor;
 }

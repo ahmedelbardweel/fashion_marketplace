@@ -1,5 +1,6 @@
 import 'package:fashion_marketplace/core/utils/app_haptics.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -10,7 +11,9 @@ import '../../../../core/widgets/app_empty.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/app_skeleton.dart';
 import '../../../../core/widgets/curved_bar_surface.dart';
+import '../../../../core/widgets/product_spotlight_stage.dart';
 import '../../../../router/routes.dart';
+import '../../domain/models/cart_item.dart';
 import '../../domain/models/customer_shop.dart';
 import '../providers/customer_providers.dart';
 import '../widgets/customer_shell.dart';
@@ -174,208 +177,297 @@ class CartScreen extends ConsumerWidget {
                   ),
                 ],
               )
-            : ListView.separated(
+            : GridView.builder(
                 physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.all(AppSpacing.md),
-                      itemCount: cartItems.length,
-                    separatorBuilder: (_, _) => Divider(
-                      height: AppSpacing.lg,
-                      color: CartDesign.itemDivider,
+                padding: const EdgeInsets.all(AppSpacing.md),
+                gridDelegate: _CartGridDelegate(
+                  textScale: MediaQuery.textScalerOf(context).scale(1),
+                ),
+                itemCount: cartItems.length,
+                itemBuilder: (context, index) {
+                  final item = cartItems[index];
+                  return _CartProductCard(
+                    item: item,
+                    onTap: () => context.push(
+                      AppRoutes.customerProductDetailsPath(item.productId),
                     ),
-                    itemBuilder: (context, index) {
-                      final item = cartItems[index];
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          // Portrait Product Image Thumbnail
-                          GestureDetector(
-                            onTap: AppHaptics.action(
-                              () => context.push(
-                                AppRoutes.customerProductDetailsPath(
-                                  item.productId,
-                                ),
-                              ),
-                            ),
-                            child: Container(
-                              width: CartDesign.itemImageWidth,
-                              height: CartDesign.itemImageHeight,
-                              decoration: BoxDecoration(
-                                color: CartDesign.itemImageBackground,
-                                borderRadius: BorderRadius.circular(
-                                  CartDesign.itemImageRadius,
-                                ),
-                                border: Border.all(
-                                  color: CartDesign.itemImageBorder,
-                                ),
-                              ),
-                              clipBehavior: Clip.antiAlias,
-                              child: item.imagePath != null
-                                  ? AppNetworkImage(
-                                      item.imagePath!,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, _, _) => Icon(
-                                        AppIcons.garment,
-                                        color: AppColors.iconMuted,
-                                      ),
-                                    )
-                                  : Icon(
-                                      AppIcons.garment,
-                                      color: AppColors.iconMuted,
-                                    ),
+                    onRemove: () => cartNotifier.removeItem(item.id),
+                    onDecrement: () =>
+                        cartNotifier.updateQuantity(item.id, item.quantity - 1),
+                    onIncrement: () =>
+                        cartNotifier.updateQuantity(item.id, item.quantity + 1),
+                  );
+                },
+              ),
+      ),
+    );
+  }
+}
+
+class _CartGridDelegate extends SliverGridDelegate {
+  const _CartGridDelegate({this.textScale = 1});
+  final double textScale;
+
+  @override
+  SliverGridLayout getLayout(SliverConstraints constraints) {
+    final width = constraints.crossAxisExtent;
+    final count = width < 280
+        ? 1
+        : (width / ProductGridDesign.minCardWidth)
+              .floor()
+              .clamp(ProductGridDesign.minColumns, ProductGridDesign.maxColumns);
+    final cardWidth =
+        (width - (count - 1) * ProductGridDesign.crossSpacing) / count;
+    final imageHeight = cardWidth / ProductCardDesign.imageAspectRatio;
+    final footerHeight = 78.0 + (textScale - 1) * 18;
+
+    return SliverGridDelegateWithFixedCrossAxisCount(
+      crossAxisCount: count,
+      crossAxisSpacing: ProductGridDesign.crossSpacing,
+      mainAxisSpacing: ProductGridDesign.mainSpacing,
+      mainAxisExtent: imageHeight + footerHeight,
+    ).getLayout(constraints);
+  }
+
+  @override
+  bool shouldRelayout(covariant _CartGridDelegate oldDelegate) =>
+      textScale != oldDelegate.textScale;
+}
+
+class _CartProductCard extends StatelessWidget {
+  const _CartProductCard({
+    required this.item,
+    required this.onTap,
+    required this.onRemove,
+    required this.onDecrement,
+    required this.onIncrement,
+  });
+
+  final CartItem item;
+  final VoidCallback onTap;
+  final VoidCallback onRemove;
+  final VoidCallback onDecrement;
+  final VoidCallback onIncrement;
+
+  @override
+  Widget build(BuildContext context) {
+    final imageRadius = BorderRadius.circular(ProductCardDesign.imageRadius);
+
+    return RepaintBoundary(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // 1) Portrait Product Image Stage + Floating Remove Circle
+          Expanded(
+            child: GestureDetector(
+              onTap: AppHaptics.action(onTap),
+              behavior: HitTestBehavior.opaque,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: ProductCardDesign.imageBackground,
+                  gradient: ProductDetailsDesign.studioGradient,
+                  borderRadius: imageRadius,
+                  border: Border.all(
+                    color: ProductCardDesign.imageBorderColor,
+                    width: ProductCardDesign.imageBorderWidth,
+                  ),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (item.imagePath != null && item.imagePath!.isNotEmpty)
+                      ProductSpotlightStage(
+                        imageUrl: item.imagePath,
+                        fixtureScale: 0.88,
+                        shadowBuilder: (_) => AppNetworkImage(
+                          item.imagePath!,
+                          fit: ProductCardDesign.imageFit,
+                          alignment: Alignment.center,
+                          contentPadding: ProductCardDesign.imageInnerPadding,
+                          width: double.infinity,
+                          height: double.infinity,
+                          cacheWidth: 96,
+                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                        ),
+                        child: AppNetworkImage(
+                          item.imagePath!,
+                          fit: ProductCardDesign.imageFit,
+                          alignment: Alignment.center,
+                          contentPadding: ProductCardDesign.imageInnerPadding,
+                          width: double.infinity,
+                          height: double.infinity,
+                          cacheWidth: 420,
+                          errorBuilder: (_, _, _) => Center(
+                            child: Icon(
+                              AppIcons.garment,
+                              size: 28,
+                              color: ProductCardDesign.placeholderIcon,
                             ),
                           ),
+                        ),
+                      )
+                    else
+                      Center(
+                        child: Icon(
+                          AppIcons.garment,
+                          size: 32,
+                          color: ProductCardDesign.placeholderIcon,
+                        ),
+                      ),
 
-                          const SizedBox(width: AppSpacing.md),
-
-                          // Product Info + Quantity Stepper
-                          Expanded(
-                            child: SizedBox(
-                              height: CartDesign.itemImageHeight,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          item.productName,
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: CartDesign.itemTitleSize,
-                                            fontWeight:
-                                                CartDesign.itemTitleWeight,
-                                            color: AppColors.text,
-                                          ),
-                                        ),
-                                      ),
-                                      IconButton(
-                                        visualDensity: VisualDensity.compact,
-                                        padding: EdgeInsets.zero,
-                                        constraints: const BoxConstraints(
-                                          minWidth: 28,
-                                          minHeight: 28,
-                                        ),
-                                        icon: Icon(
-                                          AppIcons.close,
-                                          size: 18,
-                                          color: CartDesign.removeIcon,
-                                        ),
-                                        onPressed: AppHaptics.action(
-                                          () =>
-                                              cartNotifier.removeItem(item.id),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    '${item.shopName} · ${item.variantDescription}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: CartDesign.itemMetaColor,
-                                    ),
-                                  ),
-                                  const Spacer(),
-                                  Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text(
-                                        AppFormat.price(item.totalPrice),
-                                        style: TextStyle(
-                                          fontSize: CartDesign.itemPriceSize,
-                                          fontWeight:
-                                              CartDesign.itemPriceWeight,
-                                          color: AppColors.text,
-                                        ),
-                                      ),
-                                      Container(
-                                        height: 34,
-                                        decoration: BoxDecoration(
-                                          color: CartDesign.stepperBackground,
-                                          borderRadius: BorderRadius.circular(
-                                            CartDesign.stepperRadius,
-                                          ),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            IconButton(
-                                              visualDensity:
-                                                  VisualDensity.compact,
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 8,
-                                                  ),
-                                              constraints:
-                                                  const BoxConstraints(),
-                                              icon: Icon(
-                                                AppIcons.remove,
-                                                size: 16,
-                                                color: AppColors.icon,
-                                              ),
-                                              onPressed: AppHaptics.action(
-                                                () => cartNotifier
-                                                    .updateQuantity(
-                                                      item.id,
-                                                      item.quantity - 1,
-                                                    ),
-                                              ),
-                                            ),
-                                            Padding(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 6,
-                                                  ),
-                                              child: Text(
-                                                '${item.quantity}',
-                                                style: TextStyle(
-                                                  fontSize: 13,
-                                                  fontWeight: AppFont.bold,
-                                                  color: AppColors.text,
-                                                ),
-                                              ),
-                                            ),
-                                            IconButton(
-                                              visualDensity:
-                                                  VisualDensity.compact,
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 8,
-                                                  ),
-                                              constraints:
-                                                  const BoxConstraints(),
-                                              icon: Icon(
-                                                AppIcons.add,
-                                                size: 16,
-                                                color: AppColors.icon,
-                                              ),
-                                              onPressed: AppHaptics.action(
-                                                () => cartNotifier
-                                                    .updateQuantity(
-                                                      item.id,
-                                                      item.quantity + 1,
-                                                    ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
+                    // Floating Remove Circle matching ProductGridCard's favorite button
+                    Align(
+                      alignment: ProductCardDesign.favoriteAlignment,
+                      child: Padding(
+                        padding: const EdgeInsets.all(
+                          ProductCardDesign.favoriteInset,
+                        ),
+                        child: GestureDetector(
+                          onTap: AppHaptics.action(onRemove),
+                          behavior: HitTestBehavior.opaque,
+                          child: Container(
+                            width: ProductCardDesign.favoriteSize,
+                            height: ProductCardDesign.favoriteSize,
+                            decoration: BoxDecoration(
+                              color: ProductCardDesign.favoriteBackground,
+                              shape: BoxShape.circle,
+                              boxShadow: ProductCardDesign.favoriteShadow,
+                            ),
+                            alignment: Alignment.center,
+                            child: Icon(
+                              AppIcons.delete,
+                              size: ProductCardDesign.favoriteIconSize,
+                              color: CartDesign.removeIcon,
                             ),
                           ),
-                          ],
-                        );
-                      },
+                        ),
+                      ),
                     ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 6),
+
+          // 2) Title + Variant/Shop Meta
+          GestureDetector(
+            onTap: AppHaptics.action(onTap),
+            behavior: HitTestBehavior.opaque,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.productName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: CartDesign.itemTitleWeight,
+                    color: AppColors.text,
+                    height: 1.2,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${item.shopName} · ${item.variantDescription}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: CartDesign.itemMetaColor,
+                    height: 1.2,
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 6),
+
+          // 3) Price + Compact Pill Quantity Stepper
+          SizedBox(
+            height: 30,
+            child: Row(
+              children: [
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      AppFormat.price(item.totalPrice),
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: ProductCardDesign.priceSize,
+                        fontWeight: ProductCardDesign.priceWeight,
+                        color: ProductCardDesign.priceColor,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Container(
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: CartDesign.stepperBackground,
+                    borderRadius: BorderRadius.circular(
+                      CartDesign.stepperRadius,
+                    ),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      InkWell(
+                        onTap: AppHaptics.action(onDecrement),
+                        borderRadius: BorderRadius.circular(
+                          CartDesign.stepperRadius,
+                        ),
+                        child: SizedBox(
+                          width: 26,
+                          height: 30,
+                          child: Icon(
+                            AppIcons.remove,
+                            size: 14,
+                            color: AppColors.icon,
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Text(
+                          '${item.quantity}',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: AppFont.bold,
+                            color: AppColors.text,
+                          ),
+                        ),
+                      ),
+                      InkWell(
+                        onTap: AppHaptics.action(onIncrement),
+                        borderRadius: BorderRadius.circular(
+                          CartDesign.stepperRadius,
+                        ),
+                        child: SizedBox(
+                          width: 26,
+                          height: 30,
+                          child: Icon(
+                            AppIcons.add,
+                            size: 14,
+                            color: AppColors.icon,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

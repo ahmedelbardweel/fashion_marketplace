@@ -183,6 +183,7 @@ class _ProductGridCardState extends State<ProductGridCard> {
                                     )
                                   : ProductSpotlightStage(
                                       imageUrl: widget.imageUrl,
+                                      fixtureScale: 0.88,
                                       shadowBuilder: (_) => AppNetworkImage(
                                         widget.imageUrl!,
                                         fit: ProductCardDesign.imageFit,
