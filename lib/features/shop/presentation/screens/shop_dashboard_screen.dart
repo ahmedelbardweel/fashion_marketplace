@@ -61,7 +61,7 @@ class ShopDashboardScreen extends ConsumerWidget {
         onRefresh: handleRefresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.zero,
+          padding: AppSpacing.withBottomClearance(context),
           children: [
             if (approved)
               bannersAsync.skeletonWhen(

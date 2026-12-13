@@ -883,7 +883,7 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
             topPadding +
             ProductDetailsDesign.floatingButtonSize +
             (AppSpacing.sm * 2);
-        final stageHeight = (screenHeight * 0.48).clamp(300.0, 460.0);
+        final stageHeight = (screenHeight * 0.36).clamp(240.0, 360.0);
         final galleryHeight =
             minGalleryHeight +
             stageHeight +
@@ -2578,10 +2578,10 @@ class _HeroGallerySliverDelegate extends SliverPersistentHeaderDelegate {
                         itemBuilder: (context, index) {
                           final img = product.images[index];
                           final galleryPadding = EdgeInsets.fromLTRB(
-                            AppSpacing.lg,
-                            minExtent + 8,
-                            AppSpacing.lg,
-                            ProductDetailsDesign.contentOverlap + 18,
+                            AppSpacing.xs,
+                            (minExtent - 26).clamp(0.0, double.infinity),
+                            AppSpacing.xs,
+                            ProductDetailsDesign.contentOverlap + 4,
                           );
                           return ProductSpotlightStage(
                             imageUrl: img.filePath,

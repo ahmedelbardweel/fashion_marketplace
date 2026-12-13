@@ -182,7 +182,10 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> {
                   onRefresh: () => ref.refresh(adminOrdersProvider.future),
                   child: ListView.separated(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: AppSpacing.page,
+                    padding: AppSpacing.withBottomClearance(
+                      context,
+                      AppSpacing.page,
+                    ),
                     itemCount: filtered.length,
                     separatorBuilder: (_, _) =>
                         const SizedBox(height: AppSpacing.sm),

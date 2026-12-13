@@ -390,7 +390,7 @@ class _AdminPaymentMethodsScreenState
             onRefresh: () => ref.refresh(adminPaymentMethodsProvider.future),
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: AppSpacing.page,
+              padding: AppSpacing.withBottomClearance(context, AppSpacing.page),
               children: [
                 // Summary Row
                 Row(

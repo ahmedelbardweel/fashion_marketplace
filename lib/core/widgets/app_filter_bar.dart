@@ -544,6 +544,8 @@ class _AppFilterToolbarState extends State<AppFilterToolbar> {
         widget.activeTags.isNotEmpty ||
         widget.hasActiveCustomization ||
         (widget.showCountWhenUnfiltered && widget.totalCount != null);
+    final dockedActions = DockedToolbarActionsScope.of(context);
+    final topCollapse = TopBarScrollCollapseScope.of(context);
 
     return Padding(
       padding:
@@ -617,6 +619,11 @@ class _AppFilterToolbarState extends State<AppFilterToolbar> {
                         );
                       },
                     ),
+                    if (dockedActions.isNotEmpty)
+                      _DockedToolbarActions(
+                        actions: dockedActions,
+                        collapse: topCollapse,
+                      ),
                     if (widget.onOpenSort != null &&
                         widget.quickOptions.isEmpty &&
                         widget.onOpenAdvancedFilter == null) ...[
@@ -1420,6 +1427,64 @@ class AppSimilarResultsBanner extends StatelessWidget {
           fontWeight: AppFont.semiBold,
           color: AppColors.textSecondary,
         ),
+      ),
+    );
+  }
+}
+
+class _DockedToolbarActions extends StatelessWidget {
+  const _DockedToolbarActions({
+    required this.actions,
+    required this.collapse,
+  });
+
+  final List<Widget> actions;
+  final double collapse;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = collapse.clamp(0.0, 1.0);
+    if (actions.isEmpty || t <= 0.005) return const SizedBox.shrink();
+
+    final row = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < actions.length; i++) ...[
+          const SizedBox(width: AppSpacing.xs),
+          _buildAnimatedItem(actions[i], i, t),
+        ],
+      ],
+    );
+
+    Widget content = IgnorePointer(
+      ignoring: t < 0.45,
+      child: Align(
+        alignment: AlignmentDirectional.centerEnd,
+        widthFactor: t,
+        child: row,
+      ),
+    );
+
+    if (t < 0.99) {
+      content = ClipRect(child: content);
+    }
+
+    return content;
+  }
+
+  Widget _buildAnimatedItem(Widget child, int index, double t) {
+    final start = (index * 0.12).clamp(0.0, 0.35);
+    final end = (start + 0.88).clamp(0.0, 1.0);
+    final localT = ((t - start) / (end - start)).clamp(0.0, 1.0);
+    final eased = Curves.easeOutCubic.transform(localT);
+    final dy = -16.0 * (1.0 - eased);
+    final scale = 0.84 + (0.16 * eased);
+
+    return Opacity(
+      opacity: eased,
+      child: Transform.translate(
+        offset: Offset(0, dy),
+        child: Transform.scale(scale: scale, child: child),
       ),
     );
   }

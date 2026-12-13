@@ -389,7 +389,10 @@ class _AdminShopsManageScreenState
                       ref.refresh(adminManagedShopsProvider.future),
                   child: ListView.separated(
                           physics: const AlwaysScrollableScrollPhysics(),
-                          padding: AppSpacing.page,
+                          padding: AppSpacing.withBottomClearance(
+                            context,
+                            AppSpacing.page,
+                          ),
                           itemCount: filtered.length,
                           separatorBuilder: (_, _) =>
                               const SizedBox(height: AppSpacing.sm),

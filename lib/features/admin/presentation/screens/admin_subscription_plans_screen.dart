@@ -406,7 +406,7 @@ class _AdminSubscriptionPlansScreenState
             onRefresh: () => ref.refresh(adminSubscriptionPlansProvider.future),
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: AppSpacing.page,
+              padding: AppSpacing.withBottomClearance(context, AppSpacing.page),
               children: [
                 Row(
                   children: [

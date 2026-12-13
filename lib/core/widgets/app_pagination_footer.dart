@@ -145,12 +145,16 @@ class AppLoadMoreFooter extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    final resolvedPadding =
+    final bottomClearance = MediaQuery.paddingOf(context).bottom;
+    final basePadding =
         padding ??
         const EdgeInsets.symmetric(
           horizontal: AppSpacing.md,
           vertical: AppSpacing.md,
         );
+    final resolvedPadding = bottomClearance > 0
+        ? basePadding.add(EdgeInsets.only(bottom: bottomClearance))
+        : basePadding;
 
     if (isLoadingMore) {
       if (useProductGridSkeleton) {

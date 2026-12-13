@@ -195,7 +195,7 @@ class AdminShopReviewScreen extends ConsumerWidget {
 
           return ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: AppSpacing.page,
+            padding: AppSpacing.withBottomClearance(context, AppSpacing.page),
             children: [
               AppCard(
                 child: Row(

@@ -197,7 +197,10 @@ class _CustomerNotificationsScreenState
                   )
                 : ListView.separated(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.all(AppSpacing.md),
+                    padding: AppSpacing.withBottomClearance(
+                      context,
+                      const EdgeInsets.all(AppSpacing.md),
+                    ),
                     itemCount: sections.length,
                     separatorBuilder: (_, _) =>
                         const SizedBox(height: AppSpacing.sm),

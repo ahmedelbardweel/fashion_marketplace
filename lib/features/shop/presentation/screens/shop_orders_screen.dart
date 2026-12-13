@@ -183,7 +183,10 @@ class _ShopOrdersScreenState extends ConsumerState<ShopOrdersScreen> {
                         )
                       : ListView.separated(
                           physics: const AlwaysScrollableScrollPhysics(),
-                          padding: AppSpacing.page,
+                          padding: AppSpacing.withBottomClearance(
+                            context,
+                            AppSpacing.page,
+                          ),
                           itemCount: filtered.length,
                           separatorBuilder: (_, _) =>
                               const SizedBox(height: AppSpacing.sm),

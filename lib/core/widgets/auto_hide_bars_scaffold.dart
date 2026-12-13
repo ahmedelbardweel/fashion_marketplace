@@ -80,6 +80,51 @@ class BottomNavScrollCollapseScope extends InheritedWidget {
       oldWidget.expansion != expansion;
 }
 
+/// Broadcasts how collapsed the primary top AppBar is (`0.0` = visible,
+/// `1.0` = collapsed while [AutoHideBarsScaffold.pinnedTopBar] stays pinned).
+class TopBarScrollCollapseScope extends InheritedWidget {
+  const TopBarScrollCollapseScope({
+    super.key,
+    required this.collapse,
+    required super.child,
+  });
+
+  /// `0.0` = top bar visible, `1.0` = top bar collapsed.
+  final double collapse;
+
+  static double of(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<TopBarScrollCollapseScope>()
+          ?.collapse ??
+      0.0;
+
+  @override
+  bool updateShouldNotify(TopBarScrollCollapseScope oldWidget) =>
+      oldWidget.collapse != collapse;
+}
+
+/// Provides optional action buttons (e.g. Notifications & Cart) that smoothly
+/// dock into the pinned search toolbar when the top AppBar collapses on scroll.
+class DockedToolbarActionsScope extends InheritedWidget {
+  const DockedToolbarActionsScope({
+    super.key,
+    required this.actions,
+    required super.child,
+  });
+
+  final List<Widget> actions;
+
+  static List<Widget> of(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<DockedToolbarActionsScope>()
+          ?.actions ??
+      const <Widget>[];
+
+  @override
+  bool updateShouldNotify(DockedToolbarActionsScope oldWidget) =>
+      oldWidget.actions != actions;
+}
+
 class AutoHideBarsScaffold extends StatefulWidget {
   const AutoHideBarsScaffold({
     super.key,
@@ -367,7 +412,7 @@ class _AutoHideBarsScaffoldState extends State<AutoHideBarsScaffold>
 
     Widget bodyContent = widget.body;
     if (isFloatingBottom) {
-      final floatingClearance = floatingNavVirtualHeight + (8.0 / uiScale);
+      final floatingClearance = floatingNavVirtualHeight + (14.0 / uiScale);
       bodyContent = MediaQuery(
         data: mediaQuery.copyWith(
           padding: mediaQuery.padding.copyWith(
@@ -466,7 +511,11 @@ class _AutoHideBarsScaffoldState extends State<AutoHideBarsScaffold>
                       height: (1.0 - t) * 6.0,
                     ),
                   ),
-                if (widget.pinnedTopBar != null) widget.pinnedTopBar!,
+                if (widget.pinnedTopBar != null)
+                  TopBarScrollCollapseScope(
+                    collapse: (1.0 - t).clamp(0.0, 1.0),
+                    child: widget.pinnedTopBar!,
+                  ),
               ],
             );
 

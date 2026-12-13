@@ -424,7 +424,10 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
                       onRefresh: () => ref.refresh(adminBannersProvider.future),
                       child: ListView.separated(
                         physics: const AlwaysScrollableScrollPhysics(),
-                        padding: AppSpacing.page,
+                        padding: AppSpacing.withBottomClearance(
+                          context,
+                          AppSpacing.page,
+                        ),
                         itemCount: filtered.length,
                         separatorBuilder: (_, _) =>
                             const SizedBox(height: AppSpacing.md),
@@ -504,7 +507,10 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
                           ref.refresh(adminActiveOffersProvider.future),
                       child: ListView.separated(
                         physics: const AlwaysScrollableScrollPhysics(),
-                        padding: AppSpacing.page,
+                        padding: AppSpacing.withBottomClearance(
+                          context,
+                          AppSpacing.page,
+                        ),
                         itemCount: filtered.length,
                         separatorBuilder: (_, _) =>
                             const SizedBox(height: AppSpacing.sm),

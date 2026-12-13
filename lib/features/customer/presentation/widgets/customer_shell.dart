@@ -299,7 +299,7 @@ class CustomerScaffold extends StatelessWidget {
                 showBorder: solidness > 0.05,
                 child: Padding(
                   padding: const EdgeInsets.only(bottom: 6),
-                  child: appBarBottom!,
+                  child: _CustomerDockedActionsHost(child: appBarBottom!),
                 ),
               );
             },
@@ -324,6 +324,42 @@ class CustomerScaffold extends StatelessWidget {
       extendBodyUnderTopCorners: extendBodyUnderTopCorners,
       extendBodyBehindTopBar: extendBodyBehindTopBar,
       resetKey: currentNavIndex ?? title,
+    );
+  }
+}
+
+/// Supplies live Notifications & Cart circular buttons to the pinned search
+/// toolbar so they smoothly drop in beside the Camera button when the primary
+/// top AppBar collapses on scroll.
+class _CustomerDockedActionsHost extends ConsumerWidget {
+  const _CustomerDockedActionsHost({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(cartProvider);
+    final cartCount = ref.read(cartProvider.notifier).totalItemCount;
+    final unreadNotificationsCount = ref.watch(
+      customerUnreadNotificationsCountProvider,
+    );
+
+    return DockedToolbarActionsScope(
+      actions: [
+        AppBarCircleButton(
+          tooltip: 'الإشعارات'.tr,
+          icon: AppIcons.bell,
+          badgeCount: unreadNotificationsCount,
+          onTap: () => context.push(AppRoutes.customerNotifications),
+        ),
+        AppBarCircleButton(
+          tooltip: 'سلة المشتريات'.tr,
+          icon: AppIcons.bag,
+          badgeCount: cartCount,
+          onTap: () => context.push(AppRoutes.customerCart),
+        ),
+      ],
+      child: child,
     );
   }
 }

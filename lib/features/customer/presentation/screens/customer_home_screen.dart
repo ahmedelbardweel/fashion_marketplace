@@ -182,60 +182,57 @@ class CustomerHomeScreen extends ConsumerWidget {
                             height: AppBarDesign.bottomRadius,
                           );
                         }
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                          child: PromoBannerCarousel(
-                            banners: visibleBanners,
-                            topOverlap: hasHeroBanner
-                                ? heroTopBarHeight
-                                : AppBarDesign.bottomRadius,
-                            onBannerTap: (b) {
-                              switch (b.targetType) {
-                                case BannerTargetType.product:
-                                  final id = b.targetId;
-                                  if (id != null && id.isNotEmpty) {
-                                    context.push(
-                                      AppRoutes.customerProductDetailsPath(id),
-                                    );
-                                    return;
-                                  }
-                                case BannerTargetType.category:
-                                  final id = b.targetId;
-                                  if (id != null && id.isNotEmpty) {
-                                    ref
-                                        .read(productFilterProvider.notifier)
-                                        .state = ProductFilter(
-                                      categoryId: id,
-                                    );
-                                    context.push(AppRoutes.customerCatalog);
-                                    return;
-                                  }
-                                case BannerTargetType.offers:
-                                  context.go(AppRoutes.customerOffers);
+                        return PromoBannerCarousel(
+                          banners: visibleBanners,
+                          topOverlap: hasHeroBanner
+                              ? heroTopBarHeight
+                              : AppBarDesign.bottomRadius,
+                          onBannerTap: (b) {
+                            switch (b.targetType) {
+                              case BannerTargetType.product:
+                                final id = b.targetId;
+                                if (id != null && id.isNotEmpty) {
+                                  context.push(
+                                    AppRoutes.customerProductDetailsPath(id),
+                                  );
                                   return;
-                                case BannerTargetType.shop:
-                                  final sid = b.targetId ?? b.shopId;
-                                  if (sid != null && sid.isNotEmpty) {
-                                    context.push(
-                                      AppRoutes.customerShopProfilePath(sid),
-                                    );
-                                    return;
-                                  }
-                                case BannerTargetType.catalog:
+                                }
+                              case BannerTargetType.category:
+                                final id = b.targetId;
+                                if (id != null && id.isNotEmpty) {
+                                  ref
+                                      .read(productFilterProvider.notifier)
+                                      .state = ProductFilter(
+                                    categoryId: id,
+                                  );
                                   context.push(AppRoutes.customerCatalog);
                                   return;
-                                case BannerTargetType.defaultAction:
-                                  break;
-                              }
-                              if (b.isShopBanner) {
-                                context.push(
-                                  AppRoutes.customerShopProfilePath(b.shopId!),
-                                );
-                              } else {
+                                }
+                              case BannerTargetType.offers:
+                                context.go(AppRoutes.customerOffers);
+                                return;
+                              case BannerTargetType.shop:
+                                final sid = b.targetId ?? b.shopId;
+                                if (sid != null && sid.isNotEmpty) {
+                                  context.push(
+                                    AppRoutes.customerShopProfilePath(sid),
+                                  );
+                                  return;
+                                }
+                              case BannerTargetType.catalog:
                                 context.push(AppRoutes.customerCatalog);
-                              }
-                            },
-                          ),
+                                return;
+                              case BannerTargetType.defaultAction:
+                                break;
+                            }
+                            if (b.isShopBanner) {
+                              context.push(
+                                AppRoutes.customerShopProfilePath(b.shopId!),
+                              );
+                            } else {
+                              context.push(AppRoutes.customerCatalog);
+                            }
+                          },
                         );
                       },
                       error: (_, _) =>

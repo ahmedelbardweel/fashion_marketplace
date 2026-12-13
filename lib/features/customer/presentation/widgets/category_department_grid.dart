@@ -19,7 +19,7 @@ class CategoryDepartmentGrid extends StatelessWidget {
     final roots = categories.where((c) => c.parentId == null).toList();
     if (roots.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+      padding: const EdgeInsets.only(top: AppSpacing.xs, bottom: AppSpacing.md),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final availableWidth =

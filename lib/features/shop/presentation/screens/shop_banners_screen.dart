@@ -355,7 +355,10 @@ class _ShopBannersScreenState extends ConsumerState<ShopBannersScreen> {
                         onRefresh: () => ref.refresh(shopBannersProvider.future),
                         child: ListView.separated(
                           physics: const AlwaysScrollableScrollPhysics(),
-                          padding: AppSpacing.page,
+                          padding: AppSpacing.withBottomClearance(
+                            context,
+                            AppSpacing.page,
+                          ),
                           itemCount: filtered.length,
                           separatorBuilder: (_, _) =>
                               const SizedBox(height: AppSpacing.md),

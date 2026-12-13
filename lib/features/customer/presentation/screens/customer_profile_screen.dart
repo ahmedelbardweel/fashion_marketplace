@@ -410,7 +410,10 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
         },
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(AppSpacing.md),
+          padding: AppSpacing.withBottomClearance(
+            context,
+            const EdgeInsets.all(AppSpacing.md),
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

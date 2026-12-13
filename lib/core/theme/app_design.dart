@@ -18,6 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:iconsax_plus/iconsax_plus.dart';
 
 import '../l10n/app_translations.dart';
+import '../widgets/app_ui_scale.dart';
 export 'package:iconsax_plus/iconsax_plus.dart';
 export '../l10n/app_translations.dart';
 
@@ -547,6 +548,24 @@ class AppSpacing {
   static const EdgeInsets pageHorizontal = EdgeInsets.symmetric(
     horizontal: pageGutter,
   );
+
+  /// Adds bottom clearance (floating bottom nav + system gesture bar) to a
+  /// scrollable's [base] padding so the last item never hides behind the bar.
+  static EdgeInsets withBottomClearance(
+    BuildContext context, [
+    EdgeInsets base = EdgeInsets.zero,
+  ]) {
+    final safeBottom = MediaQuery.viewPaddingOf(context).bottom;
+    final uiScale = AppUiScaleScope.of(context);
+    final floatingClearance =
+        (BottomNavDesign.floatingHeight +
+            BottomNavDesign.floatingBottomMargin +
+            14.0) /
+        uiScale;
+    return base.copyWith(
+      bottom: base.bottom + safeBottom + floatingClearance,
+    );
+  }
 }
 
 // =============================================================================
@@ -891,9 +910,9 @@ abstract final class ProductDetailsDesign {
 
   // --- معرض الصور العلوي (مختلف عن صورة البطاقة: كامل العرض وطولي) ---
   /// نسبة ارتفاع المعرض من ارتفاع الشاشة.
-  static const double galleryHeightFactor = 0.6;
-  static const double galleryMinHeight = 360;
-  static const double galleryMaxHeight = 640;
+  static const double galleryHeightFactor = 0.44;
+  static const double galleryMinHeight = 280;
+  static const double galleryMaxHeight = 460;
   static Color get galleryBackground => AppColors.surfaceSubtle;
   static const BoxFit galleryImageFit = BoxFit.contain;
 

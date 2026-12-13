@@ -70,7 +70,7 @@ class AdminDashboardScreen extends ConsumerWidget {
         onRefresh: handleRefresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.zero,
+          padding: AppSpacing.withBottomClearance(context),
           children: [
             // 1) Live Customer Banner Carousel Preview (exact customer appearance)
             bannersAsync.skeletonWhen(

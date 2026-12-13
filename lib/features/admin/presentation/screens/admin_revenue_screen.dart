@@ -774,7 +774,7 @@ class _AdminRevenueScreenState extends ConsumerState<AdminRevenueScreen> {
                 ref.refresh(adminSubscriptionPayoutOverviewProvider.future),
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: AppSpacing.page,
+              padding: AppSpacing.withBottomClearance(context, AppSpacing.page),
               children: [
                 if (overview.pendingSubscriptionsCount > 0) ...[
                   AdminNoticeBanner(
