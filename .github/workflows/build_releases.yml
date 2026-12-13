@@ -328,6 +328,35 @@ jobs:
           if local_sha not in resolved_out:
               raise RuntimeError("git url.insteadOf redirect verification failed")
           PY
+      - name: Prepare CocoaPods specs source
+        if: matrix.platform == 'ios'
+        shell: bash
+        run: |
+          pod --version
+          rm -rf ~/.cocoapods/repos/trunk
+          cdn_ready=0
+          for attempt in 1 2 3; do
+            if curl -fsSI --max-time 15 "https://cdn.cocoapods.org/CocoaPods-version.yml" >/dev/null 2>&1 \
+              && pod repo add-cdn trunk https://cdn.cocoapods.org/; then
+              cdn_ready=1
+              echo "CocoaPods CDN trunk source configured successfully."
+              break
+            fi
+            echo "::warning::CocoaPods CDN trunk setup failed (attempt $attempt/3); retrying..."
+            rm -rf ~/.cocoapods/repos/trunk
+            sleep $((attempt * 5))
+          done
+          if [ "$cdn_ready" -ne 1 ]; then
+            echo "::warning::cdn.cocoapods.org is unreachable; falling back to GitHub CocoaPods Specs repository."
+            if ! grep -q "source 'https://github.com/CocoaPods/Specs.git'" ios/Podfile; then
+              printf "source 'https://github.com/CocoaPods/Specs.git'\n%s\n" "$(cat ios/Podfile)" > ios/Podfile
+            fi
+            mkdir -p ~/.cocoapods/repos
+            if [ ! -d ~/.cocoapods/repos/master/.git ]; then
+              rm -rf ~/.cocoapods/repos/master
+              git clone --depth=1 --single-branch https://github.com/CocoaPods/Specs.git ~/.cocoapods/repos/master
+            fi
+          fi
       - name: Build iPhone app without signing
         if: matrix.platform == 'ios'
         shell: bash
@@ -341,6 +370,20 @@ jobs:
               build_status=$?
             fi
             cat "$log_file"
+            if [ "$attempt" -lt 3 ] && grep -Eiq 'Unable to add a source with url|CDN: trunk|cdn\.cocoapods\.org' "$log_file"; then
+              echo "::warning::CocoaPods CDN failed during pod install; switching to GitHub Specs repo fallback and retrying ($attempt/3)."
+              rm -rf ~/.cocoapods/repos/trunk ios/Pods ios/Podfile.lock
+              if ! grep -q "source 'https://github.com/CocoaPods/Specs.git'" ios/Podfile; then
+                printf "source 'https://github.com/CocoaPods/Specs.git'\n%s\n" "$(cat ios/Podfile)" > ios/Podfile
+              fi
+              mkdir -p ~/.cocoapods/repos
+              if [ ! -d ~/.cocoapods/repos/master/.git ]; then
+                rm -rf ~/.cocoapods/repos/master
+                git clone --depth=1 --single-branch https://github.com/CocoaPods/Specs.git ~/.cocoapods/repos/master
+              fi
+              sleep $((attempt * 10))
+              continue
+            fi
             if [ "$attempt" -eq 3 ] || ! grep -Eiq 'badResponseStatusCode\((429|500|502|503|504)\)|The request timed out|Could not resolve host|Connection reset by peer' "$log_file"; then
               exit "$build_status"
             fi
