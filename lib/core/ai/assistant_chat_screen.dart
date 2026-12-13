@@ -29,13 +29,22 @@ import 'assistant_session.dart';
 class AssistantChatScreen extends ConsumerWidget {
   const AssistantChatScreen({super.key});
 
-  static Future<void> open(BuildContext context, {GoRouter? router}) {
+  /// Tracks whether the full-screen Deep Chat route is currently open so
+  /// floating global overlays (like the magnetic edge pill) hide cleanly.
+  static final ValueNotifier<bool> isOpen = ValueNotifier<bool>(false);
+
+  static Future<void> open(BuildContext context, {GoRouter? router}) async {
     final effectiveRouter = router ?? GoRouter.maybeOf(context);
-    return Navigator.of(context, rootNavigator: true).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => _DeepChatRouteHost(router: effectiveRouter),
-      ),
-    );
+    isOpen.value = true;
+    try {
+      await Navigator.of(context, rootNavigator: true).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => _DeepChatRouteHost(router: effectiveRouter),
+        ),
+      );
+    } finally {
+      isOpen.value = false;
+    }
   }
 
   @override

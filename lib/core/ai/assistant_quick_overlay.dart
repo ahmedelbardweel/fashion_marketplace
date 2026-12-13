@@ -27,6 +27,7 @@ class AssistantQuickOverlay {
 
   static void show(
     BuildContext context, {
+    GoRouter? router,
     required void Function(BuildContext overlayContext, GoRouter? router)
     onExpandToDeepChat,
   }) {
@@ -34,15 +35,15 @@ class AssistantQuickOverlay {
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     if (overlay == null) return;
 
-    final router = GoRouter.maybeOf(context);
+    final effectiveRouter = router ?? GoRouter.maybeOf(context);
     isOpen.value = true;
     late final OverlayEntry entry;
     entry = OverlayEntry(
       builder: (overlayContext) => _QuickTalkFloatingCard(
-        router: router,
+        router: effectiveRouter,
         onClose: dismiss,
         onExpandToDeepChat: () {
-          onExpandToDeepChat(overlayContext, router);
+          onExpandToDeepChat(overlayContext, effectiveRouter);
           dismiss();
         },
       ),
@@ -75,7 +76,10 @@ class _QuickTalkFloatingCard extends ConsumerWidget {
     final auth = ref.watch(authControllerProvider);
     final user = auth.user;
     final bottomInset =
-        MediaQuery.paddingOf(context).bottom + BottomNavDesign.height + 12;
+        MediaQuery.paddingOf(context).bottom +
+        BottomNavDesign.floatingHeight +
+        BottomNavDesign.floatingBottomMargin +
+        14;
 
     if (!auth.isAuthenticated || user == null || !user.isActive) {
       return Positioned(

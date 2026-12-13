@@ -30,6 +30,7 @@ class AutoHideBarsScaffold extends StatefulWidget {
     this.bottomSheet,
     this.enableAutoHide = true,
     this.extendBodyUnderTopCorners = false,
+    this.floatingBottomBar = true,
     this.resetKey,
   });
 
@@ -44,6 +45,7 @@ class AutoHideBarsScaffold extends StatefulWidget {
   final Widget? bottomSheet;
   final bool enableAutoHide;
   final bool extendBodyUnderTopCorners;
+  final bool floatingBottomBar;
   final Object? resetKey;
 
   @override
@@ -265,8 +267,10 @@ class _AutoHideBarsScaffoldState extends State<AutoHideBarsScaffold>
 
   @override
   Widget build(BuildContext context) {
-    final topInset = MediaQuery.paddingOf(context).top;
-    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final mediaQuery = MediaQuery.of(context);
+    final topInset = mediaQuery.padding.top;
+    final bottomInset = mediaQuery.padding.bottom;
+    final keyboardOpen = mediaQuery.viewInsets.bottom > 0;
     if (keyboardOpen && !_barsVisible) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _showBars();
@@ -283,9 +287,30 @@ class _AutoHideBarsScaffoldState extends State<AutoHideBarsScaffold>
       child: widget.topBar,
     );
 
+    final isFloatingBottom =
+        widget.floatingBottomBar &&
+        widget.bottomBar != null &&
+        widget.pinnedBottom == null;
+
+    Widget bodyContent = widget.body;
+    if (isFloatingBottom) {
+      final floatingClearance =
+          BottomNavDesign.floatingHeight +
+          BottomNavDesign.floatingBottomMargin +
+          8.0;
+      bodyContent = MediaQuery(
+        data: mediaQuery.copyWith(
+          padding: mediaQuery.padding.copyWith(
+            bottom: bottomInset + floatingClearance,
+          ),
+        ),
+        child: bodyContent,
+      );
+    }
+
     final bodyHost = NotificationListener<ScrollNotification>(
       onNotification: _handleScrollNotification,
-      child: widget.body,
+      child: bodyContent,
     );
 
     final hasAnyBottom = widget.pinnedBottom != null || widget.bottomBar != null;
@@ -342,25 +367,50 @@ class _AutoHideBarsScaffoldState extends State<AutoHideBarsScaffold>
               ],
             );
 
-            final bottomOverlay = !hasAnyBottom
-                ? const SizedBox.shrink()
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (widget.pinnedBottom != null) widget.pinnedBottom!,
-                      if (widget.bottomBar != null)
-                        ClipRect(
-                          child: Align(
-                            alignment: Alignment.topCenter,
-                            heightFactor: t,
-                            child: IgnorePointer(
-                              ignoring: t < 0.05,
-                              child: widget.bottomBar!,
-                            ),
-                          ),
+            final Widget bottomOverlay;
+            if (!hasAnyBottom) {
+              bottomOverlay = const SizedBox.shrink();
+            } else if (isFloatingBottom) {
+              if (t < 0.02) {
+                // Unmount shaders completely while hidden during scroll.
+                bottomOverlay = const SizedBox.shrink();
+              } else if (t >= 0.999) {
+                // Zero wrapper layers at rest so Impeller BackdropFilter /
+                // LiquidGlass shaders sample the real backdrop cleanly.
+                bottomOverlay = widget.bottomBar!;
+              } else {
+                final slideDistance =
+                    BottomNavDesign.floatingHeight +
+                    bottomInset +
+                    BottomNavDesign.floatingBottomMargin +
+                    24.0;
+                bottomOverlay = IgnorePointer(
+                  ignoring: t < 0.08,
+                  child: Transform.translate(
+                    offset: Offset(0, (1.0 - t) * slideDistance),
+                    child: widget.bottomBar!,
+                  ),
+                );
+              }
+            } else {
+              bottomOverlay = Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (widget.pinnedBottom != null) widget.pinnedBottom!,
+                  if (widget.bottomBar != null)
+                    ClipRect(
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        heightFactor: t,
+                        child: IgnorePointer(
+                          ignoring: t < 0.05,
+                          child: widget.bottomBar!,
                         ),
-                    ],
-                  );
+                      ),
+                    ),
+                ],
+              );
+            }
 
             return CustomMultiChildLayout(
               delegate: _AutoHideBarsLayoutDelegate(
@@ -371,6 +421,7 @@ class _AutoHideBarsScaffoldState extends State<AutoHideBarsScaffold>
                 bottomOverlap: overlap.bottom,
                 topCornerMax: AppBarDesign.bottomRadius,
                 bottomCornerMax: BottomNavDesign.topRadius,
+                floatingBottomBar: isFloatingBottom,
               ),
               children: [
                 // Painted first (underneath the rounded corners of top & bottom bars)
@@ -393,6 +444,7 @@ class _AutoHideBarsLayoutDelegate extends MultiChildLayoutDelegate {
     required this.bottomOverlap,
     required this.topCornerMax,
     required this.bottomCornerMax,
+    required this.floatingBottomBar,
   });
 
   final double topInset;
@@ -400,6 +452,7 @@ class _AutoHideBarsLayoutDelegate extends MultiChildLayoutDelegate {
   final double bottomOverlap;
   final double topCornerMax;
   final double bottomCornerMax;
+  final bool floatingBottomBar;
 
   @override
   void performLayout(Size size) {
@@ -424,10 +477,9 @@ class _AutoHideBarsLayoutDelegate extends MultiChildLayoutDelegate {
     );
 
     final bodyTop = math.max(topInset, topSize.height - effectiveTopOverlap);
-    final bodyBottom = math.max(
-      0.0,
-      bottomSize.height - effectiveBottomOverlap,
-    );
+    final bodyBottom = floatingBottomBar
+        ? 0.0
+        : math.max(0.0, bottomSize.height - effectiveBottomOverlap);
     final bodyHeight = math.max(0.0, size.height - bodyTop - bodyBottom);
 
     layoutChild(
@@ -446,6 +498,7 @@ class _AutoHideBarsLayoutDelegate extends MultiChildLayoutDelegate {
         oldDelegate.topOverlap != topOverlap ||
         oldDelegate.bottomOverlap != bottomOverlap ||
         oldDelegate.topCornerMax != topCornerMax ||
-        oldDelegate.bottomCornerMax != bottomCornerMax;
+        oldDelegate.bottomCornerMax != bottomCornerMax ||
+        oldDelegate.floatingBottomBar != floatingBottomBar;
   }
 }

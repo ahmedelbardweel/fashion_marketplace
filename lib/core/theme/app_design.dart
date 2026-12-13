@@ -36,6 +36,16 @@ abstract final class AssistantDesign {
   static const double centerIconSize = 36;
   static const double stroke = 5;
   static const double smallStroke = 2;
+
+  // Magnetic Glass Edge Pill tokens
+  static const double edgePillSize = 46;
+  static const double edgePillIconSize = 21;
+  static const double edgePillDockedInset = 8;
+  static const double edgePillTuckedVisible = 20;
+  static const double edgePillTuckedHeight = 44;
+  static const double edgePillTuckedRadius = 14;
+  static const double edgePillBlurSigma = 10;
+  static const double edgePillProgressStroke = 2.0;
 }
 
 // =============================================================================
@@ -621,6 +631,17 @@ abstract final class BottomNavDesign {
   static const double indicatorWidth = 64;
   static const double indicatorHeight = 52;
   static const double indicatorRadius = 20;
+
+  // --- iOS Liquid Glass Floating Pill Bottom Nav tokens ---
+  static const double floatingHeight = 62;
+  static const double floatingHorizontalMargin = 14;
+  static const double floatingBottomMargin = 10;
+  static const double floatingRadius = 31;
+  static const double glassBlurSigma = 20;
+  static const double pillPadding = 5;
+  static const double pillRadius = 26;
+  static const double floatingIconSize = 21;
+  static const double floatingLabelSize = 10.5;
 }
 
 // -----------------------------------------------------------------------------

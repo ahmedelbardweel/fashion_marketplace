@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import 'app.dart';
 import 'config/supabase_config.dart';
@@ -26,6 +27,7 @@ Future<void> main() async {
   // frame #1 immediately on both iOS & Android with zero launch lag.
   await Future.wait([
     AppPreferences.init(),
+    LiquidGlassWidgets.initialize(),
     SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]),
     dotenv.load(fileName: '.env').catchError((_) {}),
   ]);
@@ -77,7 +79,13 @@ Future<void> main() async {
   // Register background FCM handler synchronously, then paint the UI first!
   FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
 
-  runApp(const ProviderScope(child: FashionMarketplaceApp()));
+  runApp(
+    LiquidGlassWidgets.wrap(
+      theme: const GlassThemeData(style: GlassStyle.ios26),
+      brightnessResolver: Theme.maybeBrightnessOf,
+      child: const ProviderScope(child: FashionMarketplaceApp()),
+    ),
+  );
 
   // Defer all heavy local/network/push services until after frame #1 is queued
   // so nothing can ever block or stall the splash screen.

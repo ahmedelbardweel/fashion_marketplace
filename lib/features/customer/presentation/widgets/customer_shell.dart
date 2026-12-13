@@ -1,14 +1,13 @@
-import 'package:fashion_marketplace/core/utils/app_haptics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_design.dart';
-import '../../../../core/ai/assistant_button.dart';
 import '../../../../core/widgets/app_bar_circle_button.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/auto_hide_bars_scaffold.dart';
 import '../../../../core/widgets/curved_bar_surface.dart';
+import '../../../../core/widgets/liquid_glass_bottom_nav.dart';
 import '../../../../router/routes.dart';
 import '../providers/customer_providers.dart';
 
@@ -110,7 +109,6 @@ class CustomerAppBar extends ConsumerWidget implements PreferredSizeWidget {
                   badgeCount: cartCount,
                   onTap: () => context.push(AppRoutes.customerCart),
                 ),
-                const AssistantAppBarDownloadIndicator(),
               ],
             ),
           ),
@@ -143,171 +141,76 @@ class CustomerBottomNav extends StatelessWidget {
     final location = GoRouterState.of(context).uri.path;
     final current = _indexFor(location);
 
-    return CurvedBarSurface(
-      edge: CurvedBarEdge.top,
-      radius: BottomNavDesign.topRadius,
-      backgroundColor: BottomNavDesign.background,
-      borderColor: BottomNavDesign.borderColor,
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: BottomNavDesign.height,
-          child: Row(
-              children: [
-                _CustomerNavItem(
-                  label: 'الرئيسية'.tr,
-                  icon: AppIcons.home,
-                  activeIcon: AppIcons.homeActive,
-                  selected: current == 0,
-                  onTap: () => AppRefreshIndicator.handleBottomNavTap(
-                    targetRoute: AppRoutes.customerHome,
-                    selected: current == 0,
-                    currentLocation: location,
-                    onNavigate: () => context.go(AppRoutes.customerHome),
-                  ),
-                ),
-                _CustomerNavItem(
-                  label: 'المنتجات'.tr,
-                  icon: AppIcons.grid,
-                  activeIcon: AppIcons.gridActive,
-                  selected: current == 1,
-                  onTap: () => AppRefreshIndicator.handleBottomNavTap(
-                    targetRoute: AppRoutes.customerCatalog,
-                    selected: current == 1,
-                    currentLocation: location,
-                    onNavigate: () => context.go(AppRoutes.customerCatalog),
-                  ),
-                ),
-                _CustomerNavItem(
-                  label: 'العروض'.tr,
-                  icon: AppIcons.offers,
-                  activeIcon: AppIcons.offersActive,
-                  selected: current == 2,
-                  onTap: () => AppRefreshIndicator.handleBottomNavTap(
-                    targetRoute: AppRoutes.customerOffers,
-                    selected: current == 2,
-                    currentLocation: location,
-                    onNavigate: () => context.go(AppRoutes.customerOffers),
-                  ),
-                ),
-                const AssistantBottomNavItem(),
-                _CustomerNavItem(
-                  label: 'المفضلة'.tr,
-                  icon: AppIcons.heart,
-                  activeIcon: AppIcons.heartFilled,
-                  selected: current == 3,
-                  onTap: () => AppRefreshIndicator.handleBottomNavTap(
-                    targetRoute: AppRoutes.customerFavorites,
-                    selected: current == 3,
-                    currentLocation: location,
-                    onNavigate: () => context.go(AppRoutes.customerFavorites),
-                  ),
-                ),
-                _CustomerNavItem(
-                  label: 'طلباتي'.tr,
-                  icon: AppIcons.orders,
-                  activeIcon: AppIcons.ordersActive,
-                  selected: current == 4,
-                  onTap: () => AppRefreshIndicator.handleBottomNavTap(
-                    targetRoute: AppRoutes.customerOrders,
-                    selected: current == 4,
-                    currentLocation: location,
-                    onNavigate: () => context.go(AppRoutes.customerOrders),
-                  ),
-                ),
-                _CustomerNavItem(
-                  label: 'حسابي'.tr,
-                  icon: AppIcons.user,
-                  activeIcon: AppIcons.userActive,
-                  selected: current == 5,
-                  onTap: () => AppRefreshIndicator.handleBottomNavTap(
-                    targetRoute: AppRoutes.customerProfile,
-                    selected: current == 5,
-                    currentLocation: location,
-                    onNavigate: () => context.go(AppRoutes.customerProfile),
-                  ),
-                ),
-              ],
-            ),
+    return LiquidGlassBottomNav(
+      currentIndex: current,
+      items: [
+        LiquidGlassNavItem(
+          label: 'الرئيسية'.tr,
+          icon: AppIcons.home,
+          activeIcon: AppIcons.homeActive,
+          onTap: () => AppRefreshIndicator.handleBottomNavTap(
+            targetRoute: AppRoutes.customerHome,
+            selected: current == 0,
+            currentLocation: location,
+            onNavigate: () => context.go(AppRoutes.customerHome),
           ),
         ),
-      );
-  }
-}
-
-class _CustomerNavItem extends StatelessWidget {
-  const _CustomerNavItem({
-    required this.label,
-    required this.icon,
-    required this.activeIcon,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final IconData icon;
-  final IconData activeIcon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: InkWell(
-        onTap: AppHaptics.action(onTap),
-        splashColor: Colors.transparent,
-        highlightColor: Colors.transparent,
-        hoverColor: Colors.transparent,
-        focusColor: Colors.transparent,
-        splashFactory: NoSplash.splashFactory,
-        child: Center(
-          child: AnimatedContainer(
-            duration: AppMotion.fast,
-            constraints: const BoxConstraints(
-              minWidth: 42,
-              minHeight: BottomNavDesign.indicatorHeight,
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
-            decoration: BoxDecoration(
-              color: selected ? BottomNavDesign.indicator : Colors.transparent,
-              borderRadius: BorderRadius.circular(
-                BottomNavDesign.indicatorRadius,
-              ),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  selected ? activeIcon : icon,
-                  size: BottomNavDesign.iconSize,
-                  color: selected
-                      ? BottomNavDesign.selectedIcon
-                      : BottomNavDesign.unselectedIcon,
-                ),
-                const SizedBox(height: 2),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    AppLang.tr(label),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: BottomNavDesign.labelSize,
-                      color: selected
-                          ? BottomNavDesign.selectedLabel
-                          : BottomNavDesign.unselectedLabel,
-                      fontWeight: selected
-                          ? BottomNavDesign.selectedWeight
-                          : BottomNavDesign.unselectedWeight,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+        LiquidGlassNavItem(
+          label: 'المنتجات'.tr,
+          icon: AppIcons.grid,
+          activeIcon: AppIcons.gridActive,
+          onTap: () => AppRefreshIndicator.handleBottomNavTap(
+            targetRoute: AppRoutes.customerCatalog,
+            selected: current == 1,
+            currentLocation: location,
+            onNavigate: () => context.go(AppRoutes.customerCatalog),
           ),
         ),
-      ),
+        LiquidGlassNavItem(
+          label: 'العروض'.tr,
+          icon: AppIcons.offers,
+          activeIcon: AppIcons.offersActive,
+          onTap: () => AppRefreshIndicator.handleBottomNavTap(
+            targetRoute: AppRoutes.customerOffers,
+            selected: current == 2,
+            currentLocation: location,
+            onNavigate: () => context.go(AppRoutes.customerOffers),
+          ),
+        ),
+        LiquidGlassNavItem(
+          label: 'المفضلة'.tr,
+          icon: AppIcons.heart,
+          activeIcon: AppIcons.heartFilled,
+          onTap: () => AppRefreshIndicator.handleBottomNavTap(
+            targetRoute: AppRoutes.customerFavorites,
+            selected: current == 3,
+            currentLocation: location,
+            onNavigate: () => context.go(AppRoutes.customerFavorites),
+          ),
+        ),
+        LiquidGlassNavItem(
+          label: 'طلباتي'.tr,
+          icon: AppIcons.orders,
+          activeIcon: AppIcons.ordersActive,
+          onTap: () => AppRefreshIndicator.handleBottomNavTap(
+            targetRoute: AppRoutes.customerOrders,
+            selected: current == 4,
+            currentLocation: location,
+            onNavigate: () => context.go(AppRoutes.customerOrders),
+          ),
+        ),
+        LiquidGlassNavItem(
+          label: 'حسابي'.tr,
+          icon: AppIcons.user,
+          activeIcon: AppIcons.userActive,
+          onTap: () => AppRefreshIndicator.handleBottomNavTap(
+            targetRoute: AppRoutes.customerProfile,
+            selected: current == 5,
+            currentLocation: location,
+            onNavigate: () => context.go(AppRoutes.customerProfile),
+          ),
+        ),
+      ],
     );
   }
 }

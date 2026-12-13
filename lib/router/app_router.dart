@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/ai/assistant_edge_pill.dart';
 import '../core/theme/app_theme.dart';
 import '../features/admin/presentation/screens/admin_banners_screen.dart';
 import '../features/admin/presentation/screens/admin_categories_screen.dart';
@@ -92,6 +93,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
     navigatorKey: _rootNavigatorKey,
     initialLocation: AppRoutes.splash,
     refreshListenable: refresh,
+    observers: [AssistantModalRouteObserver.instance],
     redirect: (context, state) {
       final gate = ref.read(sessionGateProvider);
       final auth = ref.read(authControllerProvider);

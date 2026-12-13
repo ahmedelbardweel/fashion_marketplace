@@ -55,6 +55,7 @@ dependencies:
   llamadart: 0.27.0
   llamadart_llama_cpp_flutter: 0.27.0
   translator: ^1.0.4+1
+  liquid_glass_widgets: ^1.28.0
 
 dev_dependencies:
   flutter_test:

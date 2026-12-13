@@ -4,6 +4,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../theme/app_design.dart';
 import '../utils/app_haptics.dart';
@@ -96,6 +97,39 @@ final ValueNotifier<bool> _pickerOpen = ValueNotifier<bool>(false);
 bool _checkingNavTap = false;
 OverlayEntry? _pickerEntry;
 
+/// Shared launcher facade used by the Magnetic Glass Edge Pill (and any
+/// legacy/auxiliary entry points) so download checks, mode picking, Quick Talk,
+/// and Deep Chat stay unified across the app.
+abstract final class AssistantLauncher {
+  static AssistantDownloadController get downloadController => _download;
+  static ValueListenable<bool> get sheetOpen => _sheetOpen;
+  static ValueListenable<bool> get pickerOpen => _pickerOpen;
+
+  static void dismissModePicker() => _dismissModePicker();
+
+  static Future<void> triggerTap(
+    BuildContext context, {
+    GoRouter? router,
+    Offset? anchorCenter,
+    bool? dockOnRight,
+  }) => _onAssistantNavTap(
+    context,
+    router: router,
+    anchorCenter: anchorCenter,
+    dockOnRight: dockOnRight,
+  );
+
+  static Future<void> triggerQuickTalk(
+    BuildContext context, {
+    GoRouter? router,
+  }) => _onAssistantQuickTalkDirect(context, router: router);
+
+  static Future<void> openDownloadSheet(
+    BuildContext context, {
+    GoRouter? router,
+  }) => _openDownloadSheet(context, router: router);
+}
+
 void _dismissModePicker() {
   final entry = _pickerEntry;
   _pickerEntry = null;
@@ -103,7 +137,12 @@ void _dismissModePicker() {
   if (_pickerOpen.value) _pickerOpen.value = false;
 }
 
-void _showModePicker(BuildContext context) {
+void _showModePicker(
+  BuildContext context, {
+  GoRouter? router,
+  Offset? anchorCenter,
+  bool? dockOnRight,
+}) {
   if (_pickerEntry != null) {
     _dismissModePicker();
     return;
@@ -115,14 +154,22 @@ void _showModePicker(BuildContext context) {
   late final OverlayEntry entry;
   entry = OverlayEntry(
     builder: (_) => _AssistantModePickerOverlay(
+      anchorCenter: anchorCenter,
+      dockOnRight: dockOnRight,
       onDismiss: _dismissModePicker,
       onQuickTalk: () {
         _dismissModePicker();
         if (!context.mounted) return;
         AssistantQuickOverlay.show(
           context,
-          onExpandToDeepChat: (overlayContext, router) {
-            unawaited(AssistantChatScreen.open(overlayContext, router: router));
+          router: router,
+          onExpandToDeepChat: (overlayContext, effectiveRouter) {
+            unawaited(
+              AssistantChatScreen.open(
+                overlayContext,
+                router: effectiveRouter ?? router,
+              ),
+            );
           },
         );
       },
@@ -130,7 +177,7 @@ void _showModePicker(BuildContext context) {
         _dismissModePicker();
         AssistantQuickOverlay.dismiss();
         if (!context.mounted) return;
-        unawaited(AssistantChatScreen.open(context));
+        unawaited(AssistantChatScreen.open(context, router: router));
       },
     ),
   );
@@ -138,25 +185,12 @@ void _showModePicker(BuildContext context) {
   overlay.insert(entry);
 }
 
-Future<void> _onAssistantNavTap(BuildContext context) async {
-  if (_checkingNavTap || _sheetOpen.value) return;
-
-  // If Quick Talk overlay is already open, tapping the nav button closes it.
-  if (AssistantQuickOverlay.isOpen.value) {
-    AssistantQuickOverlay.dismiss();
-    return;
+Future<bool> _ensureModelReady() async {
+  if (assistantCloudEnabled ||
+      _download.state == AssistantDownloadState.downloaded) {
+    return true;
   }
-  // If Mode Picker is already open, toggle it closed.
-  if (_pickerOpen.value) {
-    _dismissModePicker();
-    return;
-  }
-
-  if (assistantCloudEnabled || _download.state == AssistantDownloadState.downloaded) {
-    _showModePicker(context);
-    return;
-  }
-
+  if (_checkingNavTap) return false;
   _checkingNavTap = true;
   try {
     // Instant (<1ms) disk check — never freezes UI or flashes a checking sheet.
@@ -167,17 +201,86 @@ Future<void> _onAssistantNavTap(BuildContext context) async {
   } finally {
     _checkingNavTap = false;
   }
-  if (!context.mounted) return;
+  return _download.state == AssistantDownloadState.downloaded;
+}
 
-  if (_download.state == AssistantDownloadState.downloaded) {
-    _showModePicker(context);
+Future<void> _onAssistantNavTap(
+  BuildContext context, {
+  GoRouter? router,
+  Offset? anchorCenter,
+  bool? dockOnRight,
+}) async {
+  if (_checkingNavTap || _sheetOpen.value) return;
+
+  // If Quick Talk overlay is already open, tapping toggles it closed.
+  if (AssistantQuickOverlay.isOpen.value) {
+    AssistantQuickOverlay.dismiss();
+    return;
+  }
+  // If Mode Picker is already open, toggle it closed.
+  if (_pickerOpen.value) {
+    _dismissModePicker();
     return;
   }
 
-  await _openDownloadSheet(context);
+  // While actively downloading or verifying, show progress sheet directly.
+  if (!assistantCloudEnabled &&
+      (_download.state == AssistantDownloadState.downloading ||
+          _download.state == AssistantDownloadState.verifying)) {
+    await _openDownloadSheet(context, router: router);
+    return;
+  }
+
+  final ready = await _ensureModelReady();
+  if (!context.mounted) return;
+
+  if (ready) {
+    _showModePicker(
+      context,
+      router: router,
+      anchorCenter: anchorCenter,
+      dockOnRight: dockOnRight,
+    );
+    return;
+  }
+
+  await _openDownloadSheet(context, router: router);
 }
 
-Future<void> _openDownloadSheet(BuildContext context) async {
+Future<void> _onAssistantQuickTalkDirect(
+  BuildContext context, {
+  GoRouter? router,
+}) async {
+  if (_checkingNavTap || _sheetOpen.value) return;
+  _dismissModePicker();
+  if (AssistantQuickOverlay.isOpen.value) return;
+
+  final ready = await _ensureModelReady();
+  if (!context.mounted) return;
+
+  if (ready) {
+    AssistantQuickOverlay.show(
+      context,
+      router: router,
+      onExpandToDeepChat: (overlayContext, effectiveRouter) {
+        unawaited(
+          AssistantChatScreen.open(
+            overlayContext,
+            router: effectiveRouter ?? router,
+          ),
+        );
+      },
+    );
+    return;
+  }
+
+  await _openDownloadSheet(context, router: router);
+}
+
+Future<void> _openDownloadSheet(
+  BuildContext context, {
+  GoRouter? router,
+}) async {
   if (_sheetOpen.value) return;
   _sheetOpen.value = true;
   if (!kIsWeb && _download.state == AssistantDownloadState.missing) {
@@ -186,7 +289,7 @@ Future<void> _openDownloadSheet(BuildContext context) async {
   try {
     await AppBottomSheet.show<void>(
       context: context,
-      child: _AssistantSheet(parentContext: context),
+      child: _AssistantSheet(parentContext: context, router: router),
     );
   } finally {
     _sheetOpen.value = false;
@@ -337,7 +440,7 @@ class AssistantAppBarDownloadIndicator extends StatelessWidget {
                             () => _openDownloadSheet(context),
                           ),
                           child: CustomPaint(
-                            foregroundPainter: _ProgressBorderPainter(
+                            foregroundPainter: AssistantProgressRingPainter(
                               progress: progress,
                               trackColor: AppColors.borderStrong,
                               progressColor: AppColors.primary,
@@ -367,8 +470,8 @@ class AssistantAppBarDownloadIndicator extends StatelessWidget {
   );
 }
 
-class _ProgressBorderPainter extends CustomPainter {
-  const _ProgressBorderPainter({
+class AssistantProgressRingPainter extends CustomPainter {
+  const AssistantProgressRingPainter({
     required this.progress,
     required this.trackColor,
     required this.progressColor,
@@ -408,7 +511,7 @@ class _ProgressBorderPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_ProgressBorderPainter oldDelegate) =>
+  bool shouldRepaint(AssistantProgressRingPainter oldDelegate) =>
       oldDelegate.progress != progress ||
       oldDelegate.trackColor != trackColor ||
       oldDelegate.progressColor != progressColor ||
@@ -420,11 +523,15 @@ class _AssistantModePickerOverlay extends StatefulWidget {
     required this.onDismiss,
     required this.onQuickTalk,
     required this.onDeepChat,
+    this.anchorCenter,
+    this.dockOnRight,
   });
 
   final VoidCallback onDismiss;
   final VoidCallback onQuickTalk;
   final VoidCallback onDeepChat;
+  final Offset? anchorCenter;
+  final bool? dockOnRight;
 
   @override
   State<_AssistantModePickerOverlay> createState() =>
@@ -453,12 +560,137 @@ class _AssistantModePickerOverlayState
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset =
-        MediaQuery.paddingOf(context).bottom + BottomNavDesign.height + 10;
+    final media = MediaQuery.of(context);
+    final screen = media.size;
+    final padding = media.padding;
     final radius = BorderRadius.circular(AppRadii.pill);
     final fill = AppColors.surface.withValues(
-      alpha: AppColors.isDark ? 0.84 : 0.90,
+      alpha: AppColors.isDark ? 0.88 : 0.94,
     );
+
+    final anchor = widget.anchorCenter;
+    final isRight = widget.dockOnRight ?? true;
+
+    final pillContent = RepaintBoundary(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          boxShadow: AppShadows.floating,
+        ),
+        child: ClipRRect(
+          borderRadius: radius,
+          child: BackdropFilter(
+            filter: ImageFilter.blur(
+              sigmaX: AssistantDesign.quickBlurSigma,
+              sigmaY: AssistantDesign.quickBlurSigma,
+            ),
+            child: Material(
+              color: fill,
+              child: Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  borderRadius: radius,
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _MiniModePillButton(
+                      icon: AppIcons.voiceAi,
+                      label: _label('التحدث السريع', 'Quick Talk'),
+                      onTap: widget.onQuickTalk,
+                    ),
+                    Container(
+                      width: 1,
+                      height: 16,
+                      margin: const EdgeInsets.symmetric(horizontal: 2),
+                      color: AppColors.border,
+                    ),
+                    _MiniModePillButton(
+                      icon: AppIcons.reviews,
+                      label: _label('التحدث العميق', 'Deep Chat'),
+                      onTap: widget.onDeepChat,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final Widget positionedPill;
+    if (anchor != null) {
+      const estimatedPillHeight = 42.0;
+      final minTop = padding.top + 14.0;
+      final maxTop = math.max(
+        minTop,
+        screen.height - padding.bottom - estimatedPillHeight - 14.0,
+      );
+      final clampedTop = (anchor.dy - estimatedPillHeight / 2).clamp(
+        minTop,
+        maxTop,
+      );
+      final horizontalOffset =
+          AssistantDesign.edgePillDockedInset +
+          AssistantDesign.edgePillSize +
+          10.0;
+
+      positionedPill = Positioned(
+        top: clampedTop,
+        right: isRight ? horizontalOffset : null,
+        left: isRight ? null : horizontalOffset,
+        child: FadeTransition(
+          opacity: _curve,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.86, end: 1.0).animate(_curve),
+            alignment: isRight ? Alignment.centerRight : Alignment.centerLeft,
+            child: pillContent,
+          ),
+        ),
+      );
+    } else {
+      final bottomInset =
+          padding.bottom +
+          BottomNavDesign.floatingHeight +
+          BottomNavDesign.floatingBottomMargin +
+          14;
+      final dockRight = widget.dockOnRight;
+      if (dockRight != null) {
+        positionedPill = Positioned(
+          left: dockRight ? null : 12,
+          right: dockRight ? 12 : null,
+          bottom: bottomInset,
+          child: FadeTransition(
+            opacity: _curve,
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.88, end: 1.0).animate(_curve),
+              alignment: dockRight
+                  ? Alignment.bottomRight
+                  : Alignment.bottomLeft,
+              child: pillContent,
+            ),
+          ),
+        );
+      } else {
+        positionedPill = Positioned(
+          left: 0,
+          right: 0,
+          bottom: bottomInset,
+          child: Center(
+            child: FadeTransition(
+              opacity: _curve,
+              child: ScaleTransition(
+                scale: Tween<double>(begin: 0.90, end: 1.0).animate(_curve),
+                alignment: Alignment.bottomCenter,
+                child: pillContent,
+              ),
+            ),
+          ),
+        );
+      }
+    }
 
     return Stack(
       children: [
@@ -469,65 +701,7 @@ class _AssistantModePickerOverlayState
             child: const ColoredBox(color: Colors.transparent),
           ),
         ),
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: bottomInset,
-          child: Center(
-            child: FadeTransition(
-              opacity: _curve,
-              child: ScaleTransition(
-                scale: Tween<double>(begin: 0.90, end: 1.0).animate(_curve),
-                alignment: Alignment.bottomCenter,
-                child: RepaintBoundary(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: radius,
-                      boxShadow: AppShadows.soft,
-                    ),
-                    child: ClipRRect(
-                      borderRadius: radius,
-                      child: BackdropFilter(
-                        filter: ImageFilter.blur(
-                          sigmaX: AssistantDesign.quickBlurSigma,
-                          sigmaY: AssistantDesign.quickBlurSigma,
-                        ),
-                        child: Material(
-                          color: fill,
-                          child: Container(
-                            padding: const EdgeInsets.all(3),
-                            decoration: BoxDecoration(
-                              borderRadius: radius,
-                              border: Border.all(color: AppColors.border),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                _MiniModePillButton(
-                                  label: _label('التحدث السريع', 'Quick Talk'),
-                                  onTap: widget.onQuickTalk,
-                                ),
-                                Container(
-                                  width: 1,
-                                  height: 14,
-                                  color: AppColors.border,
-                                ),
-                                _MiniModePillButton(
-                                  label: _label('التحدث العميق', 'Deep Chat'),
-                                  onTap: widget.onDeepChat,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
+        positionedPill,
       ],
     );
   }
@@ -535,10 +709,12 @@ class _AssistantModePickerOverlayState
 
 class _MiniModePillButton extends StatelessWidget {
   const _MiniModePillButton({
+    required this.icon,
     required this.label,
     required this.onTap,
   });
 
+  final IconData icon;
   final String label;
   final VoidCallback onTap;
 
@@ -548,15 +724,22 @@ class _MiniModePillButton extends StatelessWidget {
       borderRadius: BorderRadius.circular(AppRadii.pill),
       onTap: AppHaptics.action(onTap),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: AppFont.semiBold,
-            color: AppColors.text,
-            height: 1.1,
-          ),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 15, color: AppColors.icon),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: AppFont.semiBold,
+                color: AppColors.text,
+                height: 1.1,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -564,9 +747,10 @@ class _MiniModePillButton extends StatelessWidget {
 }
 
 class _AssistantSheet extends StatelessWidget {
-  const _AssistantSheet({required this.parentContext});
+  const _AssistantSheet({required this.parentContext, this.router});
 
   final BuildContext parentContext;
+  final GoRouter? router;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -722,11 +906,12 @@ class _AssistantSheet extends StatelessWidget {
                     if (!parentContext.mounted) return;
                     AssistantQuickOverlay.show(
                       parentContext,
-                      onExpandToDeepChat: (overlayContext, router) {
+                      router: router,
+                      onExpandToDeepChat: (overlayContext, effectiveRouter) {
                         unawaited(
                           AssistantChatScreen.open(
                             overlayContext,
-                            router: router,
+                            router: effectiveRouter ?? router,
                           ),
                         );
                       },
@@ -741,7 +926,9 @@ class _AssistantSheet extends StatelessWidget {
                   onPressed: () {
                     Navigator.of(context).pop();
                     if (!parentContext.mounted) return;
-                    unawaited(AssistantChatScreen.open(parentContext));
+                    unawaited(
+                      AssistantChatScreen.open(parentContext, router: router),
+                    );
                   },
                 ),
               ] else if (!kIsWeb && !checking && !verifying)
