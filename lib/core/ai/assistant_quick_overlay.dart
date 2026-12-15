@@ -10,6 +10,7 @@ import '../../features/auth/domain/models/user_role.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
 import '../../features/customer/domain/models/customer_product.dart';
 import '../../router/routes.dart';
+import '../performance/app_performance_profile.dart';
 import '../theme/app_design.dart';
 import '../utils/app_haptics.dart';
 import '../widgets/app_skeleton.dart';
@@ -397,6 +398,22 @@ class _GlassSurface extends StatelessWidget {
     final fill = AppColors.surface.withValues(
       alpha: AppColors.isDark ? 0.78 : 0.86,
     );
+    final surfaceContent = Material(
+      color: AppPerformanceProfile.instance.allowBlur
+          ? fill
+          : AppColors.surface.withValues(alpha: 0.96),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          border: Border.all(
+            color: highlighted ? AppColors.primaryBorder : AppColors.border,
+            width: highlighted ? 1.3 : 1,
+          ),
+        ),
+        child: child,
+      ),
+    );
     return RepaintBoundary(
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -405,28 +422,15 @@ class _GlassSurface extends StatelessWidget {
         ),
         child: ClipRRect(
           borderRadius: radius,
-          child: BackdropFilter(
-            filter: ImageFilter.blur(
-              sigmaX: AssistantDesign.quickBlurSigma,
-              sigmaY: AssistantDesign.quickBlurSigma,
-            ),
-            child: Material(
-              color: fill,
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                decoration: BoxDecoration(
-                  borderRadius: radius,
-                  border: Border.all(
-                    color: highlighted
-                        ? AppColors.primaryBorder
-                        : AppColors.border,
-                    width: highlighted ? 1.3 : 1,
+          child: AppPerformanceProfile.instance.allowBlur
+              ? BackdropFilter(
+                  filter: ImageFilter.blur(
+                    sigmaX: AssistantDesign.quickBlurSigma,
+                    sigmaY: AssistantDesign.quickBlurSigma,
                   ),
-                ),
-                child: child,
-              ),
-            ),
-          ),
+                  child: surfaceContent,
+                )
+              : surfaceContent,
         ),
       ),
     );

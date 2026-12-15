@@ -133,7 +133,7 @@ class _CustomerOrdersScreenState extends ConsumerState<CustomerOrdersScreen> {
                 physics: const AlwaysScrollableScrollPhysics(),
                 children: [
                   SizedBox(
-                    height: MediaQuery.of(context).size.height * 0.65,
+                    height: MediaQuery.sizeOf(context).height * 0.65,
                     child: AppEmpty(
                       icon: AppIcons.orders,
                       title: 'لا توجد طلبات سابقة'.tr,

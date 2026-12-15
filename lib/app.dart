@@ -11,6 +11,7 @@ import 'core/notifications/push_notification_service.dart';
 import 'core/offline/background_preloader_service.dart';
 import 'core/offline/offline_providers.dart';
 import 'core/offline/offline_sync_engine.dart';
+import 'core/performance/app_performance_profile.dart';
 import 'core/sharing/deep_link_service.dart';
 import 'core/theme/app_design.dart';
 import 'core/theme/app_launcher_icon_service.dart';
@@ -76,19 +77,34 @@ class _FashionMarketplaceAppState extends ConsumerState<FashionMarketplaceApp>
       }
       final auth = ref.read(authControllerProvider);
       if (auth.isAuthenticated && auth.user != null) {
-        unawaited(
-          ref
-              .read(pushNotificationControllerProvider.notifier)
-              .handleAuthUser(auth.user),
-        );
-        unawaited(
-          BackgroundPreloaderService.instance.preloadAllSilently(
-            currentUser: auth.user,
-          ),
-        );
-        unawaited(OfflineSyncEngine.instance.syncPendingActions());
+        final authUser = auth.user;
+        // Stagger non-critical background syncs so the first visible screen
+        // loads products and images at full speed with zero frame drops.
+        Timer(const Duration(milliseconds: 1400), () {
+          if (!mounted) return;
+          unawaited(
+            ref
+                .read(pushNotificationControllerProvider.notifier)
+                .handleAuthUser(authUser),
+          );
+          unawaited(OfflineSyncEngine.instance.syncPendingActions());
+        });
+        Timer(const Duration(milliseconds: 3000), () {
+          if (!mounted) return;
+          unawaited(
+            BackgroundPreloaderService.instance.preloadAllSilently(
+              currentUser: authUser,
+            ),
+          );
+        });
       }
     });
+  }
+
+  @override
+  void didHaveMemoryPressure() {
+    super.didHaveMemoryPressure();
+    AppPerformanceProfile.instance.handleMemoryPressure();
   }
 
   @override
@@ -102,6 +118,7 @@ class _FashionMarketplaceAppState extends ConsumerState<FashionMarketplaceApp>
         state == AppLifecycleState.hidden) {
       WaveAnimationClock.instance.setAppForeground(false);
       if (state == AppLifecycleState.paused) {
+        AppPerformanceProfile.instance.handleAppBackgrounded();
         unawaited(AppLauncherIconService.instance.flushPendingIfNeeded());
       }
     }

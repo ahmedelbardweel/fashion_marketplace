@@ -17,12 +17,16 @@ import 'core/offline/local_database.dart';
 import 'core/offline/network_monitor_service.dart';
 import 'core/offline/offline_security_service.dart';
 import 'core/offline/offline_sync_engine.dart';
+import 'core/performance/app_performance_profile.dart';
 import 'core/theme/app_design.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/presentation/screens/config_error_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Cap decoded ImageCache immediately before frame #1 and start the one-shot
+  // adaptive low-end device governor so budget devices stay smooth & OOM-free.
+  AppPerformanceProfile.instance.initialize();
 
   // Run only the tiny local prerequisites in parallel so Flutter renders
   // frame #1 immediately on both iOS & Android with zero launch lag.
@@ -89,12 +93,13 @@ Future<void> main() async {
   );
 
   // Defer all heavy local/network/push services until after frame #1 is queued
-  // so nothing can ever block or stall the splash screen.
+  // so nothing can ever block or stall the splash screen or initial feed.
   unawaited(_bootstrapBackgroundServices());
-  unawaited(AssistantLauncher.downloadController.check());
 }
 
 Future<void> _bootstrapBackgroundServices() async {
+  // Yield briefly so Splash + first frame render cleanly with zero contention.
+  await Future<void>.delayed(const Duration(milliseconds: 250));
   try {
     await Future.wait([
       OfflineSecurityService.instance.initialize().catchError((_) {}),
@@ -102,20 +107,25 @@ Future<void> _bootstrapBackgroundServices() async {
     ]);
   } catch (_) {}
 
+  await Future<void>.delayed(const Duration(milliseconds: 500));
   unawaited(
     NetworkMonitorService.instance
         .initialize()
         .then((_) async {
           await OfflineSyncEngine.instance.initialize();
+          // Delay silent full DB preload so active home feeds & images finish first.
+          await Future<void>.delayed(const Duration(milliseconds: 1800));
           unawaited(BackgroundPreloaderService.instance.preloadAllSilently());
         })
         .catchError((_) {}),
   );
 
+  await Future<void>.delayed(const Duration(milliseconds: 600));
   unawaited(
     PushNotificationService.instance
         .initialize()
         .timeout(const Duration(seconds: 6), onTimeout: () {})
         .catchError((_) {}),
   );
+  unawaited(AssistantLauncher.downloadController.check());
 }

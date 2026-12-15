@@ -1,6 +1,7 @@
 import 'package:fashion_marketplace/core/utils/app_haptics.dart';
 import 'package:flutter/material.dart';
 
+import '../performance/app_performance_profile.dart';
 import '../theme/app_design.dart';
 
 /// App-wide card. Every visual value comes from [CardDesign].
@@ -23,32 +24,43 @@ class AppCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(CardDesign.radius);
-    final content = Container(
-      width: double.infinity,
-      padding: padding ?? CardDesign.padding,
-      decoration: BoxDecoration(
-        color: backgroundColor ?? CardDesign.background,
-        borderRadius: radius,
-        boxShadow: CardDesign.shadow,
-        border: Border.all(
-          color: borderColor ?? CardDesign.border,
-          width: CardDesign.borderWidth,
-        ),
-      ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: child,
+    final isLowEnd = AppPerformanceProfile.instance.isLowEnd;
+    final decoration = BoxDecoration(
+      color: backgroundColor ?? CardDesign.background,
+      borderRadius: radius,
+      boxShadow: isLowEnd ? null : CardDesign.shadow,
+      border: Border.all(
+        color: borderColor ?? CardDesign.border,
+        width: CardDesign.borderWidth,
       ),
     );
+    final pad = padding ?? CardDesign.padding;
 
-    if (onTap == null) return content;
+    if (onTap == null) {
+      return RepaintBoundary(
+        child: Container(
+          width: double.infinity,
+          padding: pad,
+          decoration: decoration,
+          child: Material(type: MaterialType.transparency, child: child),
+        ),
+      );
+    }
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: AppHaptics.action(onTap),
-        borderRadius: radius,
-        child: content,
+    return RepaintBoundary(
+      child: DecoratedBox(
+        decoration: decoration,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: AppHaptics.action(onTap),
+            borderRadius: radius,
+            child: SizedBox(
+              width: double.infinity,
+              child: Padding(padding: pad, child: child),
+            ),
+          ),
+        ),
       ),
     );
   }

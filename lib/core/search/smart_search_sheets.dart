@@ -281,7 +281,7 @@ class _ChatGptVoiceOrbOverlayWidgetState
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.of(context).padding.bottom;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
     return Positioned(
       left: 16,
       right: 16,

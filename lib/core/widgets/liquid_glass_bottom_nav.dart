@@ -9,6 +9,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../ai/assistant_button.dart';
 import '../ai/assistant_quick_overlay.dart';
+import '../performance/app_performance_profile.dart';
 import '../theme/app_design.dart';
 import '../utils/app_haptics.dart';
 import 'app_ui_scale.dart';
@@ -519,61 +520,68 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
                                     ),
 
                                     // 4) Clear optical refraction lens on hold
-                                    Positioned.fill(
-                                      child: IgnorePointer(
-                                        child: ListenableBuilder(
-                                          listenable: indicatorListenable,
-                                          builder: (context, _) {
-                                            final liftVal = _lift.value;
-                                            if (liftVal <= 0.02) {
-                                              return const SizedBox.shrink();
-                                            }
-                                            final alignX =
-                                                _posToPhysicalAlignmentX(
-                                                  _pos.value,
-                                                  isRtl,
-                                                );
-                                            final expansion =
-                                                EdgeInsets.symmetric(
-                                                  horizontal: 9.0 * liftVal,
-                                                  vertical: 6.0 * liftVal,
-                                                );
+                                    //    (skipped automatically on low-end GPUs)
+                                    if (AppPerformanceProfile.instance.allowBlur)
+                                      Positioned.fill(
+                                        child: RepaintBoundary(
+                                          child: IgnorePointer(
+                                            child: ListenableBuilder(
+                                              listenable: indicatorListenable,
+                                              builder: (context, _) {
+                                                final liftVal = _lift.value;
+                                                if (liftVal <= 0.02) {
+                                                  return const SizedBox.shrink();
+                                                }
+                                                final alignX =
+                                                    _posToPhysicalAlignmentX(
+                                                      _pos.value,
+                                                      isRtl,
+                                                    );
+                                                final expansion =
+                                                    EdgeInsets.symmetric(
+                                                      horizontal: 9.0 * liftVal,
+                                                      vertical: 6.0 * liftVal,
+                                                    );
 
-                                            return Stack(
-                                              clipBehavior: Clip.none,
-                                              children: [
-                                                AnimatedGlassIndicator(
-                                                  velocity: _velocity.value,
-                                                  itemCount:
-                                                      widget.items.length,
-                                                  alignment: Alignment(
-                                                    alignX,
-                                                    0.0,
-                                                  ),
-                                                  thickness: liftVal,
-                                                  quality: GlassQuality.premium,
-                                                  indicatorColor:
-                                                      Colors.transparent,
-                                                  isBackgroundIndicator: false,
-                                                  paintBackground: false,
-                                                  paintGlass: true,
-                                                  paintInnerShadow: false,
-                                                  padding: const EdgeInsets.all(
-                                                    4.0,
-                                                  ),
-                                                  expansion: expansion,
-                                                  pinchStrength:
-                                                      0.35 * liftVal,
-                                                  settings: lensSettings,
-                                                  borderRadius: GlassDefaults
-                                                      .capsuleRadius,
-                                                ),
-                                              ],
-                                            );
-                                          },
+                                                return Stack(
+                                                  clipBehavior: Clip.none,
+                                                  children: [
+                                                    AnimatedGlassIndicator(
+                                                      velocity: _velocity.value,
+                                                      itemCount:
+                                                          widget.items.length,
+                                                      alignment: Alignment(
+                                                        alignX,
+                                                        0.0,
+                                                      ),
+                                                      thickness: liftVal,
+                                                      quality:
+                                                          GlassQuality.premium,
+                                                      indicatorColor:
+                                                          Colors.transparent,
+                                                      isBackgroundIndicator:
+                                                          false,
+                                                      paintBackground: false,
+                                                      paintGlass: true,
+                                                      paintInnerShadow: false,
+                                                      padding:
+                                                          const EdgeInsets.all(
+                                                            4.0,
+                                                          ),
+                                                      expansion: expansion,
+                                                      pinchStrength:
+                                                          0.35 * liftVal,
+                                                      settings: lensSettings,
+                                                      borderRadius: GlassDefaults
+                                                          .capsuleRadius,
+                                                    ),
+                                                  ],
+                                                );
+                                              },
+                                            ),
+                                          ),
                                         ),
                                       ),
-                                    ),
                                   ],
                                 ),
                               ),

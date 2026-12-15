@@ -38,11 +38,27 @@ class _PromoBannerCarouselState extends State<PromoBannerCarousel> {
   final PageController _controller = PageController();
   Timer? _autoPlayTimer;
   int _index = 0;
+  bool _tickerEnabled = true;
 
   @override
   void initState() {
     super.initState();
     _startAutoPlay();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final enabled = TickerMode.of(context);
+    if (enabled != _tickerEnabled) {
+      _tickerEnabled = enabled;
+      if (enabled) {
+        _startAutoPlay();
+      } else {
+        _autoPlayTimer?.cancel();
+        _autoPlayTimer = null;
+      }
+    }
   }
 
   @override
@@ -60,9 +76,14 @@ class _PromoBannerCarouselState extends State<PromoBannerCarousel> {
 
   void _startAutoPlay() {
     _autoPlayTimer?.cancel();
-    if (widget.banners.length <= 1) return;
+    if (!_tickerEnabled || widget.banners.length <= 1) return;
     _autoPlayTimer = Timer.periodic(HomeDesign.bannerAutoPlay, (_) {
-      if (!mounted || !_controller.hasClients || widget.banners.isEmpty) return;
+      if (!mounted ||
+          !_tickerEnabled ||
+          !_controller.hasClients ||
+          widget.banners.isEmpty) {
+        return;
+      }
       final next = (_index + 1) % widget.banners.length;
       _controller.animateToPage(
         next,
@@ -87,11 +108,12 @@ class _PromoBannerCarouselState extends State<PromoBannerCarousel> {
     final isActiveFramed =
         activeBanner.styleConfig.layout == BannerLayoutStyle.framed;
 
-    return SizedBox(
-      height: HomeDesign.bannerHeight +
-          widget.topOverlap +
-          (widget.topOverlap > 0 ? 16 : 0),
-      child: Stack(
+    return RepaintBoundary(
+      child: SizedBox(
+        height: HomeDesign.bannerHeight +
+            widget.topOverlap +
+            (widget.topOverlap > 0 ? 16 : 0),
+        child: Stack(
         fit: StackFit.expand,
         children: [
           PageView.builder(
@@ -192,6 +214,7 @@ class _PromoBannerCarouselState extends State<PromoBannerCarousel> {
               ),
             ),
         ],
+      ),
       ),
     );
   }

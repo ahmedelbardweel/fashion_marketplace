@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../network/tryon_bandwidth_guard.dart';
+import '../performance/app_performance_profile.dart';
 import 'network_monitor_service.dart';
 
 /// Persistent disk cache and background pre-downloader for all network images
@@ -233,7 +234,10 @@ class OfflineImageCacheService {
 
   void _pumpPrefetchQueue() {
     if (kIsWeb || TryonNetworkFocus.instance.isActive) return;
-    while (_activePrefetchWorkers < _maxConcurrentPrefetches &&
+    final maxWorkers = AppPerformanceProfile.instance.isLowEnd
+        ? 1
+        : _maxConcurrentPrefetches;
+    while (_activePrefetchWorkers < maxWorkers &&
         _prefetchQueue.isNotEmpty &&
         !TryonNetworkFocus.instance.isActive) {
       final nextUrl = _prefetchQueue.removeFirst();
@@ -263,9 +267,12 @@ class OfflineImageCacheService {
       if (_prefetchQueue.isNotEmpty &&
           !TryonNetworkFocus.instance.isActive &&
           NetworkMonitorService.instance.isOnline) {
-        // Small yield between background image downloads to keep UI silky smooth
+        // Yield between background downloads (longer on low-end phones to
+        // keep RAM & GC pressure invisible while scrolling).
         Future<void>.delayed(
-          const Duration(milliseconds: 20),
+          Duration(
+            milliseconds: AppPerformanceProfile.instance.isLowEnd ? 120 : 25,
+          ),
           _pumpPrefetchQueue,
         );
       }

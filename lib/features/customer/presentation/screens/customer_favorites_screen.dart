@@ -180,7 +180,7 @@ class _CustomerFavoritesScreenState
                 physics: const AlwaysScrollableScrollPhysics(),
                 children: [
                   SizedBox(
-                    height: MediaQuery.of(context).size.height * 0.65,
+                    height: MediaQuery.sizeOf(context).height * 0.65,
                     child: AppEmpty(
                       icon: FavoritesDesign.emptyIcon,
                       title: 'قائمة المفضلة فارغة'.tr,

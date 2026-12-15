@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../offline/offline_image_cache_service.dart';
+import '../performance/app_performance_profile.dart';
 import '../theme/app_design.dart';
 import '../utils/app_haptics.dart';
 
@@ -114,7 +115,8 @@ class GarmentLuminanceAnalyzer {
   }
 
   static void _drainQueue() {
-    while (_activeJobs < _maxConcurrentJobs && _queue.isNotEmpty) {
+    final maxJobs = AppPerformanceProfile.instance.maxLuminanceJobs;
+    while (_activeJobs < maxJobs && _queue.isNotEmpty) {
       final job = _queue.removeLast();
       if (!job.anyStillNeeded) {
         _inFlight.remove(job.url);
@@ -1105,21 +1107,31 @@ class _ProductSpotlightStageState extends State<ProductSpotlightStage>
                       );
                     },
                     child: RepaintBoundary(
-                      child: ImageFiltered(
-                        imageFilter: ui.ImageFilter.blur(
-                          sigmaX: (isDark ? 6.0 : 5.2) * scale,
-                          sigmaY: (isDark ? 6.0 : 5.2) * scale,
-                        ),
-                        child: ColorFiltered(
-                          colorFilter: ColorFilter.mode(
-                            shadowTint,
-                            BlendMode.srcIn,
-                          ),
-                          child:
-                              widget.shadowBuilder?.call(context) ??
-                              widget.shadowChild!,
-                        ),
-                      ),
+                      child: AppPerformanceProfile.instance.allowBlur
+                          ? ImageFiltered(
+                              imageFilter: ui.ImageFilter.blur(
+                                sigmaX: (isDark ? 6.0 : 5.2) * scale,
+                                sigmaY: (isDark ? 6.0 : 5.2) * scale,
+                              ),
+                              child: ColorFiltered(
+                                colorFilter: ColorFilter.mode(
+                                  shadowTint,
+                                  BlendMode.srcIn,
+                                ),
+                                child:
+                                    widget.shadowBuilder?.call(context) ??
+                                    widget.shadowChild!,
+                              ),
+                            )
+                          : ColorFiltered(
+                              colorFilter: ColorFilter.mode(
+                                shadowTint.withValues(alpha: 0.42),
+                                BlendMode.srcIn,
+                              ),
+                              child:
+                                  widget.shadowBuilder?.call(context) ??
+                                  widget.shadowChild!,
+                            ),
                     ),
                   ),
                 ),

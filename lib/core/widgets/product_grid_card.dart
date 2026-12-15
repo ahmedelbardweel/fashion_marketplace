@@ -2,6 +2,7 @@ import 'package:fashion_marketplace/core/utils/app_haptics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
+import '../performance/app_performance_profile.dart';
 import '../theme/app_design.dart';
 import 'app_skeleton.dart';
 import 'product_card_wave_badges.dart';
@@ -216,7 +217,9 @@ class _ProductGridCardState extends State<ProductGridCard> {
         decoration: BoxDecoration(
           color: ProductCardDesign.cardBackground,
           borderRadius: BorderRadius.circular(ProductCardDesign.cardRadius),
-          boxShadow: ProductCardDesign.cardShadow,
+          boxShadow: AppPerformanceProfile.instance.isLowEnd
+              ? null
+              : ProductCardDesign.cardShadow,
           border: ProductCardDesign.cardBorderWidth > 0
               ? Border.all(
                   color: ProductCardDesign.cardBorderColor,

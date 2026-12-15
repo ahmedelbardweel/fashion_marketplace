@@ -124,7 +124,7 @@ class CustomerOffersScreen extends ConsumerWidget {
                           )
                         else
                           SizedBox(
-                            height: MediaQuery.of(context).size.height * 0.5,
+                            height: MediaQuery.sizeOf(context).height * 0.5,
                             child: AppEmpty(
                               icon: AppIcons.offers,
                               title: 'لا توجد عروض حالياً'.tr,

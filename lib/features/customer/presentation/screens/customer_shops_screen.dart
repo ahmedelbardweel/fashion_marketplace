@@ -214,7 +214,7 @@ class _CustomerShopsScreenState extends ConsumerState<CustomerShopsScreen> {
                 physics: const AlwaysScrollableScrollPhysics(),
                 children: [
                   SizedBox(
-                    height: MediaQuery.of(context).size.height * 0.65,
+                    height: MediaQuery.sizeOf(context).height * 0.65,
                     child: AppEmpty(
                       icon: AppIcons.shop,
                       message: 'لا توجد متاجر معتمدة حالياً'.tr,

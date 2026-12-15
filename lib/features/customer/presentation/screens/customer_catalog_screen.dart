@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/network/network_guard.dart';
+import '../../../../core/performance/app_performance_profile.dart';
 import '../../../../core/theme/app_design.dart';
 import '../../../../core/widgets/app_empty.dart';
 import '../../../../core/widgets/app_filter_bar.dart';
@@ -217,7 +218,7 @@ class _CustomerCatalogScreenState extends ConsumerState<CustomerCatalogScreen> {
                       physics: const AlwaysScrollableScrollPhysics(),
                       children: [
                         SizedBox(
-                          height: MediaQuery.of(context).size.height * 0.55,
+                          height: MediaQuery.sizeOf(context).height * 0.55,
                           child: AppEmpty(
                             icon: AppIcons.searchOff,
                             title: 'لا توجد منتجات منشورة حالياً'.tr,
@@ -240,6 +241,8 @@ class _CustomerCatalogScreenState extends ConsumerState<CustomerCatalogScreen> {
                         .read(catalogProductsProvider.notifier)
                         .loadMore,
                     child: CustomScrollView(
+                      cacheExtent:
+                          AppPerformanceProfile.instance.listCacheExtent,
                       physics: const AlwaysScrollableScrollPhysics(),
                       slivers: [
                         SliverPadding(

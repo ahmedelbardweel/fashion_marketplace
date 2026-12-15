@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
 import '../../features/auth/presentation/screens/splash_screen.dart';
 import '../../router/routes.dart';
+import '../performance/app_performance_profile.dart';
 import '../theme/app_design.dart';
 import '../utils/app_haptics.dart';
 import 'assistant_button.dart';
@@ -866,13 +867,15 @@ class _ExpandedGlassOrb extends StatelessWidget {
         boxShadow: dragging ? AppShadows.floating : AppShadows.soft,
       ),
       child: ClipOval(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(
-            sigmaX: AssistantDesign.edgePillBlurSigma,
-            sigmaY: AssistantDesign.edgePillBlurSigma,
-          ),
-          child: orbContent,
-        ),
+        child: AppPerformanceProfile.instance.allowBlur
+            ? BackdropFilter(
+                filter: ImageFilter.blur(
+                  sigmaX: AssistantDesign.edgePillBlurSigma,
+                  sigmaY: AssistantDesign.edgePillBlurSigma,
+                ),
+                child: orbContent,
+              )
+            : orbContent,
       ),
     );
   }

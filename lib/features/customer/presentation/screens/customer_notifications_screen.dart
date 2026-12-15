@@ -158,7 +158,7 @@ class _CustomerNotificationsScreenState
                 physics: const AlwaysScrollableScrollPhysics(),
                 children: [
                   SizedBox(
-                    height: MediaQuery.of(context).size.height * 0.65,
+                    height: MediaQuery.sizeOf(context).height * 0.65,
                     child: AppEmpty(
                       icon: AppIcons.bell,
                       title: 'لا توجد إشعارات جديدة'.tr,
@@ -265,7 +265,7 @@ class _CustomerNotificationsScreenState
             physics: const AlwaysScrollableScrollPhysics(),
             children: [
               SizedBox(
-                height: MediaQuery.of(context).size.height * 0.65,
+                height: MediaQuery.sizeOf(context).height * 0.65,
                 child: AppEmpty(
                   icon: AppIcons.error,
                   title: 'تعذر تحميل الإشعارات'.tr,

@@ -2500,6 +2500,7 @@ class _FullscreenGalleryPageState extends State<_FullscreenGalleryPage> {
                           child: AppNetworkImage(
                             path,
                             fit: BoxFit.contain,
+                            fullResolution: true,
                             width: double.infinity,
                             height: double.infinity,
                             contentPadding: const EdgeInsets.all(AppSpacing.lg),

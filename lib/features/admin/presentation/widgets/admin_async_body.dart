@@ -50,7 +50,7 @@ class AdminAsyncBody<T> extends ConsumerWidget {
           padding: AppSpacing.page,
           children: [
             SizedBox(
-              height: MediaQuery.of(context).size.height * 0.55,
+              height: MediaQuery.sizeOf(context).height * 0.55,
               child: Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,

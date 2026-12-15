@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/banners/banner_style_config.dart';
 import '../../../../core/network/network_guard.dart';
+import '../../../../core/performance/app_performance_profile.dart';
 import '../../../../core/theme/app_design.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/app_empty.dart';
@@ -156,6 +157,7 @@ class CustomerHomeScreen extends ConsumerWidget {
           isLoadingMore: productsState.isLoadingMore,
           onLoadMore: ref.read(homeProductsProvider.notifier).loadMore,
           child: CustomScrollView(
+            cacheExtent: AppPerformanceProfile.instance.listCacheExtent,
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               SliverToBoxAdapter(

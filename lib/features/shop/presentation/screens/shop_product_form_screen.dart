@@ -335,7 +335,7 @@ class _ShopProductFormScreenState extends ConsumerState<ShopProductFormScreen> {
 
           return SafeArea(
             child: SizedBox(
-              height: MediaQuery.of(sheetCtx).size.height,
+              height: MediaQuery.sizeOf(sheetCtx).height,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

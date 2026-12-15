@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../features/customer/domain/models/customer_product.dart';
 import '../offline/network_monitor_service.dart';
+import '../performance/app_performance_profile.dart';
 import '../theme/app_design.dart';
 
 /// Single shared, 24fps-throttled animation clock for all visible product-card
@@ -94,7 +95,8 @@ class WaveAnimationClock extends ChangeNotifier {
     _lastElapsed = elapsed;
     if (deltaUs <= 0 || deltaUs > 200000) return;
     _accumulatedUs += deltaUs;
-    if (_accumulatedUs < _minFrameIntervalUs) return;
+    final minIntervalUs = AppPerformanceProfile.instance.waveFrameIntervalUs;
+    if (_accumulatedUs < minIntervalUs) return;
 
     final dt = _accumulatedUs / 1000000.0;
     _accumulatedUs = 0;
@@ -1303,30 +1305,33 @@ class _LiquidWavePainter extends CustomPainter {
     final rawPhase = (clock?.phase ?? frozenPhase) * speedMultiplier + phaseOffset;
     final bottomY = h + 1.0;
 
-    // 1) Secondary translucent trailing wave crest (zero heap allocations)
-    final backPath = cache.backPath..reset();
-    final backPhase = rawPhase * 0.82 + 1.55;
-    final backPhase2 = backPhase * 0.65;
-    final backBaseY = crestBaseOffset - 2.4;
-    final backAmp1 = amplitude * 0.85;
-    final backAmp2 = amplitude * 0.28;
-    for (var i = 0; i <= _steps; i++) {
-      final x = _unitX[i] * w;
-      final y =
-          backBaseY +
-          math.sin(_twoPiX[i] + backPhase) * backAmp1 +
-          math.sin(_fourPiX[i] - backPhase2) * backAmp2;
-      if (i == 0) {
-        backPath.moveTo(x, y);
-      } else {
-        backPath.lineTo(x, y);
+    // 1) Secondary translucent trailing wave crest (skipped on low-end GPUs
+    //    to halve per-frame path rasterization while keeping the main wave!)
+    if (!AppPerformanceProfile.instance.isLowEnd) {
+      final backPath = cache.backPath..reset();
+      final backPhase = rawPhase * 0.82 + 1.55;
+      final backPhase2 = backPhase * 0.65;
+      final backBaseY = crestBaseOffset - 2.4;
+      final backAmp1 = amplitude * 0.85;
+      final backAmp2 = amplitude * 0.28;
+      for (var i = 0; i <= _steps; i++) {
+        final x = _unitX[i] * w;
+        final y =
+            backBaseY +
+            math.sin(_twoPiX[i] + backPhase) * backAmp1 +
+            math.sin(_fourPiX[i] - backPhase2) * backAmp2;
+        if (i == 0) {
+          backPath.moveTo(x, y);
+        } else {
+          backPath.lineTo(x, y);
+        }
       }
+      backPath
+        ..lineTo(w, bottomY)
+        ..lineTo(0, bottomY)
+        ..close();
+      canvas.drawPath(backPath, cache.backPaint);
     }
-    backPath
-      ..lineTo(w, bottomY)
-      ..lineTo(0, bottomY)
-      ..close();
-    canvas.drawPath(backPath, cache.backPaint);
 
     // 2) Primary liquid wave crest + cached vertical gradient fill in 1 pass
     final rimPath = cache.rimPath..reset();

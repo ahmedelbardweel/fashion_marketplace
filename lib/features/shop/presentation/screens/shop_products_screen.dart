@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/filtering/filter_models.dart';
+import '../../../../core/performance/app_performance_profile.dart';
 import '../../../../core/theme/app_design.dart';
 import '../../../../core/utils/snackbar_utils.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
@@ -705,6 +706,9 @@ class _ShopProductsScreenState extends ConsumerState<ShopProductsScreen> {
                                     )
                                     .loadMore,
                                 child: CustomScrollView(
+                                  cacheExtent: AppPerformanceProfile
+                                      .instance
+                                      .listCacheExtent,
                                   physics:
                                       const AlwaysScrollableScrollPhysics(),
                                   slivers: [

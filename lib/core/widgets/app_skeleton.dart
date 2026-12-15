@@ -7,6 +7,7 @@ import 'package:skeletonizer/skeletonizer.dart';
 
 import '../offline/offline_image_cache_service.dart';
 import '../network/network_guard.dart';
+import '../performance/app_performance_profile.dart';
 import 'app_empty.dart';
 import '../theme/app_design.dart';
 
@@ -124,6 +125,7 @@ class AppNetworkImage extends StatefulWidget {
     this.errorBuilder,
     this.cacheWidth,
     this.cacheHeight,
+    this.fullResolution = false,
     this.color,
     this.colorBlendMode,
     this.alignment = Alignment.center,
@@ -134,6 +136,11 @@ class AppNetworkImage extends StatefulWidget {
   final BoxFit? fit;
   final ImageErrorWidgetBuilder? errorBuilder;
   final int? cacheWidth, cacheHeight;
+
+  /// Set `true` only for pinch-to-zoom fullscreen viewers where original
+  /// unscaled pixels are desired; everywhere else a smart physical-pixel cap
+  /// prevents 4K bitmaps from bloating RAM on low-end devices.
+  final bool fullResolution;
   final Color? color;
   final BlendMode? colorBlendMode;
   final AlignmentGeometry alignment;
@@ -213,6 +220,30 @@ class _AppNetworkImageState extends State<AppNetworkImage> {
   Widget build(BuildContext context) {
     if (Skeletonizer.maybeOf(context)?.enabled ?? false) return _bone();
 
+    final perf = AppPerformanceProfile.instance;
+    int? resolvedCacheWidth = widget.cacheWidth;
+    int? resolvedCacheHeight = widget.cacheHeight;
+    if (!widget.fullResolution &&
+        resolvedCacheWidth == null &&
+        resolvedCacheHeight == null) {
+      final dpr = MediaQuery.devicePixelRatioOf(context).clamp(1.0, 2.5);
+      final cap = perf.defaultImageCacheWidth;
+      if (widget.width != null &&
+          widget.width!.isFinite &&
+          widget.width! > 0) {
+        resolvedCacheWidth = (widget.width! * dpr).round().clamp(64, cap);
+      } else if (widget.height != null &&
+          widget.height!.isFinite &&
+          widget.height! > 0) {
+        resolvedCacheHeight = (widget.height! * dpr).round().clamp(64, cap);
+      } else {
+        resolvedCacheWidth = cap;
+      }
+    }
+    final filterQuality = perf.isLowEnd
+        ? FilterQuality.low
+        : FilterQuality.medium;
+
     final file =
         _cachedFile ??
         OfflineImageCacheService.instance.getCachedFileSync(widget.url);
@@ -224,8 +255,10 @@ class _AppNetworkImageState extends State<AppNetworkImage> {
           width: widget.width,
           height: widget.height,
           fit: widget.fit,
-          cacheWidth: widget.cacheWidth,
-          cacheHeight: widget.cacheHeight,
+          cacheWidth: resolvedCacheWidth,
+          cacheHeight: resolvedCacheHeight,
+          filterQuality: filterQuality,
+          gaplessPlayback: true,
           color: widget.color,
           colorBlendMode: widget.colorBlendMode,
           alignment: widget.alignment,
@@ -245,8 +278,10 @@ class _AppNetworkImageState extends State<AppNetworkImage> {
       width: widget.width,
       height: widget.height,
       fit: widget.fit,
-      cacheWidth: widget.cacheWidth,
-      cacheHeight: widget.cacheHeight,
+      cacheWidth: resolvedCacheWidth,
+      cacheHeight: resolvedCacheHeight,
+      filterQuality: filterQuality,
+      gaplessPlayback: true,
       color: widget.color,
       colorBlendMode: widget.colorBlendMode,
       alignment: widget.alignment,

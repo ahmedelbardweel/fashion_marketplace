@@ -583,7 +583,7 @@ class _ProductArTryonScreenState extends ConsumerState<ProductArTryonScreen>
 
               // ── 3. Top Navigation & Status Bar ──
               Positioned(
-                top: MediaQuery.of(context).padding.top + AppSpacing.sm,
+                top: MediaQuery.paddingOf(context).top + AppSpacing.sm,
                 left: AppSpacing.md,
                 right: AppSpacing.md,
                 child: Row(
@@ -667,7 +667,7 @@ class _ProductArTryonScreenState extends ConsumerState<ProductArTryonScreen>
               // ── 4. Desktop-only quick try-on trigger (hidden on mobile) ──
               if (!_isMlSupported)
                 Positioned(
-                  top: MediaQuery.of(context).padding.top + 60,
+                  top: MediaQuery.paddingOf(context).top + 60,
                   left: 0,
                   right: 0,
                   child: Center(
@@ -701,7 +701,7 @@ class _ProductArTryonScreenState extends ConsumerState<ProductArTryonScreen>
 
               // ── 5. Bottom Capture Button (Ultra-clean) ──
               Positioned(
-                bottom: MediaQuery.of(context).padding.bottom + AppSpacing.lg,
+                bottom: MediaQuery.paddingOf(context).bottom + AppSpacing.lg,
                 left: 0,
                 right: 0,
                 child: Center(
