@@ -78,7 +78,7 @@ class AssistantSessionManager with WidgetsBindingObserver {
   void _scheduleIdleUnload() {
     _idleTimer?.cancel();
     _idleTimer = Timer(
-      assistantCloudEnabled ? const Duration(minutes: 10) : _idleUnloadDelay,
+      assistantCloudEnabled ? const Duration(minutes: 3) : _idleUnloadDelay,
       () {
         if (_activeClients == 0) {
           _disposeNow();

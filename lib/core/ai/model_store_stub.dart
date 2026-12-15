@@ -8,4 +8,5 @@ class ModelTransfer {
   Future<void> restore() async {}
   Future<void> download() async {}
   Future<bool> pause() async => false;
+  Future<void> cancelPendingIfUnused() async {}
 }

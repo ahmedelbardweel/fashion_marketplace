@@ -151,6 +151,32 @@ void main() {
     },
   );
 
+  testWidgets('merchant can select all seasons and exclude one before saving', (
+    tester,
+  ) async {
+    final repo = Repo();
+    await host(tester, repo: repo, storage: Storage(), remove: (b) async => b);
+    await tester.tap(find.text('المواصفات'));
+    await tester.pumpAndSettle();
+    for (final key in ['all', 'winter', 'wedding']) {
+      final chip = find.byKey(ValueKey('trait-$key'));
+      await Scrollable.ensureVisible(tester.element(chip), alignment: 0.5);
+      await tester.pumpAndSettle();
+      await tester.tap(chip);
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text('حفظ كمسودة'));
+    await tester.pumpAndSettle();
+    final details = repo.saved!['details'] as Map;
+    expect(details['material'], 'قطن');
+    expect(details['shopping_tags'], {
+      'spring': true,
+      'summer': true,
+      'autumn': true,
+      'wedding': true,
+    });
+  });
+
   testWidgets(
     'narrow editor retains details and saves a new category with the draft',
     (tester) async {

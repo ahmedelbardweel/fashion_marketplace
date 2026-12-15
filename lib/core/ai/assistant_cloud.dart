@@ -6,9 +6,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../features/customer/domain/models/customer_product.dart';
 import '../network/network_guard.dart';
 
-/// Mobile defaults to on-device inference. Web has no native model runtime.
+/// Defaults to free-tier Cloud inference (Groq via Supabase `assistant-chat`)
+/// across Android, iOS, and Web so devices skip the heavy 1.28 GB local model
+/// download and reply in ~1 second. Pass `--dart-define=ASSISTANT_MODE=local`
+/// to force on-device inference instead.
 bool get assistantCloudEnabled =>
-    kIsWeb || const String.fromEnvironment('ASSISTANT_MODE') == 'cloud';
+    kIsWeb || const String.fromEnvironment('ASSISTANT_MODE') != 'local';
 
 class AssistantCloudException implements Exception {
   const AssistantCloudException(this.code);
@@ -67,7 +70,7 @@ class AssistantCloudClient implements AssistantCloudConversation {
               'english': english,
             },
           )
-          .timeout(AppTimeouts.assistant);
+          .timeout(const Duration(seconds: 22));
       if (client.auth.currentUser?.id != userId) {
         throw const AssistantCloudException('unauthorized');
       }

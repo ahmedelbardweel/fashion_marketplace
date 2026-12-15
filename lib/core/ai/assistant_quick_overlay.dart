@@ -15,6 +15,7 @@ import '../theme/app_design.dart';
 import '../utils/app_haptics.dart';
 import '../widgets/app_skeleton.dart';
 import 'assistant_controller.dart';
+import 'assistant_live_status.dart';
 import 'assistant_reply.dart';
 import 'assistant_session.dart';
 
@@ -266,17 +267,10 @@ class _QuickTalkBodyState extends State<_QuickTalkBody>
                   const SizedBox(width: 10),
                   Expanded(
                     child: isBusy && _controller.partialReply.isEmpty
-                        ? const AppSkeleton(
-                            enabled: true,
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Bone.text(words: 3),
-                                SizedBox(height: 5),
-                                Bone.text(words: 2),
-                              ],
-                            ),
+                        ? AssistantLiveStatusBubble(
+                            state: state,
+                            english: AppLang.isEn,
+                            compact: true,
                           )
                         : Text(
                             _controller.partialReply.isEmpty

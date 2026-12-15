@@ -224,9 +224,7 @@ class _MagneticAssistantPillLayerState
     _overlayStateListenable = Listenable.merge([
       AssistantQuickOverlay.isOpen,
       AssistantChatScreen.isOpen,
-      AssistantLauncher.sheetOpen,
       AssistantLauncher.pickerOpen,
-      AssistantLauncher.downloadController,
       AssistantModalRouteObserver.instance.hasActivePopup,
     ]);
     _currentPath = _readRoutePath();
@@ -524,20 +522,9 @@ class _MagneticAssistantPillLayerState
             keyboardOpen ||
             AssistantQuickOverlay.isOpen.value ||
             AssistantChatScreen.isOpen.value ||
-            AssistantLauncher.sheetOpen.value ||
             AssistantModalRouteObserver.instance.hasActivePopup.value;
 
         final pickerActive = AssistantLauncher.pickerOpen.value;
-        final download = AssistantLauncher.downloadController;
-        final isDownloading =
-            download.state == AssistantDownloadState.downloading;
-        final isVerifying = download.state == AssistantDownloadState.verifying;
-        final showProgress = isDownloading || isVerifying;
-        final progress = isVerifying
-            ? 1.0
-            : (isDownloading && download.total > 0)
-            ? (download.received / download.total).clamp(0.0, 1.0)
-            : 0.0;
 
         return ValueListenableBuilder<Offset>(
           valueListenable: _pos,
@@ -613,9 +600,6 @@ class _MagneticAssistantPillLayerState
                                             tucked: effectiveTucked,
                                             active: pickerActive,
                                             dragging: isDragging,
-                                            showProgress: showProgress,
-                                            isVerifying: isVerifying,
-                                            progress: progress,
                                           ),
                                         ),
                                       );
@@ -646,9 +630,6 @@ class _MagneticPillVisual extends StatelessWidget {
     required this.tucked,
     required this.active,
     required this.dragging,
-    required this.showProgress,
-    required this.isVerifying,
-    required this.progress,
   });
 
   final double size;
@@ -656,9 +637,6 @@ class _MagneticPillVisual extends StatelessWidget {
   final bool tucked;
   final bool active;
   final bool dragging;
-  final bool showProgress;
-  final bool isVerifying;
-  final double progress;
 
   @override
   Widget build(BuildContext context) {
@@ -694,17 +672,12 @@ class _MagneticPillVisual extends StatelessWidget {
                 ? _TuckedEdgeTab(
                     key: ValueKey('tucked_$dockOnRight'),
                     dockOnRight: dockOnRight,
-                    showProgress: showProgress,
-                    progress: progress,
                   )
                 : _ExpandedGlassOrb(
                     key: const ValueKey('expanded'),
                     size: size,
                     active: active,
                     dragging: dragging,
-                    showProgress: showProgress,
-                    isVerifying: isVerifying,
-                    progress: progress,
                   ),
           ),
         ),
@@ -720,13 +693,9 @@ class _TuckedEdgeTab extends StatelessWidget {
   const _TuckedEdgeTab({
     super.key,
     required this.dockOnRight,
-    required this.showProgress,
-    required this.progress,
   });
 
   final bool dockOnRight;
-  final bool showProgress;
-  final double progress;
 
   @override
   Widget build(BuildContext context) {
@@ -767,23 +736,9 @@ class _TuckedEdgeTab extends StatelessWidget {
         width: 3.5,
         height: 18,
         decoration: BoxDecoration(
-          color: showProgress
-              ? AppColors.borderStrong
-              : AppColors.iconMuted.withValues(alpha: 0.85),
+          color: AppColors.iconMuted.withValues(alpha: 0.85),
           borderRadius: BorderRadius.circular(AppRadii.pill),
         ),
-        alignment: Alignment.bottomCenter,
-        child: showProgress
-            ? FractionallySizedBox(
-                heightFactor: progress.clamp(0.15, 1.0),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: AppColors.primary,
-                    borderRadius: BorderRadius.circular(AppRadii.pill),
-                  ),
-                ),
-              )
-            : null,
       ),
     );
   }
@@ -797,17 +752,11 @@ class _ExpandedGlassOrb extends StatelessWidget {
     required this.size,
     required this.active,
     required this.dragging,
-    required this.showProgress,
-    required this.isVerifying,
-    required this.progress,
   });
 
   final double size;
   final bool active;
   final bool dragging;
-  final bool showProgress;
-  final bool isVerifying;
-  final double progress;
 
   @override
   Widget build(BuildContext context) {
@@ -822,44 +771,24 @@ class _ExpandedGlassOrb extends StatelessWidget {
         ? AppColors.borderStrong
         : AppColors.border;
 
-    Widget orbContent = Container(
+    final orbContent = Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: fill,
-        border: showProgress
-            ? null
-            : Border.all(
-                color: borderColor,
-                width: 1.0,
-              ),
+        border: Border.all(
+          color: borderColor,
+          width: 1.0,
+        ),
       ),
       alignment: Alignment.center,
-      child: showProgress
-          ? Icon(
-              isVerifying ? AppIcons.check : AppIcons.download,
-              size: 18,
-              color: AppBarDesign.iconColor,
-            )
-          : Icon(
-              active ? AppIcons.voiceAiActive : AppIcons.voiceAi,
-              size: AssistantDesign.edgePillIconSize,
-              color: active ? AppColors.text : AppBarDesign.iconColor,
-            ),
+      child: Icon(
+        active ? AppIcons.voiceAiActive : AppIcons.voiceAi,
+        size: AssistantDesign.edgePillIconSize,
+        color: active ? AppColors.text : AppBarDesign.iconColor,
+      ),
     );
-
-    if (showProgress) {
-      orbContent = CustomPaint(
-        foregroundPainter: AssistantProgressRingPainter(
-          progress: progress,
-          trackColor: AppColors.borderStrong,
-          progressColor: AppColors.primary,
-          strokeWidth: AssistantDesign.edgePillProgressStroke,
-        ),
-        child: orbContent,
-      );
-    }
 
     return DecoratedBox(
       decoration: BoxDecoration(

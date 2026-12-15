@@ -87,7 +87,9 @@ class AssistantController extends ChangeNotifier {
   void _scheduleRelease() {
     _idleModel?.cancel();
     if (_modelLoaded && model is LocalAssistantModel && !_disposed) {
-      _idleModel = Timer(const Duration(seconds: 20), releaseIdleModel);
+      // Keep the local model warm for 90s between messages so normal back-and-forth
+      // chat never pays the cold reload penalty on every turn.
+      _idleModel = Timer(const Duration(seconds: 90), releaseIdleModel);
     }
   }
 
@@ -116,12 +118,6 @@ class AssistantController extends ChangeNotifier {
     if (_initializing) return;
     _initializing = true;
     error = null;
-    if (cloud != null) {
-      voiceNotice = label(
-        'مساعد سحابي عبر Groq بحصة استخدام محدودة. تُرسل المحادثة وبيانات المنتجات العامة للمزوّد. لا تشارك معلومات شخصية أو سرية.',
-        'Cloud assistant via Groq with usage limits. Conversation and public product facts are sent to the provider. Do not share personal or confidential information.',
-      );
-    }
     // Mark ready immediately so Quick Talk & Deep Chat open with zero wait;
     // voice configures in milliseconds and the heavy LLM loads lazily only if
     // the user sends the first local turn.
@@ -245,6 +241,51 @@ class AssistantController extends ChangeNotifier {
       await voice.stopSpeaking();
       if (!_active(epoch)) return;
       if (cloud != null) {
+        // 1) Instant 0ms reply for pure greetings/thanks/help (saves quota).
+        final quickReply = AssistantFastParser.tryQuickReply(
+          request,
+          english: _replyEnglish,
+        );
+        if (quickReply != null) {
+          await _answer(quickReply, epoch);
+          return;
+        }
+        // 2) Ultra-fast ~250ms direct catalog search for unambiguous product
+        //    queries (e.g. "black hoodie under 200") — skips 2 cloud roundtrips!
+        final directCloud = AssistantFastParser.tryParse(
+          request,
+          previous: lastSearch,
+          results: products.map((p) => p.name).toList(),
+          hasSelection: selected != null,
+        );
+        if (directCloud != null && directCloud.action == AssistantAction.search) {
+          state = ConversationState.searching;
+          _notify();
+          final found = await catalog.search(directCloud);
+          if (!_active(epoch)) return;
+          products = found;
+          selected = null;
+          lastSearch = directCloud;
+          final facts = AssistantReply.search(
+            found,
+            english: _replyEnglish,
+            lowStock: false,
+            askFollowUp: !directCloud.needsRanking,
+          );
+          final summary = directCloud.needsRanking
+              ? OutfitSearch(directCloud).recommendation(
+                  found,
+                  facts,
+                  _replyEnglish,
+                )
+              : facts;
+          _cloudHistory.addAll([
+            {'role': 'user', 'text': request},
+            {'role': 'model', 'text': summary},
+          ]);
+          await _answer(summary, epoch);
+          return;
+        }
         final reply = await cloud!.send(
           message: request,
           history: List<Map<String, String>>.from(_cloudHistory),
@@ -349,6 +390,14 @@ class AssistantController extends ChangeNotifier {
         if (!_active(epoch)) return;
       }
       final names = products.map((p) => p.name).toList();
+      final quickGreeting = AssistantFastParser.tryQuickReply(
+        interpreted,
+        english: _replyEnglish,
+      );
+      if (quickGreeting != null) {
+        await _answer(quickGreeting, epoch);
+        return;
+      }
       final direct = AssistantFastParser.tryParse(
         interpreted,
         previous: lastSearch,
@@ -447,10 +496,24 @@ class AssistantController extends ChangeNotifier {
       if (!_active(epoch)) return;
       partialReply = '';
       if (e is AssistantCloudException) {
+        debugPrint('[AssistantCloud] failed with code: ${e.code}');
+        const fallbackCodes = {
+          'quota_exceeded',
+          'daily_limit',
+          'timeout',
+          'temporarily_unavailable',
+          'provider_unavailable',
+        };
+        if (fallbackCodes.contains(e.code)) {
+          final handled = await _runFallbackSearch(request, epoch);
+          if (handled || !_active(epoch)) return;
+        }
         error = _cloudError(e.code);
         return;
       }
       if (e is ModelMemoryPressure) {
+        final handled = await _runFallbackSearch(request, epoch);
+        if (handled || !_active(epoch)) return;
         await _answer(
           _replyEnglish
               ? 'The phone is low on resources. I can still search the catalog directly, for example “black shoes under 300”.'
@@ -463,6 +526,8 @@ class AssistantController extends ChangeNotifier {
           e is TimeoutException &&
           state == ConversationState.thinking) {
         model.cancel();
+        final handled = await _runFallbackSearch(request, epoch);
+        if (handled || !_active(epoch)) return;
         await _answer(
           _replyEnglish
               ? 'The local model took too long. What item or occasion should I search for, and what’s your budget?'
@@ -540,14 +605,103 @@ class AssistantController extends ChangeNotifier {
 
   List<Map<String, String>> _recentHistory() {
     final recent = <Map<String, String>>[];
-    var remaining = 1800;
-    for (final message in messages.reversed.skip(1).take(8)) {
-      final text = String.fromCharCodes(message.text.runes.take(400));
+    var remaining = 650;
+    for (final message in messages.reversed.skip(1).take(4)) {
+      final text = String.fromCharCodes(message.text.runes.take(200));
       if (text.length > remaining) break;
       remaining -= text.length;
       recent.add({'role': message.isUser ? 'user' : 'assistant', 'text': text});
     }
     return recent.reversed.toList();
+  }
+
+  Future<bool> _runFallbackSearch(String rawText, int epoch) async {
+    final lower = rawText.toLowerCase();
+
+    // 1) If the user is comparing currently displayed products, answer directly
+    //    from the existing results without wiping or replacing them!
+    if (products.length >= 2 &&
+        RegExp(
+          r'(?:قارن|قارنلي|مقارنة|الفرق بين|أيهما أفضل|compare|difference)',
+        ).hasMatch(lower)) {
+      final first = await catalog.details(products[0].id) ?? products[0];
+      final second = await catalog.details(products[1].id) ?? products[1];
+      if (!_active(epoch)) return true;
+      products = [first, second, ...products.skip(2)];
+      final m1 = (first.details['material']?.toString().trim() ?? '');
+      final m2 = (second.details['material']?.toString().trim() ?? '');
+      final p1 = first.effectivePrice.toStringAsFixed(2);
+      final p2 = second.effectivePrice.toStringAsFixed(2);
+      final cheaper = first.effectivePrice <= second.effectivePrice
+          ? first
+          : second;
+      final comparison = _replyEnglish
+          ? '1) ${first.localizedName}: ₪$p1${m1.isNotEmpty ? ' · Material: $m1' : ''}.\n'
+                '2) ${second.localizedName}: ₪$p2${m2.isNotEmpty ? ' · Material: $m2' : ''}.\n'
+                'Cheaper option: ${cheaper.localizedName} (₪${cheaper.effectivePrice.toStringAsFixed(2)}).'
+          : 'مقارنة سريعة بين أول خيارين:\n'
+                '• الأول (${first.localizedName}): السعر $p1 شيكل${m1.isNotEmpty ? ' · الخامة: $m1' : ' · الخامة غير مذكورة'}.\n'
+                '• الثاني (${second.localizedName}): السعر $p2 شيكل${m2.isNotEmpty ? ' · الخامة: $m2' : ' · الخامة غير مذكورة'}.\n'
+                'الأوفر بينهم: ${cheaper.localizedName} بسعر ${cheaper.effectivePrice.toStringAsFixed(2)} شيكل.';
+      await _answer(comparison, epoch);
+      return true;
+    }
+
+    // 2) If asking about a specific displayed product (الأول / الثاني / الثالث),
+    //    inspect that product instead of running a brand-new search.
+    if (products.isNotEmpty) {
+      int? targetIdx;
+      if (RegExp(r'(?:الأول|الاول|اول واحد|أول واحد|\bfirst\b)').hasMatch(lower)) {
+        targetIdx = 0;
+      } else if (RegExp(r'(?:الثاني|التاني|ثاني واحد|\bsecond\b)').hasMatch(lower)) {
+        targetIdx = 1;
+      } else if (RegExp(r'(?:الثالث|التالت|ثالث واحد|\bthird\b)').hasMatch(lower)) {
+        targetIdx = 2;
+      }
+      if (targetIdx != null && targetIdx < products.length) {
+        final field = RegExp(r'(?:خامت|قماش|material)').hasMatch(lower)
+            ? 'material'
+            : RegExp(r'(?:سعر|بكم|قديش|price)').hasMatch(lower)
+            ? 'price'
+            : RegExp(r'(?:مقاس|حجم|size)').hasMatch(lower)
+            ? 'sizes'
+            : RegExp(r'(?:لون|ألوان|الوان|color)').hasMatch(lower)
+            ? 'colors'
+            : 'all';
+        await _details(products[targetIdx].id, field, epoch);
+        return true;
+      }
+    }
+
+    final fallbackIntent = AssistantFastParser.tryLooseFallback(
+      rawText,
+      previous: lastSearch,
+    );
+    if (fallbackIntent == null) return false;
+    state = ConversationState.searching;
+    _notify();
+    try {
+      final found = await catalog.search(fallbackIntent);
+      if (!_active(epoch)) return true;
+      products = found;
+      selected = null;
+      lastSearch = fallbackIntent;
+      final facts = AssistantReply.search(
+        found,
+        english: _replyEnglish,
+        lowStock: false,
+        askFollowUp: !fallbackIntent.needsRanking,
+      );
+      final summary = fallbackIntent.needsRanking
+          ? OutfitSearch(
+              fallbackIntent,
+            ).recommendation(found, facts, _replyEnglish)
+          : facts;
+      await _answer(summary, epoch);
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> _streamAnswer(

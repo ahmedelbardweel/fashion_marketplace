@@ -251,4 +251,15 @@ class ModelTransfer {
     final task = await _downloader.taskForId(_id);
     return task is DownloadTask && await _downloader.pause(task);
   }
+
+  /// Cancels any leftover 1.28 GB background download task enqueued from an
+  /// earlier local-model build so it stops consuming CPU, battery, and storage
+  /// when Cloud mode is active.
+  Future<void> cancelPendingIfUnused() async {
+    try {
+      await _downloader.cancelTaskWithId(_id);
+    } catch (_) {
+      // Best-effort cleanup only.
+    }
+  }
 }

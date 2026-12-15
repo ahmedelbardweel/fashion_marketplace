@@ -1,3 +1,5 @@
+import 'product_traits.dart';
+
 enum AssistantAction { search, details, help }
 
 enum OutfitStyle { any, celebration, business, casual, sport, beach }
@@ -25,6 +27,7 @@ class AssistantIntent {
     this.rainLayer = false,
     this.smartCasual = false,
     this.exclude = '',
+    this.traits = const [],
   });
 
   final AssistantAction action;
@@ -32,9 +35,11 @@ class AssistantIntent {
   final OutfitWeather weather;
   final bool rainLayer, smartCasual;
   final String exclude;
+  final List<String> traits;
   final List<String> outfitColors;
   final bool colorsOptional;
   bool get needsRanking =>
+      traits.isNotEmpty ||
       outfitColors.isNotEmpty ||
       style != OutfitStyle.any ||
       weather != OutfitWeather.any ||
@@ -89,6 +94,13 @@ class AssistantIntent {
       if (json[key] is! bool) throw const FormatException('Invalid flag');
     }
     return AssistantIntent(
+      traits:
+          (json['traits'] as List?)
+              ?.whereType<String>()
+              .where(ProductTraits.labels.containsKey)
+              .toSet()
+              .toList() ??
+          const [],
       outfitColors:
           (json['outfitColors'] as List?)
               ?.whereType<String>()
@@ -116,6 +128,7 @@ class AssistantIntent {
   }
 
   Map<String, dynamic> toJson() => {
+    if (traits.isNotEmpty) 'traits': traits,
     if (outfitColors.isNotEmpty) 'outfitColors': outfitColors,
     if (colorsOptional) 'colorsOptional': true,
     'style': style.name,

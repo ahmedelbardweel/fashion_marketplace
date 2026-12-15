@@ -278,7 +278,10 @@ class AssistantFastParser {
         !cold &&
         !rain &&
         types.isEmpty &&
-        colors.isEmpty) {
+        colors.isEmpty &&
+        !RegExp(
+          r'(?:^| )(?:ال)?(?:ملابس|لبس|اواعي|clothes|clothing)(?: |$)',
+        ).hasMatch(text)) {
       return null;
     }
     return AssistantIntent(
@@ -356,6 +359,44 @@ class AssistantFastParser {
         : price;
   }
 
+  static const _traitWords = {
+    'spring': r'ربيعي?[ةه]?|spring',
+    'autumn': r'خريفي?[ةه]?|autumn|fall',
+    'travel': r'سفر|travel',
+    'home': r'منزل|بيت|منزلي[ةه]?|home',
+    'everyday': r'يومي[ةه]?|everyday',
+    'smart': r'شبه رسمي[ةه]?|smart casual',
+    'formal': r'رسمي[ةه]?|formal',
+    'casual': r'كاجوال|casual',
+    'sporty': r'رياضي[ةه]?|sporty',
+    'classic': r'كلاسيكي?[ةه]?|classic',
+    'modern': r'عصري[ةه]?|modern',
+    'street': r'ستريت وير|streetwear',
+    'modest': r'محتشم[ةه]?|modest',
+    'light': r'خفيف[ةه]?|lightweight',
+    'medium': r'متوسط الوزن|midweight',
+    'heavy': r'ثقيل[ةه]?|heavyweight',
+    'oversized': r'[اأ]وفر ?سايز|oversized',
+    'relaxed': r'واسع[ةه]?|relaxed fit',
+    'slim': r'ضيق[ةه]?|slim fit',
+    'regular': r'قص[ةه] عادي[ةه]|regular fit',
+    'women': r'نسائي[ةه]?|نساء|women',
+    'men': r'رجالي?[ةه]?|men',
+    'kids': r'[اأ]طفال|kids',
+    'rain':
+        r'مقاوم[ةه]? (?:للماء|للمي|للمطر)|ضد الماء|waterproof|water resistant',
+    'lined': r'مبطن[ةه]?|lined',
+    'breathable': r'قابل[ةه]? للتهوي[ةه]|breathable',
+    'stretch': r'مرن[ةه]?|stretch',
+    'warm': r'يدفي|يدفيني|thermal',
+    'cool': r'مناسب[ةه]? للحر|hot weather',
+  };
+  static final _traitPattern = RegExp(
+    r'(?:^|\s)(?:لل|بال|عال|ال|ل|ع)?(?:' +
+        _traitWords.entries.map((e) => '(?<${e.key}>${e.value})').join('|') +
+        r')(?=\s|$)',
+  );
+
   static AssistantIntent? tryParse(
     String rawText, {
     AssistantIntent? previous,
@@ -397,12 +438,25 @@ class AssistantFastParser {
       r'^(?:ال)?(?:ملابس|اواعي|أواعي|لبس|منتجات|قطع|clothing|clothes|items|products|outfits|wear)$',
     );
     final browse = plain.split(' ').any(generic.hasMatch);
-    if ((removeLimit || sortPrice || cold || hot || browse) &&
+    final traits = <String>{};
+    final stripped = plain.replaceAllMapped(_traitPattern, (match) {
+      final m = match as RegExpMatch;
+      traits.add(
+        _traitWords.keys.firstWhere((key) => m.namedGroup(key) != null),
+      );
+      return ' ';
+    });
+    if ((removeLimit ||
+            sortPrice ||
+            cold ||
+            hot ||
+            browse ||
+            traits.isNotEmpty) &&
         !(cold && hot) &&
         !RegExp(
           r'مش (?:تنس|تلغي)|لا (?:تنس|تلغي)|don.t forget',
         ).hasMatch(plain)) {
-      final tokens = plain
+      final tokens = stripped
           .replaceAll(clearBudget, ' ')
           .replaceAll(ascending, ' ')
           .replaceAll(RegExp(r'من (?:المتجر|المحل)'), ' ')
@@ -466,7 +520,7 @@ class AssistantFastParser {
                 !_fillers.contains(word),
           )
           .toList();
-      final newCollection = cold || hot || browse;
+      final newCollection = cold || hot || browse || traits.isNotEmpty;
       if (newCollection ||
           previous != null ||
           sortPrice && remaining.isNotEmpty) {
@@ -500,6 +554,7 @@ class AssistantFastParser {
         if (filters != null && filters.action == AssistantAction.search) {
           return AssistantIntent.fromJson({
             ...filters.toJson(),
+            if (traits.isNotEmpty) 'traits': traits.toList(),
             if (cold) 'weather': 'cold',
             if (hot) 'weather': 'hot',
             if (newCollection) 'inStock': true,
@@ -696,6 +751,239 @@ class AssistantFastParser {
       size: size,
       cheapestFirst: cheapest,
       inStock: available,
+    );
+  }
+
+  /// Instant 0ms reply for common greetings, thanks, and capability questions
+  /// so the on-device 2B model does not need to spin up for casual chat.
+  static String? tryQuickReply(String input, {required bool english}) {
+    final cleaned = _normalizeDigits(input)
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^\w\u0600-\u06FF\s]+'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (cleaned.isEmpty || cleaned.length > 48) return null;
+
+    const greetings = {
+      'مرحبا',
+      'مرحباً',
+      'اهلا',
+      'أهلا',
+      'أهلاً',
+      'اهلين',
+      'أهلين',
+      'هلا',
+      'هلو',
+      'السلام عليكم',
+      'سلام',
+      'يسعد اوقاتك',
+      'صباح الخير',
+      'مساء الخير',
+      'كيفك',
+      'كيف الحال',
+      'شو الاخبار',
+      'شو الأخبار',
+      'hi',
+      'hello',
+      'hey',
+      'salam',
+      'good morning',
+      'good evening',
+      'how are you',
+    };
+    if (greetings.contains(cleaned)) {
+      return english
+          ? 'Hey! Tell me what you’re looking for — like a jacket, shoes, color, or budget — and I’ll find the best matches for you.'
+          : 'أهلاً فيك! احكيلي شو القطعة اللي بتدور عليها، أو اللون والميزانية، وبجيبلك أحلى الخيارات فوراً.';
+    }
+
+    const thanks = {
+      'شكرا',
+      'شكراً',
+      'مشكور',
+      'يسلمو',
+      'يسلموا',
+      'يعطيك العافية',
+      'الله يعطيك العافية',
+      'تمام شكرا',
+      'thanks',
+      'thank you',
+      'thx',
+    };
+    if (thanks.contains(cleaned)) {
+      return english
+          ? 'You’re welcome! Let me know if you want to search for anything else.'
+          : 'العفو، بالخدمة دايماً! لو بدك أدورلك على أي قطعة تانية احكيلي.';
+    }
+
+    const capabilities = {
+      'مساعدة',
+      'ساعدني',
+      'شو بتقدر تعمل',
+      'ايش بتعمل',
+      'مين انت',
+      'help',
+      'what can you do',
+    };
+    if (capabilities.contains(cleaned)) {
+      return english
+          ? 'I can search products by type, color, size, brand, or budget — for example: “black hoodie under 200”. What would you like to find?'
+          : 'بقدر أبحثلك عن أي قطعة حسب النوع، اللون، المقاس، الماركة أو الميزانية — مثلاً «بدي هودي أسود تحت 200». شو حابب ندوّر عليه؟';
+    }
+    return null;
+  }
+
+  /// Resilient extractor used as a fallback if the local LLM cannot load
+  /// (low RAM) or times out on a slow device, handling garments, brands,
+  /// multiple colors, sizes, budget, occasions, weather, stock, and exclusions.
+  static AssistantIntent? tryLooseFallback(
+    String input, {
+    AssistantIntent? previous,
+  }) {
+    final normalized = _normalizeDigits(input)
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^\w\u0600-\u06FF\s]+'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (normalized.isEmpty) return null;
+
+    double? maxPrice;
+    final budgetMatch = RegExp(
+      r'(?:under|below|less than|up to|max|تحت|اقل من|أقل من|حتى|لحد|بحدود|ما يتعدى|ما تتعدى|الـ)\s*(?:ال)?(\d+(?:\.\d+)?)',
+    ).firstMatch(normalized);
+    if (budgetMatch != null) {
+      maxPrice = double.tryParse(budgetMatch[1]!);
+    }
+
+    var style = OutfitStyle.any;
+    if (RegExp(r'(?:عرس|فرح|خطوبة|حفلة|سهرة|wedding|engagement|party)').hasMatch(normalized)) {
+      style = OutfitStyle.celebration;
+    } else if (RegExp(r'(?:شغل|عمل|مكتب|مقابلة|رسمي|office|business|interview)').hasMatch(normalized)) {
+      style = OutfitStyle.business;
+    } else if (RegExp(r'(?:رياضة|نادي|جيم|تمرين|sport|gym|workout)').hasMatch(normalized)) {
+      style = OutfitStyle.sport;
+    } else if (RegExp(r'(?:بحر|سباحة|شاطئ|beach|swim)').hasMatch(normalized)) {
+      style = OutfitStyle.beach;
+    } else if (RegExp(r'(?:جامعة|جامعه|دوام|كاجوال|يومي|campus|casual)').hasMatch(normalized)) {
+      style = OutfitStyle.casual;
+    }
+
+    var weather = OutfitWeather.any;
+    if (RegExp(r'(?:مطر|شتوة|rain|rainy)').hasMatch(normalized)) {
+      weather = OutfitWeather.rainy;
+    } else if (RegExp(r'(?:شوب|نار|حار|صيف|صيفي|صيفية|summer|hot)').hasMatch(normalized)) {
+      weather = OutfitWeather.hot;
+    } else if (RegExp(r'(?:برد|بارد|شتا|شتاء|شتوي|شتوية|winter|cold)').hasMatch(normalized)) {
+      weather = OutfitWeather.cold;
+    }
+
+    final inStock = RegExp(
+      r'(?:متوفر|متوفرة|موجود|مش خالص|بالمخزون|available|in stock)',
+    ).hasMatch(normalized);
+
+    final tokens = normalized.split(' ').where((t) => t.isNotEmpty).toList();
+    final terms = <String>[];
+    final excluded = <String>[];
+    final colors = <String>[];
+    var size = '';
+    var cheapest = false;
+    var negating = false;
+
+    const negationTriggers = {'مش', 'بدون', 'بلا', 'ولا', 'not', 'no', 'without'};
+    const extraProducts = {
+      'طقم': 'طقم',
+      'قميص': 'قميص',
+      'جاكيتات': 'جاكيت',
+      'فساتين': 'فستان',
+      'بناطيل': 'بنطلون',
+      'هوديات': 'هودي',
+      'تيشيرتات': 'تيشيرت',
+    };
+
+    for (var i = 0; i < tokens.length; i++) {
+      final raw = tokens[i];
+      if (raw == 'ما' && i + 1 < tokens.length && tokens[i + 1] == 'بدي') {
+        negating = true;
+        i++;
+        continue;
+      }
+      if (negationTriggers.contains(raw)) {
+        // Don't treat "مش خالص" (not sold out) or "مش غالي" as garment exclusion.
+        final next = i + 1 < tokens.length ? tokens[i + 1] : '';
+        if (next != 'خالص' && next != 'غالي') {
+          negating = true;
+        }
+        continue;
+      }
+      if (raw == 'بدي' || raw == 'ياريت' || raw == 'يكون' || raw == 'الافضل' || raw == 'الأفضل') {
+        negating = false;
+        continue;
+      }
+
+      // Check two-word sizes like "اكس لارج" / "إكس لارج"
+      if (size.isEmpty && i + 1 < tokens.length) {
+        final pair = '${raw.replaceAll('إ', 'ا')} ${tokens[i + 1]}';
+        if (_sizeMap.containsKey(pair)) {
+          size = _sizeMap[pair]!;
+          i++;
+          continue;
+        }
+      }
+
+      final token = extraProducts[raw] ?? _wordAliases[raw] ?? raw;
+      if (_products.contains(token) || extraProducts.containsKey(raw)) {
+        if (negating) {
+          if (!excluded.contains(token)) excluded.add(token);
+        } else if (!terms.contains(token)) {
+          terms.add(token);
+        }
+      } else if (_brands.contains(token)) {
+        if (!negating && !terms.contains(token)) terms.add(token);
+      } else if (_colorMap.containsKey(token)) {
+        final mapped = _colorMap[token]!;
+        if (!negating && !colors.contains(mapped)) {
+          colors.add(mapped);
+        }
+      } else if (size.isEmpty && _sizeMap.containsKey(token)) {
+        size = _sizeMap[token]!;
+      } else if (const {
+        'ارخص',
+        'أرخص',
+        'الارخص',
+        'الأرخص',
+        'cheapest',
+      }.contains(token)) {
+        cheapest = true;
+      }
+    }
+
+    if (terms.isEmpty &&
+        colors.isEmpty &&
+        size.isEmpty &&
+        maxPrice == null &&
+        style == OutfitStyle.any &&
+        weather == OutfitWeather.any &&
+        !cheapest) {
+      return null;
+    }
+
+    // Prefer the most specific garment token (e.g. "قميص" over generic "طقم" if both present)
+    final queryTerm = terms.isEmpty
+        ? (previous?.query ?? '')
+        : (terms.length > 1 && terms.first == 'طقم' ? terms[1] : terms.first);
+
+    return AssistantIntent(
+      query: queryTerm,
+      maxPrice: maxPrice ?? previous?.maxPrice,
+      color: colors.length == 1 ? colors.first : '',
+      outfitColors: colors.length > 1 ? colors : const [],
+      colorsOptional: colors.length > 1,
+      size: size.isNotEmpty ? size : (previous?.size ?? ''),
+      cheapestFirst: cheapest,
+      inStock: inStock,
+      style: style,
+      weather: weather,
+      exclude: excluded.join(','),
     );
   }
 }

@@ -649,10 +649,8 @@ class _DetachedGlassAssistantButtonState
   void initState() {
     super.initState();
     _stateListenable = Listenable.merge([
-      AssistantLauncher.sheetOpen,
       AssistantLauncher.pickerOpen,
       AssistantQuickOverlay.isOpen,
-      AssistantLauncher.downloadController,
     ]);
   }
 
@@ -710,33 +708,16 @@ class _DetachedGlassAssistantButtonState
             listenable: _stateListenable,
             builder: (context, _) {
               final active =
-                  AssistantLauncher.sheetOpen.value ||
                   AssistantLauncher.pickerOpen.value ||
                   AssistantQuickOverlay.isOpen.value;
-
-              final download = AssistantLauncher.downloadController;
-              final isDownloading =
-                  download.state == AssistantDownloadState.downloading;
-              final isVerifying =
-                  download.state == AssistantDownloadState.verifying;
-              final showProgress = isDownloading || isVerifying;
-              final progress = isVerifying
-                  ? 1.0
-                  : (isDownloading && download.total > 0)
-                  ? (download.received / download.total).clamp(0.0, 1.0)
-                  : 0.0;
 
               final activeFill = widget.isDark
                   ? const Color(0x26FFFFFF)
                   : const Color(0x14000000);
 
-              final assistantLabel = isVerifying
-                  ? (AppLang.isEn ? 'Verify' : 'تحقق')
-                  : isDownloading
-                  ? '${(progress * 100).floor()}%'
-                  : (AppLang.isEn ? 'AI' : 'المساعد');
+              final assistantLabel = AppLang.isEn ? 'AI' : 'المساعد';
 
-              Widget circle = Container(
+              final circle = Container(
                 width: widget.size,
                 height: widget.size,
                 decoration: BoxDecoration(
@@ -762,24 +743,15 @@ class _DetachedGlassAssistantButtonState
                         mainAxisSize: MainAxisSize.min,
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          if (showProgress)
-                            Icon(
-                              isVerifying
-                                  ? AppIcons.check
-                                  : AppIcons.download,
-                              size: ui.lerpDouble(18, 22, widget.expand)!,
-                              color: AppColors.text,
-                            )
-                          else
-                            Icon(
-                              active
-                                  ? AppIcons.voiceAiActive
-                                  : AppIcons.voiceAi,
-                              size: ui.lerpDouble(20, 26, widget.expand)!,
-                              color: active
-                                  ? AppColors.text
-                                  : AppColors.iconMuted,
-                            ),
+                          Icon(
+                            active
+                                ? AppIcons.voiceAiActive
+                                : AppIcons.voiceAi,
+                            size: ui.lerpDouble(20, 26, widget.expand)!,
+                            color: active
+                                ? AppColors.text
+                                : AppColors.iconMuted,
+                          ),
                           if (widget.labelFactor > 0.02)
                             ClipRect(
                               child: Align(
@@ -818,18 +790,6 @@ class _DetachedGlassAssistantButtonState
                   ),
                 ),
               );
-
-              if (showProgress) {
-                circle = CustomPaint(
-                  foregroundPainter: AssistantProgressRingPainter(
-                    progress: progress,
-                    trackColor: AppColors.borderStrong,
-                    progressColor: AppColors.text,
-                    strokeWidth: 2.0,
-                  ),
-                  child: circle,
-                );
-              }
 
               return RepaintBoundary(child: circle);
             },

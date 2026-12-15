@@ -16,17 +16,16 @@ import '../theme/app_design.dart';
 import '../utils/app_haptics.dart';
 import '../widgets/app_bar_circle_button.dart';
 import '../widgets/app_button.dart';
-import '../widgets/app_skeleton.dart';
-import '../widgets/curved_bar_surface.dart';
-import '../widgets/loading_fixtures.dart';
 import '../widgets/product_grid_card.dart';
 import 'assistant_controller.dart';
-import 'assistant_cloud.dart';
+import 'assistant_live_status.dart';
 import 'assistant_reply.dart';
 import 'assistant_session.dart';
 
-/// Full-screen "Deep Chat" (التحدث العميق) interface replacing the cramped
-/// bottom sheet for multi-turn shopping conversations, comparisons, and details.
+/// Full-screen "Deep Chat" (التحدث العميق) interface:
+/// - Pinned collapsible top results strip (isolated from chat rebuilds)
+/// - Bottom-anchored WhatsApp-style lazy `ListView.builder` conversation
+/// - Ultra-light flat composer bar (no ClipRRect/CustomPaint overhead)
 class AssistantChatScreen extends ConsumerWidget {
   const AssistantChatScreen({super.key});
 
@@ -103,6 +102,12 @@ class _DeepChatRouteHost extends ConsumerWidget {
   }
 }
 
+class _ShelfState {
+  const _ShelfState({required this.products, required this.expanded});
+  final List<CustomerProduct> products;
+  final bool expanded;
+}
+
 class _DeepChatBody extends ConsumerStatefulWidget {
   const _DeepChatBody({super.key, required this.user, required this.router});
 
@@ -117,7 +122,9 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
   late final AssistantController _controller;
   final _input = TextEditingController();
   final _scroll = ScrollController();
+  late final ValueNotifier<_ShelfState> _shelf;
   int _messageCount = 0;
+  String _lastProductsSignature = '';
 
   @override
   void initState() {
@@ -128,20 +135,46 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
       quickMode: false,
     );
     _messageCount = _controller.messages.length;
+    final initialProducts = List<CustomerProduct>.unmodifiable(
+      _controller.products,
+    );
+    _lastProductsSignature = _productsSig(initialProducts);
+    _shelf = ValueNotifier<_ShelfState>(
+      _ShelfState(products: initialProducts, expanded: true),
+    );
     _controller.addListener(_onChanged);
     unawaited(_controller.initialize());
   }
 
+  static String _productsSig(List<CustomerProduct> items) => items
+      .map((p) => '${p.id}:${p.isFavorite ? 1 : 0}')
+      .join(',');
+
   void _onChanged() {
     if (!mounted) return;
+    final nextSig = _productsSig(_controller.products);
+    if (nextSig != _lastProductsSignature) {
+      final hadProducts = _lastProductsSignature.isNotEmpty;
+      final isNewSet =
+          _controller.products.isNotEmpty &&
+          (!hadProducts ||
+              _controller.products.map((p) => p.id).join(',') !=
+                  _shelf.value.products.map((p) => p.id).join(','));
+      _lastProductsSignature = nextSig;
+      _shelf.value = _ShelfState(
+        products: List<CustomerProduct>.unmodifiable(_controller.products),
+        expanded: isNewSet ? true : _shelf.value.expanded,
+      );
+    }
     setState(() {});
     if (_messageCount != _controller.messages.length ||
-        _controller.partialReply.isNotEmpty) {
+        _controller.partialReply.isNotEmpty ||
+        _controller.busy) {
       _messageCount = _controller.messages.length;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _scroll.hasClients) {
+        if (mounted && _scroll.hasClients && _scroll.offset > 0) {
           _scroll.animateTo(
-            _scroll.position.maxScrollExtent,
+            0,
             duration: AppMotion.normal,
             curve: AppMotion.curve,
           );
@@ -150,10 +183,19 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
     }
   }
 
+  void _toggleShelfExpanded() {
+    final current = _shelf.value;
+    _shelf.value = _ShelfState(
+      products: current.products,
+      expanded: !current.expanded,
+    );
+  }
+
   @override
   void dispose() {
     _controller.removeListener(_onChanged);
     AssistantSessionManager.instance.release(_controller);
+    _shelf.dispose();
     _input.dispose();
     _scroll.dispose();
     super.dispose();
@@ -189,6 +231,19 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
     }
   }
 
+  void _copyMessage(String text) {
+    Clipboard.setData(ClipboardData(text: text));
+    AppHaptics.selection();
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.hideCurrentSnackBar();
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(_t('تم نسخ النص', 'Text copied')),
+        duration: const Duration(milliseconds: 1400),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = _controller.state;
@@ -200,27 +255,122 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
         _controller.messages.isNotEmpty || _controller.products.isNotEmpty;
 
     final status = switch (state) {
-      ConversationState.loading => _t(
-        'جارٍ تشغيل النموذج المحلي…',
-        'Loading local model…',
-      ),
+      ConversationState.loading => _t('جارٍ التجهيز…', 'Preparing…'),
       ConversationState.listening => _t('بسمعك الآن…', 'Listening…'),
-      ConversationState.thinking => _t('بفهم طلبك…', 'Thinking…'),
-      ConversationState.searching => _t(
-        'بجيب البيانات الحالية…',
-        'Searching live catalog…',
-      ),
+      ConversationState.thinking => _t('أفهم طلبك…', 'Thinking…'),
+      ConversationState.searching => _t('أبحث في المتجر…', 'Searching…'),
       ConversationState.speaking => _t('المساعد يتحدث…', 'Speaking…'),
       ConversationState.failed => _t('تعذّر التشغيل', 'Failed to start'),
-      ConversationState.ready => _t(
-        'جاهز لاستقبال رسالتك',
-        'Ready for your message',
-      ),
+      ConversationState.ready => _t('متصل وجاهز', 'Online & ready'),
     };
 
     final overlayStyle = AppColors.isDark
         ? SystemUiOverlayStyle.light
         : SystemUiOverlayStyle.dark;
+
+    // Build chronological chat entries (lightweight value list; reversed for
+    // WhatsApp-style bottom-anchored lazy ListView.builder).
+    final lastAssistantIndex = _controller.messages.lastIndexWhere(
+      (m) => !m.isUser,
+    );
+    final chatItems = <Widget>[
+      for (var i = 0; i < _controller.messages.length; i++)
+        _ChatBubble(
+          message: _controller.messages[i],
+          showReplay:
+              !_controller.messages[i].isUser &&
+              !isBusy &&
+              i == lastAssistantIndex,
+          replayLabel: _t('اسمع الرد', 'Listen'),
+          onReplay: () => unawaited(_controller.replay()),
+          onLongPressCopy: () => _copyMessage(_controller.messages[i].text),
+        ),
+      if (_controller.partialReply.isNotEmpty)
+        _ChatBubble(message: ConversationMessage(_controller.partialReply)),
+      if (isBusy)
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: _controller.partialReply.isEmpty
+                ? AssistantLiveStatusBubble(
+                    state: state,
+                    english: AppLang.isEn,
+                    onStop: () => unawaited(_controller.interrupt()),
+                  )
+                : IconButton(
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => unawaited(_controller.interrupt()),
+                    icon: Icon(
+                      Icons.stop_circle_outlined,
+                      size: 20,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+          ),
+        ),
+      if (_controller.selected != null)
+        _CompactProductDetailsCard(
+          product: _controller.selected!,
+          english: _controller.english,
+          canOpenPage:
+              widget.user.role == UserRole.customer && widget.router != null,
+          onOpenPage: () => _openProductPage(_controller.selected!),
+        ),
+      if (_controller.transcript.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+          child: Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: AppColors.primarySoft,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: AppColors.primaryBorder),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                child: Text(
+                  _controller.transcript,
+                  style: TextStyle(color: AppColors.text),
+                ),
+              ),
+            ),
+          ),
+        ),
+      if (_controller.error != null)
+        Container(
+          margin: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: AppColors.errorSoft,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Text(
+            _controller.error!,
+            style: TextStyle(color: AppColors.error, fontSize: 13),
+          ),
+        ),
+      if (_controller.voiceNotice != null)
+        Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.xs),
+          child: Text(
+            _controller.voiceNotice!,
+            style: TextStyle(color: AppColors.textMuted, fontSize: 11),
+          ),
+        ),
+      if (isFailed)
+        Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.md),
+          child: AppButton(
+            label: _t('إعادة المحاولة', 'Retry'),
+            onPressed: () => unawaited(_controller.initialize()),
+          ),
+        ),
+    ];
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -244,48 +394,30 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
         ),
         titleSpacing: AppSpacing.xs,
         centerTitle: false,
-        title: Row(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: AppColors.primarySoft,
-                shape: BoxShape.circle,
-                border: Border.all(color: AppColors.primaryBorder),
+            Text(
+              _t('التحدث العميق', 'Deep Chat'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: AppFont.bold,
+                color: AppBarDesign.titleColor,
               ),
-              alignment: Alignment.center,
-              child: Icon(AppIcons.voiceAi, color: AppColors.primary, size: 18),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    _t('التحدث العميق', 'Deep Chat'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: AppFont.bold,
-                      color: AppBarDesign.titleColor,
-                    ),
-                  ),
-                  Text(
-                    isBusy ? _t('يكتب…', 'Typing…') : status,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: isListening || isSpeaking
-                          ? AppColors.primaryDark
-                          : AppColors.textMuted,
-                      fontWeight: AppFont.medium,
-                    ),
-                  ),
-                ],
+            Text(
+              isBusy ? _t('يكتب…', 'Typing…') : status,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                color: isListening || isSpeaking
+                    ? AppColors.primaryDark
+                    : AppColors.textMuted,
+                fontWeight: AppFont.medium,
               ),
             ),
           ],
@@ -312,269 +444,69 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
           const SizedBox(width: AppSpacing.sm),
         ],
       ),
-      body: Stack(
+      body: Column(
         children: [
-          Positioned.fill(
-            child: ListView(
-              controller: _scroll,
-              padding: EdgeInsets.fromLTRB(
-                AppSpacing.md,
-                AppSpacing.md,
-                AppSpacing.md,
-                96 + MediaQuery.paddingOf(context).bottom,
+          // 1) Isolated Pinned Top Results Shelf (only rebuilds when products
+          //    or expanded state actually change — never on chat streaming!)
+          RepaintBoundary(
+            child: ValueListenableBuilder<_ShelfState>(
+              valueListenable: _shelf,
+              builder: (context, shelf, _) => _PinnedResultsShelf(
+                products: shelf.products,
+                expanded: shelf.expanded,
+                english: AppLang.isEn,
+                isCustomer: widget.user.role == UserRole.customer,
+                onToggleExpanded: _toggleShelfExpanded,
+                onToggleFavorite: _toggleFavorite,
+                onAddToCart: (product) =>
+                    showProductCartSheet(context, product.id),
+                onOpenProduct: _openProductPage,
               ),
-              children: [
-                if (_controller.messages.isEmpty)
-                  _DeepEmptyWelcome(
-                    role: widget.user.role,
-                    english: _controller.english,
-                    busy: isBusy || isFailed,
-                    onSelectPrompt: (prompt) =>
-                        unawaited(_controller.send(prompt)),
-                  ),
-
-                for (final message in _controller.messages)
-                  _ChatBubble(message: message),
-                if (_controller.partialReply.isNotEmpty)
-                  _ChatBubble(
-                    message: ConversationMessage(_controller.partialReply),
-                  ),
-
-                if (isBusy) ...[
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                    child: Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          if (_controller.partialReply.isEmpty)
-                            Flexible(
-                              child: AppSkeleton(
-                                enabled: true,
-                                child: Container(
-                                  constraints: const BoxConstraints(
-                                    maxWidth: 240,
-                                  ),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 12,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.surfaceAlt,
-                                    borderRadius: BorderRadius.circular(
-                                      AppRadii.card,
-                                    ),
-                                    border: Border.all(color: AppColors.border),
-                                  ),
-                                  child: const Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Bone.text(words: 4),
-                                      SizedBox(height: 6),
-                                      Bone.text(words: 2),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          const SizedBox(width: 8),
-                          InkWell(
-                            borderRadius: BorderRadius.circular(AppRadii.pill),
-                            onTap: () => unawaited(_controller.interrupt()),
-                            child: Padding(
-                              padding: const EdgeInsets.all(4),
-                              child: Icon(
-                                Icons.stop_circle_outlined,
-                                size: 20,
-                                color: AppColors.textMuted,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (state == ConversationState.searching &&
-                      _controller.partialReply.isEmpty) ...[
-                    const SizedBox(height: AppSpacing.xs),
-                    AppSkeleton(
-                      enabled: true,
-                      child: GridView.builder(
-                        padding: EdgeInsets.zero,
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        itemCount: 2,
-                        gridDelegate: ProductGridDelegate(
-                          textScale:
-                              MediaQuery.textScalerOf(context).scale(14) / 14,
-                        ),
-                        itemBuilder: (context, index) {
-                          final sample = LoadingFixtures.products[index];
-                          return ProductGridCard(
-                            imageUrl: sample.coverImage,
-                            meta: AppFormat.price(sample.price),
-                            inStock: true,
-                            isFavorite: false,
-                            showFavorite: widget.user.role == UserRole.customer,
-                            onTap: () {},
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                ],
-
-                if (_controller.products.isNotEmpty) ...[
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    _t('النتائج', 'Results'),
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  GridView.builder(
-                    padding: EdgeInsets.zero,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: _controller.products.length,
-                    gridDelegate: ProductGridDelegate(
-                      textScale:
-                          MediaQuery.textScalerOf(context).scale(14) / 14,
-                    ),
-                    itemBuilder: (context, index) {
-                      final product = _controller.products[index];
-                      final isCustomer = widget.user.role == UserRole.customer;
-                      return ProductGridCard(
-                        productId: product.id,
-                        imageUrl: product.coverImage,
-                        meta: AppFormat.price(product.price),
-                        originalMeta: product.hasOffer
-                            ? AppFormat.price(product.originalPrice!)
-                            : null,
-                        discountPercent: product.hasOffer
-                            ? product.discountPercent
-                            : null,
-                        offerEndsAt: product.hasOffer
-                            ? product.offerEndsAt
-                            : null,
-                        isTrending: product.isTrending,
-                        trendSignal: ProductTrendSignal.fromProduct(product),
-                        inStock: product.totalStock > 0,
-                        isFavorite: product.isFavorite,
-                        showFavorite: isCustomer,
-                        onToggleFavorite: isCustomer
-                            ? () => _toggleFavorite(product)
-                            : null,
-                        onAddToCart: isCustomer
-                            ? () => showProductCartSheet(context, product.id)
-                            : null,
-                        onTap: () => _openProductPage(product),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                ],
-
-                if (_controller.selected != null)
-                  _DeepProductDetailsCard(
-                    product: _controller.selected!,
-                    english: _controller.english,
-                    canOpenPage:
-                        widget.user.role == UserRole.customer &&
-                        widget.router != null,
-                    onOpenPage: () => _openProductPage(_controller.selected!),
-                  ),
-
-                if (_controller.transcript.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: AppSpacing.sm,
-                    ),
-                    child: Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.primarySoft,
-                          borderRadius: BorderRadius.circular(AppRadii.card),
-                          border: Border.all(color: AppColors.primaryBorder),
-                        ),
-                        child: Text(
-                          _controller.transcript,
-                          style: TextStyle(color: AppColors.text),
-                        ),
-                      ),
-                    ),
-                  ),
-
-                if (_controller.error != null)
-                  Container(
-                    margin: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    decoration: BoxDecoration(
-                      color: AppColors.errorSoft,
-                      borderRadius: BorderRadius.circular(AppRadii.md),
-                    ),
-                    child: Text(
-                      _controller.error!,
-                      style: TextStyle(color: AppColors.error, fontSize: 13),
-                    ),
-                  ),
-
-                if (_controller.voiceNotice != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: AppSpacing.xs),
-                    child: Text(
-                      _controller.voiceNotice!,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ),
-
-                if (isFailed) ...[
-                  const SizedBox(height: AppSpacing.md),
-                  AppButton(
-                    label: _t('إعادة المحاولة', 'Retry'),
-                    onPressed: () => unawaited(_controller.initialize()),
-                  ),
-                ],
-
-                if (_controller.messages.any((m) => !m.isUser))
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: TextButton.icon(
-                      onPressed: isBusy
-                          ? null
-                          : () => unawaited(_controller.replay()),
-                      icon: const Icon(Icons.volume_up_outlined, size: 18),
-                      label: Text(_t('اسمع الرد مرة ثانية', 'Replay reply')),
-                    ),
-                  ),
-              ],
             ),
           ),
 
-          // Bottom Composer Bar
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: CurvedBarSurface(
-              edge: CurvedBarEdge.top,
-              radius: BottomNavDesign.topRadius,
-              backgroundColor: AppColors.surface,
-              borderColor: AppColors.border,
+          // 2) Lazy Bottom-Anchored Scrolling Chat
+          Expanded(
+            child: chatItems.isEmpty
+                ? ListView(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    children: [
+                      _DeepEmptyWelcome(
+                        role: widget.user.role,
+                        english: _controller.english,
+                        busy: isBusy || isFailed,
+                        onSelectPrompt: (prompt) =>
+                            unawaited(_controller.send(prompt)),
+                      ),
+                    ],
+                  )
+                : ListView.builder(
+                    controller: _scroll,
+                    reverse: true,
+                    addAutomaticKeepAlives: false,
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.md,
+                      AppSpacing.md,
+                      AppSpacing.md,
+                      AppSpacing.sm,
+                    ),
+                    itemCount: chatItems.length,
+                    itemBuilder: (_, index) =>
+                        chatItems[chatItems.length - 1 - index],
+                  ),
+          ),
+
+          // 3) Lightweight Flat Bottom Composer Bar
+          RepaintBoundary(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                border: Border(top: BorderSide(color: AppColors.border)),
+              ),
               child: SafeArea(
                 top: false,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
@@ -588,6 +520,8 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
                           textInputAction: TextInputAction.send,
                           onSubmitted: (_) => _send(),
                           decoration: InputDecoration(
+                            filled: true,
+                            fillColor: AppColors.surfaceSubtle,
                             hintText: _t(
                               'اكتب سؤالك أو احكي طلبك…',
                               'Type or speak your question…',
@@ -595,7 +529,7 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
                             counterText: '',
                             contentPadding: const EdgeInsets.symmetric(
                               horizontal: 16,
-                              vertical: 12,
+                              vertical: 10,
                             ),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(24),
@@ -609,67 +543,38 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
                               borderRadius: BorderRadius.circular(24),
                               borderSide: BorderSide(
                                 color: AppColors.primaryBorder,
-                                width: 1.4,
+                                width: 1.2,
                               ),
                             ),
                           ),
                         ),
                       ),
                       const SizedBox(width: 8),
-                      Material(
-                        color: AppColors.surfaceAlt,
-                        shape: const CircleBorder(),
-                        child: InkWell(
-                          customBorder: const CircleBorder(),
-                          onTap: (isBusy || isFailed)
-                              ? null
-                              : AppHaptics.action(_send),
-                          child: Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(color: AppColors.border),
-                            ),
-                            alignment: Alignment.center,
-                            child: Icon(
-                              AppIcons.arrowUp,
-                              size: 20,
-                              color: (isBusy || isFailed)
-                                  ? AppColors.iconMuted
-                                  : AppColors.icon,
-                            ),
-                          ),
-                        ),
+                      _ComposerIconButton(
+                        background: AppColors.surfaceAlt,
+                        borderColor: AppColors.border,
+                        icon: AppIcons.arrowUp,
+                        iconColor: (isBusy || isFailed)
+                            ? AppColors.iconMuted
+                            : AppColors.icon,
+                        onTap: (isBusy || isFailed) ? null : _send,
                       ),
                       const SizedBox(width: 6),
-                      Material(
-                        color: AppColors.primary,
-                        shape: const CircleBorder(),
-                        child: InkWell(
-                          customBorder: const CircleBorder(),
-                          onTap: (isBusy || isFailed)
-                              ? null
-                              : AppHaptics.action(
-                                  () => unawaited(
-                                    isListening
-                                        ? _controller.finishListening()
-                                        : isSpeaking
-                                        ? _controller.interrupt()
-                                        : _controller.startListening(),
-                                  ),
-                                ),
-                          child: SizedBox.square(
-                            dimension: 44,
-                            child: Icon(
-                              (isListening || isSpeaking)
-                                  ? Icons.stop_rounded
-                                  : Icons.mic_none_rounded,
-                              size: 21,
-                              color: AppColors.onPrimary,
-                            ),
-                          ),
-                        ),
+                      _ComposerIconButton(
+                        background: AppColors.primary,
+                        icon: (isListening || isSpeaking)
+                            ? Icons.stop_rounded
+                            : Icons.mic_none_rounded,
+                        iconColor: AppColors.onPrimary,
+                        onTap: (isBusy || isFailed)
+                            ? null
+                            : () => unawaited(
+                                isListening
+                                    ? _controller.finishListening()
+                                    : isSpeaking
+                                    ? _controller.interrupt()
+                                    : _controller.startListening(),
+                              ),
                       ),
                     ],
                   ),
@@ -678,6 +583,42 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ComposerIconButton extends StatelessWidget {
+  const _ComposerIconButton({
+    required this.background,
+    required this.icon,
+    required this.iconColor,
+    required this.onTap,
+    this.borderColor,
+  });
+
+  final Color background;
+  final Color? borderColor;
+  final IconData icon;
+  final Color iconColor;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: background,
+      shape: CircleBorder(
+        side: borderColor != null
+            ? BorderSide(color: borderColor!)
+            : BorderSide.none,
+      ),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap == null ? null : AppHaptics.action(onTap!),
+        child: SizedBox.square(
+          dimension: 42,
+          child: Icon(icon, size: 20, color: iconColor),
+        ),
       ),
     );
   }
@@ -701,31 +642,21 @@ class _DeepEmptyWelcome extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final prompts = [
-      _t('بدي بوت نايك تحت ٣٠٠ شيكل', 'Find Nike shoes under 300 shekels'),
-      _t('بدي بوت أديداس أسود', 'Find black Adidas sneakers'),
-      _t('بدي أرخص حذاء متوفر', 'Find the cheapest available shoes'),
+      _t('ورجيني أقوى العروض تحت ٢٠٠ شيكل', 'Show top offers under 200 ILS'),
+      _t('بدي هودي كاجوال مقاس ميديم', 'Find a casual medium hoodie'),
+      _t('بدي تيشيرت قطن لارج متوفر', 'Find an in-stock large cotton T-shirt'),
       if (role != UserRole.customer)
         _t('شو المنتجات اللي مخزونها قليل؟', 'Which products have low stock?'),
     ];
 
     return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.lg, bottom: AppSpacing.md),
+      padding: const EdgeInsets.only(top: AppSpacing.xl, bottom: AppSpacing.md),
       child: Column(
         children: [
-          Container(
-            width: 68,
-            height: 68,
-            decoration: BoxDecoration(
-              color: AppColors.primarySoft,
-              shape: BoxShape.circle,
-              border: Border.all(color: AppColors.primaryBorder),
-            ),
-            alignment: Alignment.center,
-            child: Icon(AppIcons.voiceAi, size: 32, color: AppColors.primary),
-          ),
-          const SizedBox(height: AppSpacing.md),
+          Icon(AppIcons.voiceAi, size: 34, color: AppColors.primary),
+          const SizedBox(height: AppSpacing.sm),
           Text(
-            _t('يا هلا! كيف بقدر أساعدك اليوم؟', 'How can I help you today?'),
+            _t('كيف بقدر أساعدك اليوم؟', 'How can I help you today?'),
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.titleLarge,
           ),
@@ -733,32 +664,21 @@ class _DeepEmptyWelcome extends StatelessWidget {
           Text(
             role == UserRole.shop
                 ? _t(
-                    'اسألني عن منتجات متجرك، قديش أسعارها والمقاسات والمخزون.',
+                    'اسألني عن منتجات متجرك، أسعارها والمقاسات والمخزون.',
                     'Ask about your shop products, prices, sizes and stock.',
                   )
                 : role == UserRole.admin
                 ? _t(
-                    'دوّر في كل منتجات المنصة وراجع تفاصيلها وحالتها.',
-                    'Search platform products and review their details and status.',
+                    'دوّر في منتجات المنصة وراجع تفاصيلها وحالتها.',
+                    'Search platform products and review their details.',
                   )
                 : _t(
-                    'احكيلي شو بتدوّر عليه واللون والنمرة والميزانية، وهسّا بجيبلك أحلى خيارات.',
-                    'Tell me the item, color, size and budget to find matching options.',
+                    'احكيلي شو بتدوّر عليه واللون والمقاس والميزانية.',
+                    'Tell me the item, color, size and budget.',
                   ),
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodyMedium,
           ),
-          if (!assistantCloudEnabled) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              _t(
-                'علّمني كلماتك بقولك «لما أحكي كندرة قصدي حذاء». بحفظها على هالجهاز. للحذف احكي «امسح كلماتي».',
-                'Teach me with “When I say kicks I mean shoes”. Words are saved on this device. Say “Forget my words” to clear them.',
-              ),
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ],
           const SizedBox(height: AppSpacing.lg),
           Wrap(
             alignment: WrapAlignment.center,
@@ -778,44 +698,330 @@ class _DeepEmptyWelcome extends StatelessWidget {
   }
 }
 
-class _ChatBubble extends StatelessWidget {
-  const _ChatBubble({required this.message});
+/// Sticky top Results Shelf anchored right underneath the AppBar.
+/// Zero nested animations and zero skeleton bloat — renders only when results exist.
+class _PinnedResultsShelf extends StatelessWidget {
+  const _PinnedResultsShelf({
+    required this.products,
+    required this.expanded,
+    required this.english,
+    required this.isCustomer,
+    required this.onToggleExpanded,
+    required this.onToggleFavorite,
+    required this.onAddToCart,
+    required this.onOpenProduct,
+  });
 
-  final ConversationMessage message;
+  final List<CustomerProduct> products;
+  final bool expanded;
+  final bool english;
+  final bool isCustomer;
+  final VoidCallback onToggleExpanded;
+  final Future<void> Function(CustomerProduct) onToggleFavorite;
+  final ValueChanged<CustomerProduct> onAddToCart;
+  final ValueChanged<CustomerProduct> onOpenProduct;
+
+  String _t(String ar, String en) => english ? en : ar;
 
   @override
   Widget build(BuildContext context) {
-    final isUser = message.isUser;
-    return Align(
-      alignment: isUser
-          ? AlignmentDirectional.centerEnd
-          : AlignmentDirectional.centerStart,
-      child: Container(
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.sizeOf(context).width * 0.82,
-        ),
-        margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-        decoration: BoxDecoration(
-          color: isUser ? AppColors.primary : AppColors.surfaceAlt,
-          borderRadius: BorderRadius.circular(18),
-          border: isUser ? null : Border.all(color: AppColors.border),
-        ),
-        child: SelectableText(
-          message.text,
-          style: TextStyle(
-            fontSize: 14,
-            height: 1.5,
-            color: isUser ? AppColors.onPrimary : AppColors.text,
+    if (products.isEmpty) return const SizedBox.shrink();
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        border: Border(bottom: BorderSide(color: AppColors.border)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 7, 10, 5),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _t(
+                      'النتائج (${products.length})',
+                      'Results (${products.length})',
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: AppFont.bold,
+                      color: AppColors.text,
+                    ),
+                  ),
+                ),
+                InkWell(
+                  borderRadius: BorderRadius.circular(AppRadii.pill),
+                  onTap: AppHaptics.action(onToggleExpanded),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          expanded
+                              ? _t('إخفاء', 'Hide')
+                              : _t('عرض', 'Show'),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: AppFont.semiBold,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        Icon(
+                          expanded
+                              ? Icons.keyboard_arrow_up_rounded
+                              : Icons.keyboard_arrow_down_rounded,
+                          size: 16,
+                          color: AppColors.textSecondary,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
+          if (expanded)
+            SizedBox(
+              height: 254,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                cacheExtent: 180,
+                addAutomaticKeepAlives: false,
+                padding: const EdgeInsets.fromLTRB(12, 2, 12, 10),
+                itemCount: products.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 12),
+                itemBuilder: (context, index) {
+                  final product = products[index];
+                  return RepaintBoundary(
+                    child: SizedBox(
+                      width: 174,
+                      child: Stack(
+                        children: [
+                          Positioned.fill(
+                            child: ProductGridCard(
+                              productId: product.id,
+                              imageUrl: product.coverImage,
+                              meta: AppFormat.price(product.effectivePrice),
+                              originalMeta: product.hasOffer
+                                  ? AppFormat.price(product.originalPrice!)
+                                  : null,
+                              discountPercent: product.hasOffer
+                                  ? product.discountPercent
+                                  : null,
+                              offerEndsAt: product.hasOffer
+                                  ? product.offerEndsAt
+                                  : null,
+                              isTrending: product.isTrending,
+                              trendSignal: ProductTrendSignal.fromProduct(
+                                product,
+                              ),
+                              inStock: product.totalStock > 0,
+                              isFavorite: product.isFavorite,
+                              showFavorite: isCustomer,
+                              onToggleFavorite: isCustomer
+                                  ? () => onToggleFavorite(product)
+                                  : null,
+                              onAddToCart: isCustomer
+                                  ? () => onAddToCart(product)
+                                  : null,
+                              onTap: () => onOpenProduct(product),
+                            ),
+                          ),
+                          Positioned(
+                            top: 11,
+                            right: isCustomer ? 42 : 9,
+                            child: IgnorePointer(
+                              child: Container(
+                                width: 22,
+                                height: 22,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.72),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Text(
+                                  '${index + 1}',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.white,
+                                    height: 1.0,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+        ],
       ),
     );
   }
 }
 
-class _DeepProductDetailsCard extends StatelessWidget {
-  const _DeepProductDetailsCard({
+class _ChatBubble extends StatelessWidget {
+  const _ChatBubble({
+    required this.message,
+    this.showReplay = false,
+    this.replayLabel = '',
+    this.onReplay,
+    this.onLongPressCopy,
+  });
+
+  final ConversationMessage message;
+  final bool showReplay;
+  final String replayLabel;
+  final VoidCallback? onReplay;
+  final VoidCallback? onLongPressCopy;
+
+  @override
+  Widget build(BuildContext context) {
+    final isUser = message.isUser;
+    final maxBubbleWidth = MediaQuery.sizeOf(context).width * 0.84;
+
+    if (isUser) {
+      return Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: GestureDetector(
+          onLongPress: onLongPressCopy,
+          child: Container(
+            constraints: BoxConstraints(maxWidth: maxBubbleWidth),
+            margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: AppColors.primary,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Text(
+              message.text,
+              style: TextStyle(
+                fontSize: 14,
+                height: 1.48,
+                color: AppColors.onPrimary,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            GestureDetector(
+              onLongPress: onLongPressCopy,
+              child: Container(
+                constraints: BoxConstraints(maxWidth: maxBubbleWidth),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceAlt,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Text.rich(
+                  _buildFormattedSpan(
+                    message.text,
+                    TextStyle(
+                      fontSize: 14,
+                      height: 1.48,
+                      color: AppColors.text,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (showReplay && onReplay != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(AppRadii.pill),
+                  onTap: AppHaptics.action(onReplay!),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 3,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.volume_up_outlined,
+                          size: 14,
+                          color: AppColors.textSecondary,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          replayLabel,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: AppFont.semiBold,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static final RegExp _boldPattern = RegExp(r'\*\*(.+?)\*\*');
+
+  static TextSpan _buildFormattedSpan(String raw, TextStyle baseStyle) {
+    if (!raw.contains('**')) {
+      return TextSpan(text: raw, style: baseStyle);
+    }
+    final children = <InlineSpan>[];
+    var cursor = 0;
+    for (final match in _boldPattern.allMatches(raw)) {
+      if (match.start > cursor) {
+        children.add(TextSpan(text: raw.substring(cursor, match.start)));
+      }
+      children.add(
+        TextSpan(
+          text: match.group(1),
+          style: baseStyle.copyWith(fontWeight: AppFont.bold),
+        ),
+      );
+      cursor = match.end;
+    }
+    if (cursor < raw.length) {
+      children.add(TextSpan(text: raw.substring(cursor)));
+    }
+    return TextSpan(style: baseStyle, children: children);
+  }
+}
+
+class _CompactProductDetailsCard extends StatelessWidget {
+  const _CompactProductDetailsCard({
     required this.product,
     required this.english,
     required this.canOpenPage,
@@ -831,12 +1037,12 @@ class _DeepProductDetailsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     String t(String ar, String en) => english ? en : ar;
     return Container(
-      margin: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+      margin: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppRadii.card),
-        border: Border.all(color: AppColors.primaryBorder),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -845,7 +1051,7 @@ class _DeepProductDetailsCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  t('تفاصيل المنتج الحالية', 'Current product details'),
+                  t('تفاصيل المنتج', 'Product details'),
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
@@ -856,24 +1062,11 @@ class _DeepProductDetailsCard extends StatelessWidget {
                 ),
             ],
           ),
+          Text(AssistantReply.details(product, english: english)),
           const SizedBox(height: AppSpacing.xs),
-          SelectableText(AssistantReply.details(product, english: english)),
-          SelectableText(
-            AssistantReply.details(
-              product,
-              english: english,
-              field: 'description',
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          for (final variant in product.variants)
+          for (final variant in product.variants.take(8))
             Text(
               '${variant.color} · ${variant.size} · ${variant.stock > 0 ? t('متوفر', 'Available') : t('غير متوفر', 'Unavailable')} (${variant.stock})',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          if (product.variants.isEmpty)
-            Text(
-              t('لا توجد مقاسات أو ألوان مسجلة.', 'No variants are listed.'),
               style: Theme.of(context).textTheme.bodySmall,
             ),
         ],

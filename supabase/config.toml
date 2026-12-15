@@ -2,3 +2,7 @@
 # Public redirect & Open Graph preview endpoint for shared product links
 [functions.product-share]
 verify_jwt = false
+
+# Cloud AI assistant (verifies caller JWT explicitly via /auth/v1/user + RLS)
+[functions.assistant-chat]
+verify_jwt = false

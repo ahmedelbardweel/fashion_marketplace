@@ -5,6 +5,7 @@ import '../../features/auth/domain/models/user_role.dart';
 import '../../features/customer/domain/models/customer_product.dart';
 import 'assistant_intent.dart';
 import 'outfit_search.dart';
+import 'product_traits.dart';
 
 class AssistantAccessException implements Exception {
   const AssistantAccessException([this.reason = 'access_denied']);
@@ -219,7 +220,8 @@ class AssistantCatalog implements AssistantCatalogReader {
       if (intent.color.isNotEmpty) {
         query = query.eq('matching.color', intent.color);
       }
-      if (plan.retrievalTerms.isNotEmpty) {
+      final terms = plan.retrievalTerms;
+      if (terms.isNotEmpty || plan.retrievalTags.isNotEmpty) {
         final fields = [
           'name',
           'description',
@@ -236,8 +238,10 @@ class AssistantCatalog implements AssistantCatalogReader {
         ];
         query = query.or(
           [
+            for (final key in plan.retrievalTags)
+              'details->${ProductTraits.field}->>$key.eq.true',
             for (final field in fields)
-              for (final term in plan.retrievalTerms) '$field.ilike.*$term*',
+              for (final term in terms) '$field.ilike.*$term*',
           ].join(','),
         );
       }

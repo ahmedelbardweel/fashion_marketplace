@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:path/path.dart' as p;
 
 import '../../../../core/brands/brand_picker_field.dart';
+import '../../../../core/ai/product_traits.dart';
 import '../../../../core/brands/fashion_brands.dart';
 import '../../../../core/network/network_guard.dart';
 import '../../../../core/theme/app_design.dart';
@@ -25,6 +26,7 @@ import '../../../../router/routes.dart';
 import '../../../admin/domain/models/catalog_models.dart';
 import '../providers/shop_catalog_providers.dart';
 import '../widgets/product_form_steps.dart';
+import '../widgets/product_traits_editor.dart';
 import '../widgets/product_size_chart_editor.dart';
 import '../widgets/shop_components.dart';
 import '../widgets/shop_shell.dart';
@@ -133,6 +135,7 @@ class _ShopProductFormScreenState extends ConsumerState<ShopProductFormScreen> {
   bool _leaving = false;
   int _step = 0;
   Map<String, dynamic> _existingDetails = {};
+  Set<String> _traits = {};
 
   bool get _saving => ref.read(shopCatalogActionProvider).isLoading;
 
@@ -177,6 +180,7 @@ class _ShopProductFormScreenState extends ConsumerState<ShopProductFormScreen> {
     _price.text = product.price.toStringAsFixed(2);
     _categoryId = product.categoryId;
     _existingDetails = product.details;
+    _traits = ProductTraits.read(product.details);
     _brand.text = product.details['brand']?.toString() ?? '';
     _isCustomBrand =
         _brand.text.trim().isNotEmpty &&
@@ -256,6 +260,7 @@ class _ShopProductFormScreenState extends ConsumerState<ShopProductFormScreen> {
       _material.text.trim().isNotEmpty,
       _care.text.trim().isNotEmpty,
       _sku.text.trim().isNotEmpty,
+      _traits.isNotEmpty,
     ];
     final photos = _images.isEmpty
         ? 0.0
@@ -1104,7 +1109,7 @@ class _ShopProductFormScreenState extends ConsumerState<ShopProductFormScreen> {
       'new_category_name': _newCategory,
       'status': publish ? 'published' : 'draft',
       'details': {
-        ..._existingDetails,
+        ...ProductTraits.write(_existingDetails, _traits),
         'brand': _brand.text.trim(),
         'material': _material.text.trim(),
         'care': _care.text.trim(),
@@ -1304,7 +1309,7 @@ class _ShopProductFormScreenState extends ConsumerState<ShopProductFormScreen> {
     );
   }
 
-  // Step 2: Optional Specs — strictly 4 fields with 1-tap quick choices
+  // Step 2: Optional specifications and merchant-confirmed shopping tags.
   Widget _specs() {
     return _section(
       'مواصفات إضافية (اختياري)'.tr,
@@ -1351,6 +1356,14 @@ class _ShopProductFormScreenState extends ConsumerState<ShopProductFormScreen> {
           controller: _sku,
           label: 'رمز المنتج (SKU)'.tr,
           hint: 'اختياري — رمز خاص بالمتجر'.tr,
+        ),
+        ProductTraitsEditor(
+          selected: _traits,
+          source: [_name.text, _description.text, _material.text].join(' '),
+          onChanged: (value) => setState(() {
+            _traits = value;
+            _dirty = true;
+          }),
         ),
       ],
     );
@@ -1685,6 +1698,15 @@ class _ShopProductFormScreenState extends ConsumerState<ShopProductFormScreen> {
           _ReviewRow(label: 'تعليمات العناية'.tr, value: _care.text.trim()),
         if (_sku.text.trim().isNotEmpty)
           _ReviewRow(label: 'رمز المنتج (SKU)'.tr, value: _sku.text.trim()),
+        for (final group in ProductTraits.groups.values)
+          if (group.$3.keys.any(_traits.contains))
+            _ReviewRow(
+              label: AppLang.isEn ? group.$2 : group.$1,
+              value: ProductTraits.summary(
+                group.$3.keys.where(_traits.contains),
+                AppLang.isEn,
+              ),
+            ),
         _ReviewRow(label: 'الصور'.tr, value: '${_images.length}'),
         _ReviewRow(
           label: 'المخزون'.tr,

@@ -127,5 +127,5 @@ Future<void> _bootstrapBackgroundServices() async {
         .timeout(const Duration(seconds: 6), onTimeout: () {})
         .catchError((_) {}),
   );
-  unawaited(AssistantLauncher.downloadController.check());
+  unawaited(AssistantLauncher.cleanupLegacyDownload());
 }

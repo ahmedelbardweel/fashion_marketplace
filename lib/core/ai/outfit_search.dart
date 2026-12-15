@@ -1,5 +1,6 @@
 import '../../features/customer/domain/models/customer_product.dart';
 import 'assistant_intent.dart';
+import 'product_traits.dart';
 import 'assistant_vocabulary.dart';
 
 /// The model chooses concepts. Only catalog text can supply matching evidence.
@@ -174,7 +175,37 @@ class OutfitSearch {
       .toList();
 
   // Only developer-defined terms go into the PostgREST OR syntax.
-  List<String> get retrievalTerms => _style.isNotEmpty ? _style : _climate;
+  static const _occasionKeys = {
+    OutfitStyle.celebration: ['wedding', 'formal'],
+    OutfitStyle.business: ['work', 'smart', 'formal', 'classic'],
+    OutfitStyle.casual: ['campus', 'everyday', 'casual', 'street'],
+    OutfitStyle.sport: ['exercise', 'sporty'],
+    OutfitStyle.beach: ['beach'],
+  };
+  static const _climateKeys = {
+    OutfitWeather.cold: ['winter', 'warm'],
+    OutfitWeather.hot: ['summer', 'cool'],
+    OutfitWeather.rainy: ['rain'],
+  };
+  late final _occasions = _occasionKeys[intent.style] ?? const <String>[];
+  late final _seasons = _climateKeys[intent.weather] ?? const <String>[];
+  List<String> get retrievalTags => _occasions.isNotEmpty
+      ? _occasions
+      : _seasons.isNotEmpty
+      ? _seasons
+      : intent.traits.where(ProductTraits.labels.containsKey).toList();
+  List<String> get retrievalTerms {
+    if (_style.isNotEmpty) return _style;
+    if (_climate.isNotEmpty) return _climate;
+    return [
+      for (final id in retrievalTags) ...[
+        ProductTraits.label(id, false),
+        ProductTraits.label(id, true),
+      ],
+      if (retrievalTags.contains('spring')) 'ربيع',
+      if (retrievalTags.contains('autumn')) ...['خريف', 'fall'],
+    ];
+  }
 
   String _text(CustomerProduct p) => _norm(
     [
@@ -184,6 +215,7 @@ class OutfitSearch {
       p.categoryNameEn,
       p.description,
       p.descriptionEn,
+      if (p.details['brand'] is String) p.details['brand'] as String,
       for (final key in [
         'material',
         'material_en',
@@ -270,11 +302,42 @@ class OutfitSearch {
       return null;
     }
     final text = _text(p);
+    final tags = ProductTraits.read(p.details);
+    final seasons = ProductTraits.keys('season');
+    final explicitSeason = tags.any(seasons.contains);
+    final explicitOccasion = tags.any(ProductTraits.keys('occasion').contains);
+    final preferredStyle = explicitOccasion
+        ? _occasions
+              .where(ProductTraits.keys('occasion').contains)
+              .any(tags.contains)
+        : _occasions.any(tags.contains);
+    final climateTag = _seasons.any(tags.contains);
+    if (explicitSeason &&
+        _seasons.isNotEmpty &&
+        intent.weather != OutfitWeather.rainy &&
+        !tags.contains(_seasons.first))
+      return null;
+    if (explicitOccasion && _occasions.isNotEmpty && !preferredStyle)
+      return null;
+    if (intent.traits.isNotEmpty) {
+      final inferred = ProductTraits.suggest(text);
+      for (final key in intent.traits) {
+        if (tags.contains(key)) continue;
+        final group = ProductTraits.groups.values
+            .where((g) => g.$3.containsKey(key))
+            .firstOrNull;
+        if (group == null ||
+            group.$3.keys.any(tags.contains) ||
+            !inferred.contains(key))
+          return null;
+      }
+    }
     if (_hit(text, _excluded) != null ||
         _required.any((terms) => _hit(text, terms) == null)) {
       return null;
     }
-    if (intent.weather == OutfitWeather.hot &&
+    if (!climateTag &&
+        intent.weather == OutfitWeather.hot &&
         _hit(text, _weather[OutfitWeather.cold]!) != null) {
       return null;
     }
@@ -291,8 +354,8 @@ class OutfitSearch {
             null) {
       return null;
     }
-    if (_style.isNotEmpty && style == null) return null;
-    if (_climate.isNotEmpty && climate == null) return null;
+    if (_style.isNotEmpty && !preferredStyle && style == null) return null;
+    if (_climate.isNotEmpty && !climateTag && climate == null) return null;
     final name = _norm([p.name, p.nameEn].whereType<String>().join(' '));
     final material = _norm(
       [
@@ -301,8 +364,13 @@ class OutfitSearch {
         p.details['fabric'],
       ].whereType<String>().join(' '),
     );
-    return (intent.rainLayer &&
-                _hit(text, _weather[OutfitWeather.rainy]!) != null
+    return (preferredStyle ? 10 : 0) +
+        (climateTag ? 10 : 0) +
+        intent.traits.where(tags.contains).length * 4 +
+        (intent.smartCasual && tags.contains('smart') ? 8 : 0) +
+        (intent.rainLayer &&
+                (tags.contains('rain') ||
+                    _hit(text, _weather[OutfitWeather.rainy]!) != null)
             ? 8
             : 0) +
         (intent.smartCasual &&
@@ -408,6 +476,7 @@ class OutfitSearch {
         : '';
     final rainNote =
         intent.rainLayer &&
+            !ProductTraits.read(first.details).contains('rain') &&
             _hit(_text(first), _weather[OutfitWeather.rainy]!) == null
         ? (english
               ? ' The listing does not confirm rain protection.'
@@ -430,6 +499,19 @@ class OutfitSearch {
   };
 
   String evidence(CustomerProduct p, bool english) {
+    final verified = ProductTraits.read(p.details);
+    final matched = {
+      ..._occasions,
+      ..._seasons,
+      ...intent.traits,
+      if (intent.rainLayer) 'rain',
+    }.intersection(verified);
+    if (matched.isNotEmpty) {
+      final summary = ProductTraits.summary(matched, english);
+      return english
+          ? ' The shop marked the first item for $summary.'
+          : ' المحل حدّد للقطعة الأولى هالمواصفات: $summary.';
+    }
     final text = _text(p);
     final hits = [
       _hit(text, _style),
