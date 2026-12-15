@@ -22,6 +22,7 @@ import '../../../../core/widgets/curved_bar_surface.dart';
 import '../../../../core/widgets/loading_fixtures.dart';
 import '../../../../core/widgets/product_card_wave_badges.dart';
 import '../../../../core/widgets/product_spotlight_stage.dart';
+import '../widgets/product_reviews_section.dart';
 import '../widgets/related_products_section.dart';
 import '../../../../router/routes.dart';
 import '../../../virtual_tryon/domain/tryon_quota.dart';
@@ -243,440 +244,15 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
   void _openFullReviewsBottomSheet(
     BuildContext context,
     CustomerProduct product,
-    List<ProductReview> reviews,
-  ) {
-    int rating = 5;
-    final commentController = TextEditingController();
-    bool isSubmitting = false;
-    var reviewFilter = ReviewFilterState.empty;
-
-    AppBottomSheet.show(
+    List<ProductReview> reviews, {
+    int? initialStarFilter,
+  }) {
+    showProductReviewsSheet(
       context: context,
-      isScrollControlled: true,
-      child: Builder(
-        builder: (bottomSheetContext) {
-          return StatefulBuilder(
-            builder: (ctx, setSheetState) {
-              final reviewsAsync = ref.watch(
-                productReviewsProvider(widget.productId),
-              );
-              final currentReviews = reviewsAsync.value ?? reviews;
-              final filteredReviews = filterProductReviews(
-                currentReviews,
-                reviewFilter,
-              );
-
-              return SafeArea(
-                top: true,
-                bottom: true,
-                child: SizedBox(
-                  height: MediaQuery.sizeOf(ctx).height * 0.85,
-                  child: Column(
-                    children: [
-                      // Handle & Header
-                      Container(
-                        margin: const EdgeInsets.only(top: AppSpacing.sm),
-                        width: SheetDesign.handleWidth,
-                        height: SheetDesign.handleHeight,
-                        decoration: BoxDecoration(
-                          color: SheetDesign.handle,
-                          borderRadius: BorderRadius.circular(AppRadii.pill),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.md,
-                          vertical: AppSpacing.sm,
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Row(
-                              children: [
-                                Icon(
-                                  AppIcons.rateReview,
-                                  size: 20,
-                                  color: AppColors.icon,
-                                ),
-                                const SizedBox(width: AppSpacing.xs),
-                                Text(
-                                  'تقييمات وآراء المشترين (${currentReviews.length})'
-                                      .tr,
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: AppFont.bold,
-                                    color: AppColors.text,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            IconButton(
-                              icon: Icon(
-                                AppIcons.close,
-                                size: 22,
-                                color: AppColors.icon,
-                              ),
-                              onPressed: AppHaptics.action(
-                                () => Navigator.of(ctx).pop(),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const Divider(height: 1),
-
-                      // Scrollable Reviews & Add Form
-                      Expanded(
-                        child: ListView(
-                          padding: const EdgeInsets.all(AppSpacing.md),
-                          children: [
-                            // Add Review Box
-                            Container(
-                              padding: const EdgeInsets.all(AppSpacing.md),
-                              decoration: BoxDecoration(
-                                color: AppColors.surfaceSubtle,
-                                borderRadius: BorderRadius.circular(
-                                  ProductDetailsDesign.reviewCardRadius,
-                                ),
-                                border: Border.all(
-                                  color: ProductDetailsDesign.reviewCardBorder,
-                                ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'أضف تقييمك ورأيك في القطعة'.tr,
-                                    style: TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: AppFont.bold,
-                                      color: AppColors.text,
-                                    ),
-                                  ),
-                                  const SizedBox(height: AppSpacing.xs),
-                                  // Stars Picker
-                                  Row(
-                                    children: List.generate(5, (index) {
-                                      final starNum = index + 1;
-                                      return InkWell(
-                                        onTap: AppHaptics.action(
-                                          () => setSheetState(
-                                            () => rating = starNum,
-                                          ),
-                                        ),
-                                        borderRadius: BorderRadius.circular(
-                                          AppRadii.sm,
-                                        ),
-                                        child: Padding(
-                                          padding: const EdgeInsets.all(4.0),
-                                          child: Icon(
-                                            starNum <= rating
-                                                ? AppIcons.starFilled
-                                                : AppIcons.star,
-                                            color: starNum <= rating
-                                                ? ProductDetailsDesign
-                                                      .ratingStar
-                                                : ProductDetailsDesign
-                                                      .ratingStarEmpty,
-                                            size: ProductDetailsDesign
-                                                .reviewPickerStarSize,
-                                          ),
-                                        ),
-                                      );
-                                    }),
-                                  ),
-                                  const SizedBox(height: AppSpacing.sm),
-                                  TextField(
-                                    controller: commentController,
-                                    maxLines: 3,
-                                    textInputAction: TextInputAction.done,
-                                    onTapOutside: (_) => FocusManager
-                                        .instance
-                                        .primaryFocus
-                                        ?.unfocus(),
-                                    onSubmitted: (_) => FocusManager
-                                        .instance
-                                        .primaryFocus
-                                        ?.unfocus(),
-                                    style: Theme.of(ctx).textTheme.bodyMedium
-                                        ?.copyWith(color: AppColors.text),
-                                    decoration: InputDecoration(
-                                      hintText:
-                                          'اكتب رأيك وتجربتك مع المقاس والجودة والخامة...'
-                                              .tr,
-                                      filled: true,
-                                      fillColor: AppColors.white,
-                                      border: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(
-                                          InputDesign.radius,
-                                        ),
-                                        borderSide: BorderSide(
-                                          color: AppColors.border,
-                                        ),
-                                      ),
-                                      enabledBorder: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(
-                                          InputDesign.radius,
-                                        ),
-                                        borderSide: BorderSide(
-                                          color: AppColors.border,
-                                        ),
-                                      ),
-                                      focusedBorder: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(
-                                          InputDesign.radius,
-                                        ),
-                                        borderSide: BorderSide(
-                                          color: AppColors.borderStrong,
-                                          width: 1.5,
-                                        ),
-                                      ),
-                                      contentPadding: const EdgeInsets.all(
-                                        AppSpacing.sm,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: AppSpacing.sm),
-                                  SizedBox(
-                                    width: double.infinity,
-                                    child: ElevatedButton(
-                                      onPressed: AppHaptics.action(
-                                        isSubmitting
-                                            ? null
-                                            : () async {
-                                                setSheetState(
-                                                  () => isSubmitting = true,
-                                                );
-                                                try {
-                                                  await ref
-                                                      .read(
-                                                        customerRepositoryProvider,
-                                                      )
-                                                      .addReview(
-                                                        productId: product.id,
-                                                        rating: rating,
-                                                        comment:
-                                                            commentController
-                                                                .text
-                                                                .trim(),
-                                                      );
-                                                  ref.invalidate(
-                                                    customerProductDetailsProvider(
-                                                      product.id,
-                                                    ),
-                                                  );
-                                                  ref.invalidate(
-                                                    productReviewsProvider(
-                                                      product.id,
-                                                    ),
-                                                  );
-                                                  commentController.clear();
-                                                  setSheetState(() {
-                                                    isSubmitting = false;
-                                                    rating = 5;
-                                                  });
-                                                  if (context.mounted) {
-                                                    showAppSnackBar(
-                                                      context,
-                                                      'تمت إضافة تقييمك بنجاح'
-                                                          .tr,
-                                                    );
-                                                  }
-                                                } catch (e) {
-                                                  setSheetState(
-                                                    () => isSubmitting = false,
-                                                  );
-                                                  if (context.mounted) {
-                                                    showAppSnackBar(
-                                                      context,
-                                                      'تعذر إضافة التقييم'.tr,
-                                                      isError: true,
-                                                    );
-                                                  }
-                                                }
-                                              },
-                                      ),
-                                      child: isSubmitting
-                                          ? AppBusyLabel(
-                                              label: 'إرسال التقييم'.tr,
-                                            )
-                                          : Text('إرسال التقييم'.tr),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: AppSpacing.lg),
-
-                            // Existing Reviews
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  'آراء العملاء السابقة'.tr,
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: AppFont.bold,
-                                    color: AppColors.text,
-                                  ),
-                                ),
-                                if (currentReviews.isNotEmpty)
-                                  TextButton.icon(
-                                    onPressed: AppHaptics.action(() async {
-                                      final picked =
-                                          await showAppSortSheet<
-                                            ReviewSortOption
-                                          >(
-                                            context: ctx,
-                                            current: reviewFilter.sort,
-                                            options: const [
-                                              AppSortChoice(
-                                                value: ReviewSortOption.newest,
-                                                label: 'الأحدث',
-                                                icon: AppIcons.arrowDown,
-                                              ),
-                                              AppSortChoice(
-                                                value: ReviewSortOption
-                                                    .highestRating,
-                                                label: 'الأعلى تقييماً',
-                                                icon: AppIcons.starFilled,
-                                              ),
-                                              AppSortChoice(
-                                                value: ReviewSortOption
-                                                    .lowestRating,
-                                                label: 'الأقل تقييماً',
-                                                icon: AppIcons.star,
-                                              ),
-                                            ],
-                                          );
-                                      if (picked != null) {
-                                        setSheetState(
-                                          () => reviewFilter = reviewFilter
-                                              .copyWith(sort: picked),
-                                        );
-                                      }
-                                    }),
-                                    icon: const Icon(
-                                      Icons.swap_vert_rounded,
-                                      size: 16,
-                                    ),
-                                    label: Text(reviewFilter.sort.labelAr.tr),
-                                  ),
-                              ],
-                            ),
-                            if (currentReviews.isNotEmpty) ...[
-                              const SizedBox(height: AppSpacing.xs),
-                              SingleChildScrollView(
-                                scrollDirection: Axis.horizontal,
-                                child: Row(
-                                  children: [
-                                    FilterChip(
-                                      label: Text(
-                                        '${'الكل'.tr} (${currentReviews.length})',
-                                      ),
-                                      selected: reviewFilter.rating == null,
-                                      onSelected: (_) => setSheetState(
-                                        () => reviewFilter = reviewFilter
-                                            .copyWith(clearRating: true),
-                                      ),
-                                    ),
-                                    const SizedBox(width: AppSpacing.xs),
-                                    for (final star in const [
-                                      5,
-                                      4,
-                                      3,
-                                      2,
-                                      1,
-                                    ]) ...[
-                                      FilterChip(
-                                        avatar: Icon(
-                                          AppIcons.starFilled,
-                                          size: 14,
-                                          color:
-                                              ProductDetailsDesign.ratingStar,
-                                        ),
-                                        label: Text(
-                                          '$star (${currentReviews.where((r) => r.rating == star).length})',
-                                        ),
-                                        selected: reviewFilter.rating == star,
-                                        onSelected: (_) => setSheetState(
-                                          () => reviewFilter =
-                                              reviewFilter.rating == star
-                                              ? reviewFilter.copyWith(
-                                                  clearRating: true,
-                                                )
-                                              : reviewFilter.copyWith(
-                                                  rating: star,
-                                                ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: AppSpacing.xs),
-                                    ],
-                                    FilterChip(
-                                      label: Text('مع تعليق فقط'.tr),
-                                      selected: reviewFilter.withCommentOnly,
-                                      onSelected: (v) => setSheetState(
-                                        () => reviewFilter = reviewFilter
-                                            .copyWith(withCommentOnly: v),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                            const SizedBox(height: AppSpacing.sm),
-                            if (reviewsAsync.isLoading &&
-                                !reviewsAsync.hasValue)
-                              const AppSkeleton(
-                                child: SizedBox(height: 64, child: Card()),
-                              )
-                            else if (reviewsAsync.hasError &&
-                                !reviewsAsync.hasValue)
-                              AppEmpty(
-                                icon: AppIcons.reviews,
-                                message: AppErrorMapper.message(
-                                  reviewsAsync.error!,
-                                  fallback:
-                                      'تعذر تحميل التقييمات حالياً. حاول مرة أخرى.',
-                                ),
-                                actionLabel: 'إعادة المحاولة'.tr,
-                                onAction: () => ref.invalidate(
-                                  productReviewsProvider(widget.productId),
-                                ),
-                              )
-                            else if (currentReviews.isEmpty)
-                              AppEmpty(
-                                icon: AppIcons.reviews,
-                                message:
-                                    'لا توجد تقييمات لهذا المنتج بعد. كن أول من يقيّمه.'
-                                        .tr,
-                              )
-                            else if (filteredReviews.isEmpty)
-                              AppFilterEmptyState(
-                                onReset: () => setSheetState(
-                                  () => reviewFilter = ReviewFilterState.empty,
-                                ),
-                              )
-                            else
-                              ...filteredReviews.map(
-                                (rev) => Padding(
-                                  padding: const EdgeInsets.only(
-                                    bottom: AppSpacing.sm,
-                                  ),
-                                  child: _ReviewTile(review: rev),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          );
-        },
-      ),
+      ref: ref,
+      product: product,
+      initialReviews: reviews,
+      initialStarFilter: initialStarFilter,
     );
   }
 
@@ -1220,9 +796,10 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                                             ),
                                             const SizedBox(width: 4),
                                             Text(
-                                              product.ratingAvg.toStringAsFixed(
-                                                1,
-                                              ),
+                                              (product.ratingCount > 0
+                                                      ? product.ratingAvg
+                                                      : 0.0)
+                                                  .toStringAsFixed(1),
                                               style: TextStyle(
                                                 fontSize: ProductDetailsDesign
                                                     .ratingTextSize,
@@ -1611,13 +1188,13 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                                       AppSpacing.md,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: AppColors.white,
+                                      color: AppColors.surfaceSubtle,
                                       borderRadius: BorderRadius.circular(
-                                        ProductDetailsDesign.shopCardRadius,
+                                        ProductDetailsDesign.reviewCardRadius,
                                       ),
                                       border: Border.all(
-                                        color:
-                                            ProductDetailsDesign.shopCardBorder,
+                                        color: ProductDetailsDesign
+                                            .reviewCardBorder,
                                       ),
                                     ),
                                     child: Row(
@@ -1665,12 +1242,15 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                                         Container(
                                           padding: const EdgeInsets.symmetric(
                                             horizontal: 12,
-                                            vertical: 8,
+                                            vertical: 7.5,
                                           ),
                                           decoration: BoxDecoration(
                                             color: AppColors.surfaceAlt,
                                             borderRadius: BorderRadius.circular(
                                               AppRadii.pill,
+                                            ),
+                                            border: Border.all(
+                                              color: AppColors.border,
                                             ),
                                           ),
                                           child: Text(
@@ -1679,6 +1259,7 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                                               fontSize: 12,
                                               fontWeight: AppFont.bold,
                                               color: AppColors.text,
+                                              height: 1.1,
                                             ),
                                           ),
                                         ),
@@ -1691,110 +1272,26 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                                   height: ProductDetailsDesign.sectionSpacing,
                                 ),
 
-                                // Customer Reviews Preview Card (tapping opens full reviews & add-review sheet)
-                                InkWell(
-                                  onTap: AppHaptics.action(
-                                    () => _openFullReviewsBottomSheet(
-                                      context,
-                                      product,
-                                      reviews,
-                                    ),
-                                  ),
-                                  borderRadius: BorderRadius.circular(
-                                    ProductDetailsDesign.reviewCardRadius,
-                                  ),
-                                  child: Container(
-                                    padding: const EdgeInsets.all(
-                                      AppSpacing.md,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.surfaceSubtle,
-                                      borderRadius: BorderRadius.circular(
-                                        ProductDetailsDesign.reviewCardRadius,
+                                // Redesigned Customer Reviews Section:
+                                // Final rating + 5 stars + count + 5 progress bars + latest 3 five-star commented reviews
+                                ProductReviewsSection(
+                                  product: product,
+                                  reviews: reviews,
+                                  onOpenAllReviews: ({initialStarFilter}) =>
+                                      _openFullReviewsBottomSheet(
+                                        context,
+                                        product,
+                                        reviews,
+                                        initialStarFilter: initialStarFilter,
                                       ),
-                                      border: Border.all(
-                                        color: ProductDetailsDesign
-                                            .reviewCardBorder,
+                                  onOpenWriteReview: ({initialRating = 5}) =>
+                                      showWriteProductReviewSheet(
+                                        context: context,
+                                        ref: ref,
+                                        product: product,
+                                        initialRating: initialRating,
                                       ),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.center,
-                                          children: [
-                                            Text(
-                                              product.ratingAvg.toStringAsFixed(
-                                                1,
-                                              ),
-                                              style: TextStyle(
-                                                fontSize: 28,
-                                                fontWeight: AppFont.extraBold,
-                                                color: AppColors.text,
-                                              ),
-                                            ),
-                                            Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: List.generate(5, (i) {
-                                                return Icon(
-                                                  i < product.ratingAvg.round()
-                                                      ? AppIcons.starFilled
-                                                      : AppIcons.star,
-                                                  size: 15,
-                                                  color: ProductDetailsDesign
-                                                      .ratingStar,
-                                                );
-                                              }),
-                                            ),
-                                          ],
-                                        ),
-                                        const SizedBox(width: AppSpacing.md),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                'شاركنا تجربتك مع القطعة'.tr,
-                                                style: TextStyle(
-                                                  fontSize: 14,
-                                                  fontWeight: AppFont.bold,
-                                                  color: AppColors.text,
-                                                ),
-                                              ),
-                                              const SizedBox(height: 2),
-                                              Text(
-                                                product.ratingCount > 0
-                                                    ? 'اضغط لقراءة ${product.ratingCount} تقييم أو كتابة تقييمك'
-                                                          .tr
-                                                    : 'لا توجد تقييمات بعد · كن أول من يقيّم هذه القطعة'
-                                                          .tr,
-                                                style: TextStyle(
-                                                  fontSize: 12,
-                                                  color: AppColors.textMuted,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        Icon(
-                                          AppIcons.forward,
-                                          color: AppColors.icon,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
                                 ),
-                                if (reviews.isNotEmpty) ...[
-                                  const SizedBox(height: AppSpacing.sm),
-                                  for (final rev in reviews.take(2))
-                                    Padding(
-                                      padding: const EdgeInsets.only(
-                                        bottom: AppSpacing.sm,
-                                      ),
-                                      child: _ReviewTile(review: rev),
-                                    ),
-                                ],
 
                                 const SizedBox(height: AppSpacing.lg),
 
@@ -2340,89 +1837,6 @@ class _DetailAccordion extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _ReviewTile extends StatelessWidget {
-  const _ReviewTile({required this.review});
-
-  final ProductReview review;
-
-  @override
-  Widget build(BuildContext context) {
-    final initial = review.customerName.trim().isNotEmpty
-        ? review.customerName.trim().characters.first
-        : 'ع'.tr;
-
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(
-          ProductDetailsDesign.reviewCardRadius,
-        ),
-        border: Border.all(color: ProductDetailsDesign.reviewCardBorder),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: ProductDetailsDesign.reviewAvatarSize,
-                height: ProductDetailsDesign.reviewAvatarSize,
-                decoration: BoxDecoration(
-                  color: ProductDetailsDesign.reviewAvatarBackground,
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  initial,
-                  style: TextStyle(
-                    fontWeight: AppFont.bold,
-                    color: ProductDetailsDesign.reviewAvatarText,
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Text(
-                  review.customerName,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: AppFont.bold,
-                    color: AppColors.text,
-                  ),
-                ),
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: List.generate(5, (i) {
-                  return Icon(
-                    i < review.rating ? AppIcons.starFilled : AppIcons.star,
-                    color: i < review.rating
-                        ? ProductDetailsDesign.ratingStar
-                        : ProductDetailsDesign.ratingStarEmpty,
-                    size: ProductDetailsDesign.reviewStarSize,
-                  );
-                }),
-              ),
-            ],
-          ),
-          if (review.comment != null && review.comment!.trim().isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              review.comment!,
-              style: TextStyle(
-                fontSize: 13,
-                color: ProductDetailsDesign.bodyTextColor,
-                height: 1.5,
-              ),
-            ),
-          ],
-        ],
       ),
     );
   }

@@ -1299,7 +1299,7 @@ class ShopProductManageGridDelegate extends SliverGridDelegate {
     final cardWidth =
         (width - (count - 1) * ProductGridDesign.crossSpacing) / count;
     final imageHeight = cardWidth / ProductCardDesign.imageAspectRatio;
-    final footerHeight = 76 + (textScale - 1) * 18;
+    final footerHeight = 98 + (textScale - 1) * 20;
 
     return SliverGridDelegateWithFixedCrossAxisCount(
       crossAxisCount: count,
@@ -1335,8 +1335,16 @@ class ShopProductManageCard extends StatelessWidget {
         ? '${'مخزون منخفض'.tr}: ${product.totalStock}'
         : '${product.totalStock} ${'قطعة'.tr}';
     final imageRadius = BorderRadius.circular(ProductCardDesign.imageRadius);
+    final hasRatings = product.hasRatings;
+    final ratingColor = hasRatings
+        ? const Color(0xFFF59E0B)
+        : AppColors.textMuted;
+    final likesColor = product.favoritesCount > 0
+        ? AppColors.error
+        : AppColors.textMuted;
 
-    return Material(
+    return RepaintBoundary(
+      child: Material(
       color: ProductCardDesign.cardBackground,
       borderRadius: BorderRadius.circular(ProductCardDesign.cardRadius),
       child: InkWell(
@@ -1439,7 +1447,7 @@ class ShopProductManageCard extends StatelessWidget {
               ),
               const SizedBox(height: ProductCardDesign.infoTopSpacing),
               Text(
-                product.name,
+                product.localizedName,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
@@ -1484,9 +1492,65 @@ class ShopProductManageCard extends StatelessWidget {
                   ),
                 ],
               ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Icon(
+                    hasRatings
+                        ? Icons.star_rounded
+                        : Icons.star_outline_rounded,
+                    size: 13,
+                    color: ratingColor,
+                  ),
+                  const SizedBox(width: 3),
+                  Text(
+                    hasRatings
+                        ? product.displayRating.toStringAsFixed(1)
+                        : '0.0',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: AppFont.bold,
+                      color: hasRatings ? AppColors.text : AppColors.textMuted,
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  Flexible(
+                    child: Text(
+                      '(${product.ratingCount})',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: AppFont.medium,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Icon(
+                    product.favoritesCount > 0
+                        ? Icons.favorite_rounded
+                        : Icons.favorite_border_rounded,
+                    size: 12,
+                    color: likesColor,
+                  ),
+                  const SizedBox(width: 3),
+                  Text(
+                    '${product.favoritesCount}',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: AppFont.bold,
+                      color: product.favoritesCount > 0
+                          ? AppColors.text
+                          : AppColors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
+      ),
       ),
     );
   }

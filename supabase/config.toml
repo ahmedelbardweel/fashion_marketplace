@@ -1,0 +1,4 @@
+# Supabase Edge Functions configuration
+# Public redirect & Open Graph preview endpoint for shared product links
+[functions.product-share]
+verify_jwt = false

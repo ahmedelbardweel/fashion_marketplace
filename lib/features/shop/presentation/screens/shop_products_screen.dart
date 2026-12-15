@@ -1,3 +1,5 @@
+import 'dart:ui' show FontFeature;
+
 import 'package:fashion_marketplace/core/utils/app_haptics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,6 +19,7 @@ import '../../../../core/widgets/app_skeleton.dart';
 import '../../../../core/widgets/loading_fixtures.dart';
 import '../../../../router/routes.dart';
 import '../../../admin/domain/models/catalog_models.dart';
+import '../../../customer/domain/models/customer_product.dart' show ProductReview;
 import '../../domain/models/shop.dart';
 import '../../domain/models/shop_product.dart';
 import '../providers/shop_catalog_providers.dart';
@@ -37,6 +40,16 @@ class _ShopProductsScreenState extends ConsumerState<ShopProductsScreen> {
       value: ProductSortOption.newest,
       label: 'الأحدث',
       icon: AppIcons.sparkles,
+    ),
+    AppSortChoice(
+      value: ProductSortOption.topRated,
+      label: 'الأعلى تقييماً',
+      icon: Icons.star_rounded,
+    ),
+    AppSortChoice(
+      value: ProductSortOption.mostLiked,
+      label: 'الأكثر إعجاباً',
+      icon: Icons.favorite_rounded,
     ),
     AppSortChoice(
       value: ProductSortOption.stockAsc,
@@ -225,16 +238,40 @@ class _ShopProductsScreenState extends ConsumerState<ShopProductsScreen> {
     }
   }
 
+  Future<void> _showProductReviewsSheet(
+    BuildContext context,
+    ShopProduct product,
+  ) async {
+    await AppBottomSheet.show<void>(
+      context: context,
+      isScrollControlled: true,
+      child: _ShopProductReviewsSheet(product: product),
+    );
+  }
+
   Future<void> _manage(
     BuildContext context,
     WidgetRef ref,
     ShopProduct product,
   ) async {
     final inStock = product.totalStock > 0;
+    final hasRatings = product.hasRatings;
+    final isEn = AppLang.isEn;
+    final ratingSummaryLabel = hasRatings
+        ? (isEn
+              ? '${product.ratingCount} ${product.ratingCount == 1 ? 'review' : 'reviews'}'
+              : (product.ratingCount == 1
+                    ? 'تقييم واحد'
+                    : '${product.ratingCount} تقييم'))
+        : 'بدون تقييم'.tr;
+    final likesSummaryLabel = isEn
+        ? '${product.favoritesCount} ${product.favoritesCount == 1 ? 'like' : 'likes'}'
+        : '${product.favoritesCount} ${'إعجاب'.tr}';
+
     final action = await AppBottomSheet.show<String>(
       context: context,
       child: AppBottomSheetScaffold(
-        title: product.name,
+        title: product.localizedName,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -244,64 +281,185 @@ class _ShopProductsScreenState extends ConsumerState<ShopProductsScreen> {
                 color: AppColors.surfaceAlt,
                 borderRadius: BorderRadius.circular(AppRadii.md),
               ),
-              child: Row(
+              child: Column(
                 children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(AppRadii.sm),
-                    child: Container(
-                      width: 60,
-                      height: 60,
-                      color: AppColors.surface,
-                      child:
-                          product.coverImage != null &&
-                              product.coverImage!.isNotEmpty
-                          ? AppNetworkImage(
-                              product.coverImage!,
-                              fit: BoxFit.cover,
-                              width: 60,
-                              height: 60,
-                              errorBuilder: (_, _, _) =>
-                                  const SizedBox.shrink(),
-                            )
-                          : const SizedBox.shrink(),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          AppFormat.price(product.price),
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(
-                                fontWeight: AppFont.extraBold,
-                                color: AppColors.primaryDark,
-                              ),
+                  Row(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(AppRadii.sm),
+                        child: Container(
+                          width: 60,
+                          height: 60,
+                          color: AppColors.surface,
+                          child:
+                              product.coverImage != null &&
+                                  product.coverImage!.isNotEmpty
+                              ? AppNetworkImage(
+                                  product.coverImage!,
+                                  fit: BoxFit.cover,
+                                  width: 60,
+                                  height: 60,
+                                  errorBuilder: (_, _, _) =>
+                                      const SizedBox.shrink(),
+                                )
+                              : const SizedBox.shrink(),
                         ),
-                        const SizedBox(height: AppSpacing.xs),
-                        Wrap(
-                          spacing: AppSpacing.xs,
-                          runSpacing: AppSpacing.xs,
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            AppStatusBadge(
-                              label: product.statusLabel,
-                              tone: productStatusTone(product.status),
+                            Text(
+                              AppFormat.price(product.price),
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(
+                                    fontWeight: AppFont.extraBold,
+                                    color: AppColors.primaryDark,
+                                  ),
                             ),
-                            AppStatusBadge(
-                              label: inStock
-                                  ? '${'المخزون'.tr}: ${product.totalStock}'
-                                  : 'نفد المخزون'.tr,
-                              tone: !inStock
-                                  ? BadgeTone.error
-                                  : product.totalStock <= 5
-                                  ? BadgeTone.warning
-                                  : BadgeTone.neutral,
+                            const SizedBox(height: AppSpacing.xs),
+                            Wrap(
+                              spacing: AppSpacing.xs,
+                              runSpacing: AppSpacing.xs,
+                              children: [
+                                AppStatusBadge(
+                                  label: product.statusLabel,
+                                  tone: productStatusTone(product.status),
+                                ),
+                                AppStatusBadge(
+                                  label: inStock
+                                      ? '${'المخزون'.tr}: ${product.totalStock}'
+                                      : 'نفد المخزون'.tr,
+                                  tone: !inStock
+                                      ? BadgeTone.error
+                                      : product.totalStock <= 5
+                                      ? BadgeTone.warning
+                                      : BadgeTone.neutral,
+                                ),
+                              ],
                             ),
                           ],
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.surface,
+                            borderRadius: BorderRadius.circular(AppRadii.sm),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                hasRatings
+                                    ? Icons.star_rounded
+                                    : Icons.star_outline_rounded,
+                                size: 18,
+                                color: hasRatings
+                                    ? const Color(0xFFF59E0B)
+                                    : AppColors.textMuted,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      hasRatings
+                                          ? product.displayRating
+                                                .toStringAsFixed(1)
+                                          : '0.0',
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: AppFont.extraBold,
+                                        color: AppColors.text,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                    Text(
+                                      ratingSummaryLabel,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.surface,
+                            borderRadius: BorderRadius.circular(AppRadii.sm),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                product.favoritesCount > 0
+                                    ? Icons.favorite_rounded
+                                    : Icons.favorite_border_rounded,
+                                size: 17,
+                                color: product.favoritesCount > 0
+                                    ? AppColors.error
+                                    : AppColors.textMuted,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${product.favoritesCount}',
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: AppFont.extraBold,
+                                        color: AppColors.text,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                    Text(
+                                      likesSummaryLabel,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -310,6 +468,14 @@ class _ShopProductsScreenState extends ConsumerState<ShopProductsScreen> {
             AppButton(
               label: 'تعديل المنتج'.tr,
               onPressed: () => Navigator.of(context).pop('edit'),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            AppButton(
+              label: product.ratingCount > 0
+                  ? '${'عرض تقييمات العملاء'.tr} (${product.ratingCount})'
+                  : 'عرض تقييمات العملاء'.tr,
+              variant: AppButtonVariant.secondary,
+              onPressed: () => Navigator.of(context).pop('reviews'),
             ),
             const SizedBox(height: AppSpacing.sm),
             if (product.status != 'published')
@@ -348,6 +514,10 @@ class _ShopProductsScreenState extends ConsumerState<ShopProductsScreen> {
     );
 
     if (action == null || !context.mounted) return;
+    if (action == 'reviews') {
+      await _showProductReviewsSheet(context, product);
+      return;
+    }
     if (action == 'edit') {
       context.push(AppRoutes.shopProductEditPath(product.id));
       return;
@@ -362,7 +532,7 @@ class _ShopProductsScreenState extends ConsumerState<ShopProductsScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'هل أنت متأكد من حذف "${product.name}"؟ لن يظهر للعملاء بعد الحذف.'
+                'هل أنت متأكد من حذف "${product.localizedName}"؟ لن يظهر للعملاء بعد الحذف.'
                     .tr,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: AppColors.textSecondary,
@@ -496,12 +666,43 @@ class _ShopProductsScreenState extends ConsumerState<ShopProductsScreen> {
                   count: showLoadedCounts ? loadedItems.length : null,
                   selected:
                       filter.status == null &&
-                      filter.stockFilter == StockFilter.all,
+                      filter.stockFilter == StockFilter.all &&
+                      filter.sort != ProductSortOption.topRated &&
+                      filter.sort != ProductSortOption.mostLiked,
                   onTap: () {
                     ref.read(shopProductFilterProvider.notifier).state = filter
                         .copyWith(
                           clearStatus: true,
                           stockFilter: StockFilter.all,
+                          sort: ProductSortOption.newest,
+                        );
+                  },
+                ),
+                AppQuickFilterOption(
+                  id: 'shop_sort_top_rated',
+                  label: ProductSortOption.topRated.labelAr,
+                  selected: filter.sort == ProductSortOption.topRated,
+                  onTap: () {
+                    final same = filter.sort == ProductSortOption.topRated;
+                    ref.read(shopProductFilterProvider.notifier).state = filter
+                        .copyWith(
+                          sort: same
+                              ? ProductSortOption.newest
+                              : ProductSortOption.topRated,
+                        );
+                  },
+                ),
+                AppQuickFilterOption(
+                  id: 'shop_sort_most_liked',
+                  label: ProductSortOption.mostLiked.labelAr,
+                  selected: filter.sort == ProductSortOption.mostLiked,
+                  onTap: () {
+                    final same = filter.sort == ProductSortOption.mostLiked;
+                    ref.read(shopProductFilterProvider.notifier).state = filter
+                        .copyWith(
+                          sort: same
+                              ? ProductSortOption.newest
+                              : ProductSortOption.mostLiked,
                         );
                   },
                 ),
@@ -772,6 +973,398 @@ class _ShopProductsScreenState extends ConsumerState<ShopProductsScreen> {
               onPressed: () => context.push(AppRoutes.shopProductForm),
             )
           : null,
+    );
+  }
+}
+
+class _ShopProductReviewsSheet extends ConsumerWidget {
+  const _ShopProductReviewsSheet({required this.product});
+
+  final ShopProduct product;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final reviewsAsync = ref.watch(shopProductReviewsProvider(product.id));
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final isEn = AppLang.isEn;
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: screenHeight * 0.82),
+      child: AppBottomSheetScaffold(
+        title: 'تقييمات العملاء'.tr,
+        child: reviewsAsync.when(
+          loading: () => const Padding(
+            padding: EdgeInsets.symmetric(vertical: 32),
+            child: Center(child: CircularProgressIndicator(strokeWidth: 2.2)),
+          ),
+          error: (_, _) => Padding(
+            padding: const EdgeInsets.symmetric(vertical: 24),
+            child: AppEmpty(
+              title: 'تعذر تحميل التقييمات'.tr,
+              message: product.localizedName,
+              icon: AppIcons.error,
+              actionLabel: 'إعادة المحاولة'.tr,
+              onAction: () =>
+                  ref.invalidate(shopProductReviewsProvider(product.id)),
+            ),
+          ),
+          data: (reviews) {
+            final counts = <int, int>{5: 0, 4: 0, 3: 0, 2: 0, 1: 0};
+            for (final r in reviews) {
+              final s = r.rating.clamp(1, 5);
+              counts[s] = (counts[s] ?? 0) + 1;
+            }
+            final total = reviews.isNotEmpty
+                ? reviews.length
+                : product.ratingCount;
+            final double avg = reviews.isNotEmpty
+                ? reviews.fold<int>(0, (acc, r) => acc + r.rating.clamp(1, 5)) /
+                      reviews.length
+                : product.displayRating;
+            final countLabel = total == 0
+                ? 'بدون تقييم'.tr
+                : isEn
+                ? '$total ${total == 1 ? 'review' : 'reviews'}'
+                : (total == 1 ? 'تقييم واحد' : '$total تقييم');
+            final likesLabel = isEn
+                ? '${product.favoritesCount} ${product.favoritesCount == 1 ? 'like' : 'likes'}'
+                : '${product.favoritesCount} ${'إعجاب'.tr}';
+
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  product.localizedName,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: AppColors.textSecondary,
+                    fontWeight: AppFont.semiBold,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(AppRadii.md),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            avg.toStringAsFixed(1),
+                            style: TextStyle(
+                              fontSize: 36,
+                              fontWeight: FontWeight.w900,
+                              color: AppColors.text,
+                              height: 1.0,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: List.generate(5, (i) {
+                                    final starIndex = i + 1;
+                                    final icon = avg >= starIndex - 0.25
+                                        ? Icons.star_rounded
+                                        : avg >= starIndex - 0.75
+                                        ? Icons.star_half_rounded
+                                        : Icons.star_outline_rounded;
+                                    return Icon(
+                                      icon,
+                                      size: 18,
+                                      color: avg >= starIndex - 0.75
+                                          ? const Color(0xFFF59E0B)
+                                          : AppColors.border,
+                                    );
+                                  }),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  countLabel,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.textSecondary,
+                                    fontWeight: AppFont.medium,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.surface,
+                              borderRadius: BorderRadius.circular(
+                                AppRadii.pill,
+                              ),
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  product.favoritesCount > 0
+                                      ? Icons.favorite_rounded
+                                      : Icons.favorite_border_rounded,
+                                  size: 14,
+                                  color: product.favoritesCount > 0
+                                      ? AppColors.error
+                                      : AppColors.textMuted,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  likesLabel,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: AppFont.bold,
+                                    color: AppColors.text,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      for (var star = 5; star >= 1; star--) ...[
+                        _ShopStarDistributionBar(
+                          star: star,
+                          count: counts[star] ?? 0,
+                          fraction: total > 0
+                              ? ((counts[star] ?? 0) / total).clamp(0.0, 1.0)
+                              : 0.0,
+                        ),
+                        if (star > 1) const SizedBox(height: 6),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                if (reviews.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: Column(
+                      children: [
+                        Icon(
+                          Icons.rate_review_outlined,
+                          size: 32,
+                          color: AppColors.textMuted,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'لا توجد تقييمات لهذا المنتج بعد'.tr,
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(fontWeight: AppFont.bold),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'سيظهر هنا رأي العملاء فور تقييم هذا المنتج'.tr,
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: AppColors.textSecondary),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Flexible(
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: reviews.length,
+                      separatorBuilder: (_, _) =>
+                          const SizedBox(height: AppSpacing.sm),
+                      itemBuilder: (context, index) {
+                        return _ShopCustomerReviewCard(review: reviews[index]);
+                      },
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _ShopStarDistributionBar extends StatelessWidget {
+  const _ShopStarDistributionBar({
+    required this.star,
+    required this.count,
+    required this.fraction,
+  });
+
+  final int star;
+  final int count;
+  final double fraction;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        SizedBox(
+          width: 24,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '$star',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: AppFont.bold,
+                  color: AppColors.textSecondary,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              const SizedBox(width: 2),
+              const Icon(
+                Icons.star_rounded,
+                size: 11,
+                color: Color(0xFFF59E0B),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: Container(
+              height: 6,
+              color: AppColors.border.withValues(alpha: 0.45),
+              alignment: AlignmentDirectional.centerStart,
+              child: FractionallySizedBox(
+                widthFactor: fraction,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF59E0B),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        SizedBox(
+          width: 26,
+          child: Text(
+            '$count',
+            textAlign: TextAlign.end,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: AppFont.semiBold,
+              color: AppColors.textMuted,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ShopCustomerReviewCard extends StatelessWidget {
+  const _ShopCustomerReviewCard({required this.review});
+
+  final ProductReview review;
+
+  static String _formatDate(DateTime raw) {
+    final local = raw.toLocal();
+    final now = DateTime.now();
+    final diff = now.difference(local);
+    if (diff.inMinutes < 1) return AppLang.isEn ? 'Just now' : 'الآن';
+    if (diff.inHours < 1) {
+      return AppLang.isEn ? '${diff.inMinutes}m ago' : 'منذ ${diff.inMinutes} د';
+    }
+    if (diff.inDays < 1) {
+      return AppLang.isEn ? '${diff.inHours}h ago' : 'منذ ${diff.inHours} س';
+    }
+    if (diff.inDays == 1) return AppLang.isEn ? 'Yesterday' : 'أمس';
+    if (diff.inDays < 7) {
+      return AppLang.isEn ? '${diff.inDays}d ago' : 'منذ ${diff.inDays} أيام';
+    }
+    final d = local.day.toString().padLeft(2, '0');
+    final m = local.month.toString().padLeft(2, '0');
+    return '$d/$m/${local.year}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final comment = review.comment?.trim();
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  review.customerName.trim().isEmpty
+                      ? 'عميل'.tr
+                      : review.customerName.trim(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: AppFont.bold,
+                    color: AppColors.text,
+                  ),
+                ),
+              ),
+              Text(
+                _formatDate(review.createdAt),
+                style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: List.generate(5, (i) {
+              final filled = i < review.rating;
+              return Icon(
+                filled ? Icons.star_rounded : Icons.star_outline_rounded,
+                size: 14,
+                color: filled ? const Color(0xFFF59E0B) : AppColors.border,
+              );
+            }),
+          ),
+          if (comment != null && comment.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              comment,
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.45,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

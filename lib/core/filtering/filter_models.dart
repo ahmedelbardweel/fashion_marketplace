@@ -124,6 +124,7 @@ enum ProductSortOption {
   priceAsc('السعر: الأقل أولاً'),
   priceDesc('السعر: الأعلى أولاً'),
   topRated('الأعلى تقييماً'),
+  mostLiked('الأكثر إعجاباً'),
   nameAsc('الاسم: أ - ي'),
   stockAsc('الأقل مخزوناً'),
   stockDesc('الأكثر توفراً');
@@ -605,6 +606,7 @@ List<CustomerProduct> applyCustomerProductFilter(
     case ProductSortOption.priceDesc:
       filtered.sort((a, b) => b.price.compareTo(a.price));
     case ProductSortOption.topRated:
+    case ProductSortOption.mostLiked:
       filtered.sort((a, b) {
         final byAvg = b.ratingAvg.compareTo(a.ratingAvg);
         if (byAvg != 0) return byAvg;
@@ -1106,14 +1108,25 @@ List<ShopProduct> filterShopProducts(
 
   switch (filter.sort) {
     case ProductSortOption.newest:
-    case ProductSortOption.topRated:
       break;
+    case ProductSortOption.topRated:
+      filtered.sort((a, b) {
+        final byAvg = b.displayRating.compareTo(a.displayRating);
+        if (byAvg != 0) return byAvg;
+        return b.ratingCount.compareTo(a.ratingCount);
+      });
+    case ProductSortOption.mostLiked:
+      filtered.sort((a, b) {
+        final byLikes = b.favoritesCount.compareTo(a.favoritesCount);
+        if (byLikes != 0) return byLikes;
+        return b.ratingCount.compareTo(a.ratingCount);
+      });
     case ProductSortOption.priceAsc:
       filtered.sort((a, b) => a.price.compareTo(b.price));
     case ProductSortOption.priceDesc:
       filtered.sort((a, b) => b.price.compareTo(a.price));
     case ProductSortOption.nameAsc:
-      filtered.sort((a, b) => a.name.compareTo(b.name));
+      filtered.sort((a, b) => a.localizedName.compareTo(b.localizedName));
     case ProductSortOption.stockAsc:
       filtered.sort((a, b) => a.totalStock.compareTo(b.totalStock));
     case ProductSortOption.stockDesc:
@@ -1250,6 +1263,7 @@ List<AdminProduct> filterAdminProducts(
   switch (filter.sort) {
     case ProductSortOption.newest:
     case ProductSortOption.topRated:
+    case ProductSortOption.mostLiked:
     case ProductSortOption.stockAsc:
     case ProductSortOption.stockDesc:
       break;

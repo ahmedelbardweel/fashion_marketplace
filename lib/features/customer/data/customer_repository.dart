@@ -1560,9 +1560,9 @@ class CustomerRepository {
             final row = await _client
                 .from('products')
                 .select('''
-                id, shop_id, category_id, name, description, details, price, original_price, discount_amount, discount_percent, offer_title, offer_starts_at, offer_ends_at, status,
-                catalog_rating_avg, catalog_rating_count,
-                shops:shop_id(name), categories:category_id(name),
+                id, shop_id, category_id, name, name_en, description, description_en, details, price, original_price, discount_amount, discount_percent, offer_title, offer_title_en, offer_starts_at, offer_ends_at, status,
+                catalog_rating_avg, catalog_rating_count, views_count, purchases_count,
+                shops:shop_id(name, name_en), categories:category_id(name, name_en),
                 variants:product_variants(*), images:product_images(*)
               ''')
                 .eq('id', productId)
@@ -1582,7 +1582,9 @@ class CustomerRepository {
                 : null;
 
             map['shop_name'] = shopMap?['name'] ?? 'متجر';
+            map['shop_name_en'] = shopMap?['name_en'];
             map['category_name'] = catMap?['name'];
+            map['category_name_en'] = catMap?['name_en'];
 
             final variantsList = (row['variants'] as List? ?? [])
                 .map((v) => ProductVariant.fromMap(asStringMap(v)))

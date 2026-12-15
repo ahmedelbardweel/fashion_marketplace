@@ -249,16 +249,25 @@ class MainActivity : FlutterActivity() {
         val aliasMap = mapOf(
             "default" to "MainActivityMen",
             "dark" to "MainActivityDark",
+            "dark_satin" to "MainActivityDarkSatin",
+            "dark_brushed" to "MainActivityDarkBrushed",
             "ramadan" to "MainActivityRamadan",
+            "ramadan_mosque" to "MainActivityRamadanMosque",
+            "ramadan_royal" to "MainActivityRamadanRoyal",
             "eid" to "MainActivityEid",
+            "eid_crescent" to "MainActivityEidCrescent",
+            "eid_gifts" to "MainActivityEidGifts",
             "black_friday" to "MainActivityBlackFriday",
             "white_friday" to "MainActivityWhiteFriday",
+            "vip_sale" to "MainActivityVipSale",
+            "flash_sale" to "MainActivityFlashSale",
+            "white_sale" to "MainActivityWhiteSale",
+            "white_sale_ribbon" to "MainActivityWhiteSaleRibbon",
             "winter" to "MainActivityWinter",
             "summer" to "MainActivitySummer",
             "spring" to "MainActivitySpring",
             "new_year" to "MainActivityNewYear",
             "back_to_school" to "MainActivityBackToSchool",
-            "vip_sale" to "MainActivityVipSale",
         )
         val allAliases = aliasMap.values.toList() + "MainActivityWomen"
         val normalizedKey = if (aliasMap.containsKey(iconKey)) iconKey else "default"

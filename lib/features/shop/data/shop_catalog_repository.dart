@@ -21,6 +21,7 @@ import '../../../core/search/visual_search_service.dart';
 import '../../../core/utils/map_utils.dart';
 import '../../admin/domain/models/catalog_models.dart';
 import '../../admin/domain/models/revenue_models.dart';
+import '../../customer/domain/models/customer_product.dart' show ProductReview;
 import '../domain/models/shop.dart';
 import '../domain/models/shop_product.dart';
 
@@ -33,10 +34,10 @@ class ShopCatalogRepository {
   final AppMemoryCache _cache = AppMemoryCache.instance;
 
   static const _productListSelect =
-      'id, shop_id, category_id, name, price, original_price, discount_amount, discount_percent, offer_title, offer_starts_at, offer_ends_at, status, created_at, updated_at, categories(name), product_variants(id, product_id, color, size, stock, is_active), product_images(id, product_id, file_path, kind, sort_order)';
+      'id, shop_id, category_id, name, name_en, price, original_price, discount_amount, discount_percent, offer_title, offer_title_en, offer_starts_at, offer_ends_at, status, catalog_rating_avg, catalog_rating_count, created_at, updated_at, categories(name, name_en), product_variants(id, product_id, color, size, stock, is_active), product_images(id, product_id, file_path, kind, sort_order)';
 
   static const _productDetailSelect =
-      'id, shop_id, category_id, name, description, details, price, original_price, discount_amount, discount_percent, offer_title, offer_starts_at, offer_ends_at, status, created_at, updated_at, categories(name), product_variants(id, product_id, color, size, stock, is_active), product_images(id, product_id, file_path, kind, sort_order)';
+      'id, shop_id, category_id, name, name_en, description, description_en, details, price, original_price, discount_amount, discount_percent, offer_title, offer_title_en, offer_starts_at, offer_ends_at, status, catalog_rating_avg, catalog_rating_count, created_at, updated_at, categories(name, name_en), product_variants(id, product_id, color, size, stock, is_active), product_images(id, product_id, file_path, kind, sort_order)';
 
   DateTime? _shopRpcUnavailableUntil;
 
@@ -96,8 +97,17 @@ class ShopCatalogRepository {
       ProductSortOption.priceAsc => 'price_asc',
       ProductSortOption.priceDesc => 'price_desc',
       ProductSortOption.nameAsc => 'name_asc',
+      ProductSortOption.topRated => 'rating_desc',
+      ProductSortOption.mostLiked => 'likes_desc',
       _ => 'newest',
     };
+  }
+
+  bool _isUnsupportedSortError(Object error) {
+    if (error is PostgrestException && error.code == '22023') {
+      return error.message.toLowerCase().contains('unsupported shop sort');
+    }
+    return error.toString().toLowerCase().contains('unsupported shop sort');
   }
 
   bool _isStatementTimeoutError(Object error) {
@@ -615,6 +625,9 @@ class ShopCatalogRepository {
             _shopRpcUnavailableUntil = DateTime.now().add(
               const Duration(minutes: 10),
             );
+          } else if (_isUnsupportedSortError(e) && cursor == null) {
+            // Gracefully fall through to direct table query when migration 062
+            // (rating_desc / likes_desc) has not been applied yet.
           } else {
             readFallback.capture(e);
             if (_isNetworkError(e)) {
@@ -711,6 +724,11 @@ class ShopCatalogRepository {
           ProductSortOption.nameAsc =>
             query
                 .order('name', ascending: true)
+                .order('updated_at', ascending: false),
+          ProductSortOption.topRated =>
+            query
+                .order('catalog_rating_count', ascending: false)
+                .order('catalog_rating_avg', ascending: false)
                 .order('updated_at', ascending: false),
           _ => query.order('updated_at', ascending: false),
         };
@@ -815,6 +833,58 @@ class ShopCatalogRepository {
         }
       }
       return readFallback.require(await _localDb.getShopProductById(productId));
+    });
+  }
+
+  /// Fetches customer reviews for a specific product owned by this shop so
+  /// the merchant can inspect ratings & written customer feedback directly.
+  Future<List<ProductReview>> fetchProductReviews(
+    String productId, {
+    bool forceRefresh = false,
+  }) async {
+    return retryCatalogRead(() async {
+      final readFallback = ReadFallback();
+      final cacheKey = 'shop:product_reviews:$productId';
+      if (!forceRefresh) {
+        final cached = _cache.getFresh<List<ProductReview>>(cacheKey);
+        if (cached != null) return cached;
+      }
+      try {
+        return await _cache.fetchCached<List<ProductReview>>(
+          cacheKey,
+          ttl: const Duration(minutes: 2),
+          forceRefresh: forceRefresh,
+          loader: () async {
+            final rows = await _client
+                .from('product_reviews')
+                .select('''
+                  id, product_id, customer_id, rating, comment, created_at,
+                  profiles:customer_id(full_name)
+                ''')
+                .eq('product_id', productId)
+                .order('created_at', ascending: false);
+
+            final reviews = (rows as List).map((row) {
+              final map = asStringMap(row);
+              final profile = row['profiles'] is Map
+                  ? asStringMap(row['profiles'])
+                  : null;
+              map['customer_name'] = profile?['full_name'] ?? 'عميل';
+              return ProductReview.fromMap(map);
+            }).toList();
+
+            NetworkMonitorService.instance.reportNetworkSuccess();
+            unawaited(_localDb.saveProductReviews(productId, reviews));
+            return reviews;
+          },
+        );
+      } catch (e) {
+        readFallback.capture(e);
+        if (_isNetworkError(e)) {
+          NetworkMonitorService.instance.reportNetworkFailure();
+        }
+      }
+      return readFallback.require(await _localDb.getProductReviews(productId));
     });
   }
 

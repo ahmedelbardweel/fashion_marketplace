@@ -89,6 +89,15 @@
                     android:scheme="inshow"
                     android:host="p" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="yjuuvsjhpoghqlndclpr.supabase.co"
+                    android:pathPrefix="/functions/v1/product-share" />
+            </intent-filter>
         </activity>
         <activity-alias
             android:name=".MainActivityMen"
@@ -252,6 +261,123 @@
             android:exported="true"
             android:icon="@mipmap/ic_launcher_vip_sale"
             android:roundIcon="@mipmap/ic_launcher_vip_sale_round"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".MainActivityDarkSatin"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_dark_satin"
+            android:roundIcon="@mipmap/ic_launcher_dark_satin_round"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".MainActivityDarkBrushed"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_dark_brushed"
+            android:roundIcon="@mipmap/ic_launcher_dark_brushed_round"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".MainActivityRamadanMosque"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_ramadan_mosque"
+            android:roundIcon="@mipmap/ic_launcher_ramadan_mosque_round"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".MainActivityRamadanRoyal"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_ramadan_royal"
+            android:roundIcon="@mipmap/ic_launcher_ramadan_royal_round"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".MainActivityEidCrescent"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_eid_crescent"
+            android:roundIcon="@mipmap/ic_launcher_eid_crescent_round"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".MainActivityEidGifts"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_eid_gifts"
+            android:roundIcon="@mipmap/ic_launcher_eid_gifts_round"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".MainActivityFlashSale"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_flash_sale"
+            android:roundIcon="@mipmap/ic_launcher_flash_sale_round"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".MainActivityWhiteSale"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_white_sale"
+            android:roundIcon="@mipmap/ic_launcher_white_sale_round"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".MainActivityWhiteSaleRibbon"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_white_sale_ribbon"
+            android:roundIcon="@mipmap/ic_launcher_white_sale_ribbon_round"
             android:label="@string/app_name"
             android:targetActivity=".MainActivity">
             <intent-filter>

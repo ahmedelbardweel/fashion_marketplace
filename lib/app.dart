@@ -309,8 +309,8 @@ class _FashionMarketplaceAppState extends ConsumerState<FashionMarketplaceApp>
     AppLang.isEn = locale.languageCode == 'en';
 
     return MaterialApp.router(
-      title: 'Inshow',
-      onGenerateTitle: (_) => 'Inshow',
+      title: 'INSHOW',
+      onGenerateTitle: (_) => 'INSHOW',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,

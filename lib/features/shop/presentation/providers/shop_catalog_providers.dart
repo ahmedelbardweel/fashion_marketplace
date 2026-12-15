@@ -13,6 +13,7 @@ import '../../../admin/domain/models/catalog_models.dart';
 import '../../../admin/domain/models/revenue_models.dart';
 import '../../../auth/domain/models/user_role.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
+import '../../../customer/domain/models/customer_product.dart' show ProductReview;
 import '../../../customer/presentation/providers/customer_providers.dart';
 import '../../data/shop_catalog_repository.dart';
 import '../../data/shop_storage_repository.dart';
@@ -58,6 +59,16 @@ final shopCategoriesProvider =
       ref.recoverReadOnReconnect();
       if (!_isShop(ref)) return const [];
       return ref.watch(shopCatalogRepositoryProvider).fetchActiveCategories();
+    });
+
+final shopProductReviewsProvider = FutureProvider.autoDispose
+    .family<List<ProductReview>, String>((ref, productId) async {
+      ref.watch(authControllerProvider.select((state) => state.user?.id));
+      ref.recoverReadOnReconnect();
+      if (!_isShop(ref) || productId.trim().isEmpty) return const [];
+      return ref
+          .watch(shopCatalogRepositoryProvider)
+          .fetchProductReviews(productId);
     });
 
 final shopProductFilterProvider = StateProvider<ShopProductFilterState>((ref) {

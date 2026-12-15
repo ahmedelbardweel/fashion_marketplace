@@ -23,6 +23,10 @@ class AutoTranslateService {
   static final RegExp _arabicRegex = RegExp(r'[\u0600-\u06FF]');
   static final RegExp _multiSpaceRegex = RegExp(r'\s+');
   static final RegExp _latinWordRegex = RegExp(r"[A-Za-z0-9]+('[A-Za-z]+)?");
+  static final RegExp _trailingCodeRegex = RegExp(r'\s*(#\d+)$');
+  static final RegExp _seededDescRegex = RegExp(
+    r'^منتج اختبار ضغط رقم\s+(\d+)\s+بخامة عالية الجودة\.?$',
+  );
 
   static final GoogleTranslator _googleTranslator = GoogleTranslator();
   static final Map<String, String> _cache = <String, String>{};
@@ -178,8 +182,25 @@ class AutoTranslateService {
 
   static String? _lookupGlossary(String raw) {
     final key = raw.trim().replaceAll(_multiSpaceRegex, ' ');
+    if (key.isEmpty) return null;
+
     final direct = _fashionGlossary[key];
     if (direct != null) return direct;
+
+    final seededMatch = _seededDescRegex.firstMatch(key);
+    if (seededMatch != null) {
+      return 'High-quality fashion item #${seededMatch.group(1)}.';
+    }
+
+    // Preserve trailing item number suffixes like "تيشيرت قطن فاخر #56"
+    final codeMatch = _trailingCodeRegex.firstMatch(key);
+    if (codeMatch != null) {
+      final base = key.substring(0, codeMatch.start).trim();
+      final suffix = codeMatch.group(1)!;
+      final baseHit = _lookupGlossary(base);
+      if (baseHit != null) return '$baseHit $suffix';
+    }
+
     // Also support comma/slash separated short color/material lists e.g. "أسود، أبيض"
     if (key.contains('،') || key.contains(',')) {
       final parts = key
@@ -195,6 +216,44 @@ class AutoTranslateService {
           mapped.add(hit);
         }
         return mapped.join(', ');
+      }
+    }
+
+    // Clean word/phrase fallback for short Arabic fashion titles (e.g. "جاكيت جلد أسود")
+    final words = key.split(' ');
+    if (words.length >= 2 && words.length <= 5) {
+      final translated = <String>[];
+      var i = 0;
+      var allMatched = true;
+      while (i < words.length) {
+        if (i + 1 < words.length) {
+          final pairHit = _fashionGlossary['${words[i]} ${words[i + 1]}'];
+          if (pairHit != null) {
+            translated.add(pairHit);
+            i += 2;
+            continue;
+          }
+        }
+        final word = words[i];
+        final hit = _fashionGlossary[word];
+        if (hit != null) {
+          translated.add(hit);
+        } else if (!hasArabic(word)) {
+          translated.add(word);
+        } else {
+          allMatched = false;
+          break;
+        }
+        i += 1;
+      }
+      if (allMatched && translated.isNotEmpty) {
+        // Arabic puts noun first and adjectives after ("جاكيت جلد أسود") -> English flips modifiers before noun.
+        if (translated.length >= 2 && _fashionGlossary.containsKey(words.first)) {
+          final head = translated.first;
+          final modifiers = translated.sublist(1);
+          return '${modifiers.join(' ')} $head';
+        }
+        return translated.join(' ');
       }
     }
     return null;
@@ -232,7 +291,32 @@ class AutoTranslateService {
     'ملابس محجبات': 'Modest Fashion',
     'أزياء محجبات': 'Modest Fashion',
 
-    // --- Garments ---
+    // --- Garments & Curated Product Titles ---
+    'هودي قطن أوفرسايز': 'Oversized Cotton Hoodie',
+    'قميص كاجوال كلاسيك': 'Classic Casual Shirt',
+    'بنطلون جينز عصري': 'Modern Denim Jeans',
+    'جاكيت شتوي مبطن': 'Padded Winter Jacket',
+    'فستان سهرة أنيق': 'Elegant Evening Dress',
+    'حقيبة ظهر عملية': 'Everyday Utility Backpack',
+    'حذاء رياضي مريح': 'Comfort Running Sneakers',
+    'تيشيرت قطن فاخر': 'Premium Cotton T-Shirt',
+    'طقم بيجامة ناعم': 'Soft Loungewear Set',
+    'معطف ترنش كلاسيك': 'Classic Trench Coat',
+    'عباية مطرزة فاخرة': 'Embroidered Luxury Abaya',
+    'سويت شيرت رياضي': 'Athletic Crew Sweatshirt',
+    'حقيبة يد جلدية': 'Leather Top-Handle Bag',
+    'ساعة يد أنيقة': 'Minimalist Dress Watch',
+    'بنطلون كارغو عملي': 'Relaxed Cargo Trousers',
+    'بلوزة صيفية خفيفة': 'Light Summer Blouse',
+    'حقيبة ظهر': 'Backpack',
+    'حقيبة يد': 'Handbag',
+    'حقيبة': 'Bag',
+    'ساعة يد': 'Watch',
+    'حذاء رياضي': 'Running Sneakers',
+    'حذاء': 'Shoes',
+    'طقم بيجامة': 'Pajama Set',
+    'معطف ترنش': 'Trench Coat',
+    'بنطلون كارغو': 'Cargo Trousers',
     'فستان': 'Dress',
     'فساتين': 'Dresses',
     'فستان سهرة': 'Evening Dress',
@@ -285,11 +369,47 @@ class AutoTranslateService {
     'بوت': 'Boots',
     'كعب عالي': 'High Heels',
 
+    // --- Style & Fit Adjectives ---
+    'فاخر': 'Premium',
+    'فاخرة': 'Luxury',
+    'أنيق': 'Elegant',
+    'أنيقة': 'Elegant',
+    'عصري': 'Modern',
+    'عصرية': 'Modern',
+    'كلاسيك': 'Classic',
+    'كاجوال': 'Casual',
+    'أوفرسايز': 'Oversized',
+    'شتوي': 'Winter',
+    'شتوية': 'Winter',
+    'صيفي': 'Summer',
+    'صيفية': 'Summer',
+    'مبطن': 'Padded',
+    'مبطنة': 'Padded',
+    'مريح': 'Comfort',
+    'مريحة': 'Comfort',
+    'ناعم': 'Soft',
+    'ناعمة': 'Soft',
+    'عملي': 'Utility',
+    'عملية': 'Utility',
+    'خفيف': 'Light',
+    'خفيفة': 'Light',
+    'مطرز': 'Embroidered',
+    'مطرزة': 'Embroidered',
+    'رياضي': 'Athletic',
+    'رياضية': 'Athletic',
+    'جلدي': 'Leather',
+    'جلدية': 'Leather',
+
     // --- Fabrics & Materials ---
     'قطن': 'Cotton',
     'قطن طبيعي': '100% Natural Cotton',
     'قطن 100%': '100% Cotton',
     'كتان': 'Linen',
+    'كتان طبيعي': 'Natural Linen',
+    'جينز فاخر': 'Premium Denim',
+    'صوف ناعم': 'Soft Wool',
+    'بوليستر رياضي': 'Athletic Polyester',
+    'جلد صناعي فاخر': 'Premium Faux Leather',
     'حرير': 'Silk',
     'ستان': 'Satin',
     'ساتان': 'Satin',

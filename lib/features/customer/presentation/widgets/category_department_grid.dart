@@ -10,60 +10,73 @@ class CategoryDepartmentGrid extends StatelessWidget {
     super.key,
     required this.categories,
     required this.onSelected,
+    this.compact = false,
+    this.inAppBar = false,
+    this.scrollController,
   });
   final List<CatalogCategory> categories;
   final ValueChanged<CatalogCategory> onSelected;
+  final bool compact;
+  final bool inAppBar;
+  final ScrollController? scrollController;
 
   @override
   Widget build(BuildContext context) {
     final roots = categories.where((c) => c.parentId == null).toList();
     if (roots.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.xs, bottom: AppSpacing.md),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final availableWidth =
-              (constraints.maxWidth - (AppSpacing.pageGutter * 2)).clamp(
-                0.0,
-                double.infinity,
-              );
-          const gap = HomeDesign.departmentGridGap;
-          final computedWidth =
-              (availableWidth - ((roots.length - 1) * gap)) / roots.length;
-          final needsScroll = computedWidth < HomeDesign.departmentSquareSize;
-          final sixSlotWidth =
-              ((availableWidth - (5 * gap)) / 6).clamp(
-                HomeDesign.departmentSquareSize,
-                68.0,
-              );
-          final tileWidth = needsScroll ? sixSlotWidth : computedWidth;
-          const tileHeight = 46.0;
+    return RepaintBoundary(
+      child: Padding(
+        padding: inAppBar
+            ? const EdgeInsets.only(top: 6, bottom: 2)
+            : compact
+            ? const EdgeInsets.only(top: 4, bottom: 2)
+            : const EdgeInsets.only(top: AppSpacing.xs, bottom: AppSpacing.md),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final availableWidth =
+                (constraints.maxWidth - (AppSpacing.pageGutter * 2)).clamp(
+                  0.0,
+                  double.infinity,
+                );
+            const gap = HomeDesign.departmentGridGap;
+            final computedWidth =
+                (availableWidth - ((roots.length - 1) * gap)) / roots.length;
+            final needsScroll = computedWidth < HomeDesign.departmentSquareSize;
+            final sixSlotWidth =
+                ((availableWidth - (5 * gap)) / 6).clamp(
+                  HomeDesign.departmentSquareSize,
+                  68.0,
+                );
+            final tileWidth = needsScroll ? sixSlotWidth : computedWidth;
+            final tileHeight = compact ? 32.0 : 46.0;
 
-          final row = Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (var i = 0; i < roots.length; i++) ...[
-                if (i > 0) const SizedBox(width: gap),
-                _tile(
-                  context,
-                  roots[i],
-                  tileWidth: tileWidth,
-                  tileHeight: tileHeight,
-                ),
+            final row = Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var i = 0; i < roots.length; i++) ...[
+                  if (i > 0) const SizedBox(width: gap),
+                  _tile(
+                    context,
+                    roots[i],
+                    tileWidth: tileWidth,
+                    tileHeight: tileHeight,
+                  ),
+                ],
               ],
-            ],
-          );
+            );
 
-          if (!needsScroll) {
-            return Padding(padding: AppSpacing.pageHorizontal, child: row);
-          }
-          return SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: AppSpacing.pageHorizontal,
-            child: row,
-          );
-        },
+            if (!needsScroll) {
+              return Padding(padding: AppSpacing.pageHorizontal, child: row);
+            }
+            return SingleChildScrollView(
+              controller: scrollController,
+              scrollDirection: Axis.horizontal,
+              padding: AppSpacing.pageHorizontal,
+              child: row,
+            );
+          },
+        ),
       ),
     );
   }
@@ -76,11 +89,19 @@ class CategoryDepartmentGrid extends StatelessWidget {
   }) {
     final isSkeleton = AppSkeleton.isActive(context);
     final label = category.localizedName;
+    final useLightAppBar = inAppBar && !AppColors.isDark;
+    final tileBg = useLightAppBar ? AppPalette.gray100 : AppColors.surfaceAlt;
+    final tileBorder = useLightAppBar ? AppPalette.gray200 : AppColors.border;
+    final iconColor = useLightAppBar ? AppPalette.gray900 : AppColors.primary;
+    final textColor = useLightAppBar ? AppPalette.gray900 : AppColors.text;
+    final radius = compact ? 10.0 : HomeDesign.departmentCornerRadius;
+    final iconSize = compact ? 20.0 : HomeDesign.departmentIconSize;
+
     final labelStyle = TextStyle(
-      fontSize: HomeDesign.departmentLabelSize,
+      fontSize: compact ? 10.5 : HomeDesign.departmentLabelSize,
       fontWeight: FontWeight.w700,
-      height: 1.2,
-      color: AppColors.text,
+      height: 1.15,
+      color: textColor,
     );
     final labelWidget = SizedBox(
       width: tileWidth,
@@ -99,9 +120,7 @@ class CategoryDepartmentGrid extends StatelessWidget {
       child: Semantics(
         button: true,
         child: InkWell(
-          borderRadius: BorderRadius.circular(
-            HomeDesign.departmentCornerRadius,
-          ),
+          borderRadius: BorderRadius.circular(radius),
           onTap: AppHaptics.action(() => onSelected(category)),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -110,35 +129,31 @@ class CategoryDepartmentGrid extends StatelessWidget {
                   ? Bone(
                       width: tileWidth,
                       height: tileHeight,
-                      borderRadius: BorderRadius.circular(
-                        HomeDesign.departmentCornerRadius,
-                      ),
+                      borderRadius: BorderRadius.circular(radius),
                     )
                   : Container(
                       width: tileWidth,
                       height: tileHeight,
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(
-                          HomeDesign.departmentCornerRadius,
-                        ),
-                        color: AppColors.surfaceAlt,
-                        border: Border.all(color: AppColors.border),
+                        borderRadius: BorderRadius.circular(radius),
+                        color: tileBg,
+                        border: Border.all(color: tileBorder),
                       ),
                       child: Center(
                         child: SizedBox(
-                          width: HomeDesign.departmentIconSize,
-                          height: HomeDesign.departmentIconSize,
+                          width: iconSize,
+                          height: iconSize,
                           child: CustomPaint(
                             painter: _DepartmentIcon(
                               category.iconKey ?? '',
-                              AppColors.primary,
-                              AppColors.surfaceAlt,
+                              iconColor,
+                              tileBg,
                             ),
                           ),
                         ),
                       ),
                     ),
-              const SizedBox(height: AppSpacing.xs),
+              SizedBox(height: compact ? 3 : AppSpacing.xs),
               labelWidget,
             ],
           ),

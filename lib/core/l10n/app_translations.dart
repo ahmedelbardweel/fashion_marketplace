@@ -3470,6 +3470,26 @@ class AppLang {
     'لجميع المستخدمين بنجاح': 'for all users successfully',
     'تاريخ النهاية يجب أن يكون بعد تاريخ البداية':
         'End date must be after start date',
+    'الأكثر إعجاباً': 'Most Liked',
+    'تقييمات العملاء': 'Customer Reviews',
+    'عرض تقييمات العملاء': 'View Customer Reviews',
+    'أداء المنتج وتفاعل العملاء': 'Product Performance & Engagement',
+    'إعجاب': 'Like',
+    'إعجابات': 'Likes',
+    'لا توجد تقييمات لهذا المنتج بعد': 'No customer reviews for this product yet',
+    'سيظهر هنا رأي العملاء فور تقييم هذا المنتج':
+        'Customer feedback will appear here once shoppers review this item',
+    'تقييم واحد': '1 Review',
+    'بدون تقييم': 'Unrated',
+    'نسخ الرابط': 'Copy Link',
+    'تم نسخ الرابط': 'Link copied',
+    'تم النسخ': 'Copied',
+    'تيليجرام': 'Telegram',
+    'رسالة SMS': 'SMS',
+    'نسخ التفاصيل': 'Copy Details',
+    'تم نسخ تفاصيل المنتج': 'Product details copied',
+    'مشاركة بالصورة': 'Share Photo',
+    'مشاركة عبر تطبيق آخر': 'Share via Another App',
   };
 }
 

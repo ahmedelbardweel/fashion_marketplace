@@ -227,16 +227,25 @@ import MediaPipeTasksVision
           ?? "default"
         let iconMap: [String: String] = [
           "dark": "AppIconDark",
+          "dark_satin": "AppIconDarkSatin",
+          "dark_brushed": "AppIconDarkBrushed",
           "ramadan": "AppIconRamadan",
+          "ramadan_mosque": "AppIconRamadanMosque",
+          "ramadan_royal": "AppIconRamadanRoyal",
           "eid": "AppIconEid",
+          "eid_crescent": "AppIconEidCrescent",
+          "eid_gifts": "AppIconEidGifts",
           "black_friday": "AppIconBlackFriday",
           "white_friday": "AppIconWhiteFriday",
+          "vip_sale": "AppIconVipSale",
+          "flash_sale": "AppIconFlashSale",
+          "white_sale": "AppIconWhiteSale",
+          "white_sale_ribbon": "AppIconWhiteSaleRibbon",
           "winter": "AppIconWinter",
           "summer": "AppIconSummer",
           "spring": "AppIconSpring",
           "new_year": "AppIconNewYear",
           "back_to_school": "AppIconBackToSchool",
-          "vip_sale": "AppIconVipSale",
         ]
         let targetName: String? = iconMap[iconKey]
         DispatchQueue.main.async {

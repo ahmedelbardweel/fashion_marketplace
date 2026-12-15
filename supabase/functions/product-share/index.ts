@@ -124,6 +124,26 @@ Deno.serve(async (req: Request) => {
   const isIos = /iphone|ipad|ipod/i.test(ua);
   const isAndroid = /android/i.test(ua);
 
+  const deepLink = productId
+    ? `inshow://product/${encodeURIComponent(productId)}`
+    : 'inshow://product';
+
+  // For real mobile browsers (not social preview crawlers), return a direct
+  // HTTP 302 redirect to the app deep link. Supabase Edge Functions sandbox
+  // HTML/JS on *.supabase.co, so a server-side 302 redirect is the reliable
+  // way to launch the Inshow app immediately on Android & iOS without showing
+  // raw text/JSON or getting blocked by CSP.
+  if (!isBot && productId && (isAndroid || isIos)) {
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: deepLink,
+        'Cache-Control': 'no-store',
+        'Access-Control-Allow-Origin': '*',
+      },
+    });
+  }
+
   const product = productId ? await fetchProduct(productId) : null;
 
   const title = (isEn ? product?.name_en || product?.name : product?.name || product?.name_en)?.trim() ||
@@ -162,10 +182,6 @@ Deno.serve(async (req: Request) => {
   const ogDescription =
     descParts.join(' · ') ||
     (isEn ? 'Shop this item on the Inshow app.' : 'تصفّح هذا المنتج واطلبه مباشرة عبر تطبيق Inshow.');
-
-  const deepLink = productId
-    ? `inshow://product/${encodeURIComponent(productId)}`
-    : 'inshow://product';
 
   const preferredStoreUrl = isIos
     ? APP_STORE_URL || PLAY_STORE_URL

@@ -23,6 +23,9 @@ class ShopProduct {
     this.variants = const [],
     this.images = const [],
     this.details = const {},
+    this.ratingAvg = 0.0,
+    this.ratingCount = 0,
+    this.favoritesCount = 0,
   });
 
   final String id;
@@ -46,6 +49,12 @@ class ShopProduct {
   final String? descriptionEn;
   final String? offerTitleEn;
   final String? categoryNameEn;
+  final double ratingAvg;
+  final int ratingCount;
+  final int favoritesCount;
+
+  bool get hasRatings => ratingCount > 0;
+  double get displayRating => hasRatings ? ratingAvg.clamp(0.0, 5.0) : 0.0;
 
   String get localizedName =>
       AutoTranslateService.localizedText(ar: name, en: nameEn);
@@ -223,6 +232,18 @@ class ShopProduct {
       offerTitleEn:
           (map['offer_title_en'] as String?)?.trim() ??
           (detailsMap['offer_title_en'] as String?)?.trim(),
+      ratingAvg:
+          (map['catalog_rating_avg'] as num?)?.toDouble() ??
+          (map['rating_avg'] as num?)?.toDouble() ??
+          0.0,
+      ratingCount:
+          (map['catalog_rating_count'] as num?)?.toInt() ??
+          (map['rating_count'] as num?)?.toInt() ??
+          0,
+      favoritesCount:
+          (map['favorites_count'] as num?)?.toInt() ??
+          (detailsMap['_favorites_count'] as num?)?.toInt() ??
+          0,
       variants: variantsRaw is List
           ? variantsRaw
                 .map(

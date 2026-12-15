@@ -1,15 +1,24 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#F2F4F5</color>
-    <color name="ic_launcher_bg_dark">#0F0F11</color>
-    <color name="ic_launcher_bg_ramadan">#17181C</color>
-    <color name="ic_launcher_bg_eid">#EBEDEF</color>
-    <color name="ic_launcher_bg_black_friday">#151616</color>
-    <color name="ic_launcher_bg_white_friday">#F2F2F3</color>
+    <color name="ic_launcher_bg_dark">#07060A</color>
+    <color name="ic_launcher_bg_dark_satin">#07080A</color>
+    <color name="ic_launcher_bg_dark_brushed">#040407</color>
+    <color name="ic_launcher_bg_ramadan">#090E1D</color>
+    <color name="ic_launcher_bg_ramadan_mosque">#040B1E</color>
+    <color name="ic_launcher_bg_ramadan_royal">#050A16</color>
+    <color name="ic_launcher_bg_eid">#CCA784</color>
+    <color name="ic_launcher_bg_eid_crescent">#CEAD90</color>
+    <color name="ic_launcher_bg_eid_gifts">#D4B090</color>
+    <color name="ic_launcher_bg_black_friday">#220505</color>
+    <color name="ic_launcher_bg_white_friday">#ECECED</color>
+    <color name="ic_launcher_bg_vip_sale">#1D0101</color>
+    <color name="ic_launcher_bg_flash_sale">#240102</color>
+    <color name="ic_launcher_bg_white_sale">#F4F4F5</color>
+    <color name="ic_launcher_bg_white_sale_ribbon">#EDEDF1</color>
     <color name="ic_launcher_bg_winter">#16181C</color>
     <color name="ic_launcher_bg_summer">#E6E6EA</color>
     <color name="ic_launcher_bg_spring">#F2F3F5</color>
     <color name="ic_launcher_bg_new_year">#0D0E11</color>
     <color name="ic_launcher_bg_back_to_school">#F1F3F5</color>
-    <color name="ic_launcher_bg_vip_sale">#151517</color>
 </resources>

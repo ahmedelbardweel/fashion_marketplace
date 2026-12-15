@@ -1172,6 +1172,24 @@ class LocalDatabase {
           mergedDetails['offer_ends_at'] =
               pItem.offerEndsAt!.toUtc().toIso8601String();
         }
+        if (pItem.nameEn != null && pItem.nameEn!.trim().isNotEmpty) {
+          mergedDetails['_name_en'] = pItem.nameEn!.trim();
+        }
+        if (pItem.descriptionEn != null &&
+            pItem.descriptionEn!.trim().isNotEmpty) {
+          mergedDetails['description_en'] = pItem.descriptionEn!.trim();
+        }
+        if (pItem.shopNameEn != null && pItem.shopNameEn!.trim().isNotEmpty) {
+          mergedDetails['_shop_name_en'] = pItem.shopNameEn!.trim();
+        }
+        if (pItem.categoryNameEn != null &&
+            pItem.categoryNameEn!.trim().isNotEmpty) {
+          mergedDetails['_category_name_en'] = pItem.categoryNameEn!.trim();
+        }
+        if (pItem.offerTitleEn != null &&
+            pItem.offerTitleEn!.trim().isNotEmpty) {
+          mergedDetails['offer_title_en'] = pItem.offerTitleEn!.trim();
+        }
         batch.insert(
           'products',
           {
@@ -1379,6 +1397,24 @@ class LocalDatabase {
           mergedDetails['offer_ends_at'] =
               pItem.offerEndsAt!.toUtc().toIso8601String();
         }
+        if (pItem.nameEn != null && pItem.nameEn!.trim().isNotEmpty) {
+          mergedDetails['_name_en'] = pItem.nameEn!.trim();
+        }
+        if (pItem.descriptionEn != null &&
+            pItem.descriptionEn!.trim().isNotEmpty) {
+          mergedDetails['description_en'] = pItem.descriptionEn!.trim();
+        }
+        if (pItem.shopNameEn != null && pItem.shopNameEn!.trim().isNotEmpty) {
+          mergedDetails['_shop_name_en'] = pItem.shopNameEn!.trim();
+        }
+        if (pItem.categoryNameEn != null &&
+            pItem.categoryNameEn!.trim().isNotEmpty) {
+          mergedDetails['_category_name_en'] = pItem.categoryNameEn!.trim();
+        }
+        if (pItem.offerTitleEn != null &&
+            pItem.offerTitleEn!.trim().isNotEmpty) {
+          mergedDetails['offer_title_en'] = pItem.offerTitleEn!.trim();
+        }
         if (isLite) {
           mergedDetails['_lite_total_stock'] = pItem.totalStock;
           if (pItem.availableColors.isNotEmpty) {
@@ -1486,6 +1522,24 @@ class LocalDatabase {
       final nowIso = DateTime.now().toIso8601String();
 
       for (final pItem in products) {
+        final shopDetails = Map<String, dynamic>.from(pItem.details);
+        if (pItem.nameEn != null && pItem.nameEn!.trim().isNotEmpty) {
+          shopDetails['_name_en'] = pItem.nameEn!.trim();
+        }
+        if (pItem.descriptionEn != null &&
+            pItem.descriptionEn!.trim().isNotEmpty) {
+          shopDetails['description_en'] = pItem.descriptionEn!.trim();
+        }
+        if (pItem.categoryNameEn != null &&
+            pItem.categoryNameEn!.trim().isNotEmpty) {
+          shopDetails['_category_name_en'] = pItem.categoryNameEn!.trim();
+        }
+        if (pItem.offerTitleEn != null &&
+            pItem.offerTitleEn!.trim().isNotEmpty) {
+          shopDetails['offer_title_en'] = pItem.offerTitleEn!.trim();
+        }
+        shopDetails['_favorites_count'] = pItem.favoritesCount;
+
         batch.insert(
           'products',
           {
@@ -1496,9 +1550,11 @@ class LocalDatabase {
             'category_name': pItem.categoryName,
             'name': pItem.name,
             'description': pItem.description,
-            'details_json': jsonEncode(pItem.details),
+            'details_json': jsonEncode(shopDetails),
             'price': pItem.price,
             'status': pItem.status,
+            'rating_avg': pItem.ratingAvg,
+            'rating_count': pItem.ratingCount,
             'created_at': nowIso,
             'updated_at': nowIso,
           },
@@ -1837,10 +1893,15 @@ class LocalDatabase {
             'id': pid,
             'shop_id': row['shop_id']?.toString() ?? '',
             'shop_name': row['shop_name']?.toString() ?? 'متجر',
+            'shop_name_en': details['_shop_name_en']?.toString(),
             'category_id': row['category_id']?.toString(),
             'category_name': row['category_name']?.toString(),
+            'category_name_en': details['_category_name_en']?.toString(),
             'name': row['name']?.toString() ?? '',
+            'name_en': details['_name_en']?.toString(),
             'description': row['description']?.toString(),
+            'description_en': details['description_en']?.toString(),
+            'offer_title_en': details['offer_title_en']?.toString(),
             'details': details,
             'price': (row['price'] as num?)?.toDouble() ?? 0.0,
             'status': row['status']?.toString() ?? 'published',
@@ -1908,6 +1969,8 @@ class LocalDatabase {
       ProductSortOption.priceAsc => 'price ASC, updated_at DESC',
       ProductSortOption.priceDesc => 'price DESC, updated_at DESC',
       ProductSortOption.nameAsc => 'name ASC, updated_at DESC',
+      ProductSortOption.topRated =>
+        'CASE WHEN rating_count > 0 THEN rating_avg ELSE 0 END DESC, rating_count DESC, updated_at DESC',
       _ => 'updated_at DESC',
     };
 
@@ -2040,11 +2103,18 @@ class LocalDatabase {
         id: pid,
         shopId: row['shop_id']?.toString() ?? '',
         name: row['name']?.toString() ?? '',
+        nameEn: details['_name_en']?.toString(),
         description: row['description']?.toString(),
+        descriptionEn: details['description_en']?.toString(),
+        offerTitleEn: details['offer_title_en']?.toString(),
         price: (row['price'] as num?)?.toDouble() ?? 0.0,
         status: row['status']?.toString() ?? 'draft',
         categoryId: row['category_id']?.toString(),
         categoryName: row['category_name']?.toString(),
+        categoryNameEn: details['_category_name_en']?.toString(),
+        ratingAvg: (row['rating_avg'] as num?)?.toDouble() ?? 0.0,
+        ratingCount: (row['rating_count'] as num?)?.toInt() ?? 0,
+        favoritesCount: (details['_favorites_count'] as num?)?.toInt() ?? 0,
         variants: variantsByProduct[pid] ?? const [],
         images: imagesByProduct[pid] ?? const [],
         details: details,
@@ -2091,6 +2161,8 @@ class LocalDatabase {
       ProductSortOption.priceAsc => 'price ASC, updated_at DESC',
       ProductSortOption.priceDesc => 'price DESC, updated_at DESC',
       ProductSortOption.nameAsc => 'name ASC, updated_at DESC',
+      ProductSortOption.topRated =>
+        'CASE WHEN rating_count > 0 THEN rating_avg ELSE 0 END DESC, rating_count DESC, updated_at DESC',
       _ => 'updated_at DESC',
     };
 
