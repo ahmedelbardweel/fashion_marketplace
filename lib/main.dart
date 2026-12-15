@@ -8,7 +8,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import 'app.dart';
-import 'core/ai/assistant_button.dart';
 import 'config/supabase_config.dart';
 import 'core/network/network_guard.dart';
 import 'core/notifications/push_notification_service.dart';
@@ -127,5 +126,4 @@ Future<void> _bootstrapBackgroundServices() async {
         .timeout(const Duration(seconds: 6), onTimeout: () {})
         .catchError((_) {}),
   );
-  unawaited(AssistantLauncher.cleanupLegacyDownload());
 }

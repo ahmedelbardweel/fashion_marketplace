@@ -795,6 +795,7 @@ class _PinnedResultsShelf extends StatelessWidget {
             SizedBox(
               height: 254,
               child: ListView.separated(
+                key: ValueKey(products.map((p) => p.id).join(',')),
                 scrollDirection: Axis.horizontal,
                 cacheExtent: 180,
                 addAutomaticKeepAlives: false,
@@ -804,12 +805,14 @@ class _PinnedResultsShelf extends StatelessWidget {
                 itemBuilder: (context, index) {
                   final product = products[index];
                   return RepaintBoundary(
+                    key: ValueKey(product.id),
                     child: SizedBox(
                       width: 174,
                       child: Stack(
                         children: [
                           Positioned.fill(
                             child: ProductGridCard(
+                              key: ValueKey('card_${product.id}'),
                               productId: product.id,
                               imageUrl: product.coverImage,
                               meta: AppFormat.price(product.effectivePrice),

@@ -3,7 +3,9 @@ package com.example.fashion_marketplace
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
 import android.media.AudioManager
+import android.media.MediaPlayer
 import android.app.ActivityManager
 import android.os.PowerManager
 import android.media.ToneGenerator
@@ -25,6 +27,30 @@ class MainActivity : FlutterActivity() {
     private var viduLiveRtc: ViduLiveRtcHandler? = null
     private var toneGenerator: ToneGenerator? = null
     private var soundExecutor: ExecutorService? = null
+    private var assistantPlayer: MediaPlayer? = null
+    private var assistantPlayResult: MethodChannel.Result? = null
+
+    private fun stopAssistantAudio(completed: Boolean) {
+        val player = assistantPlayer
+        assistantPlayer = null
+        if (player != null) {
+            try {
+                player.setOnCompletionListener(null)
+                player.setOnErrorListener(null)
+                if (player.isPlaying) player.stop()
+            } catch (_: Throwable) {}
+            try {
+                player.release()
+            } catch (_: Throwable) {}
+        }
+        val pending = assistantPlayResult
+        assistantPlayResult = null
+        if (pending != null) {
+            try {
+                pending.success(completed)
+            } catch (_: Throwable) {}
+        }
+    }
 
     private fun ensureSoundExecutor(): ExecutorService {
         val current = soundExecutor
@@ -189,6 +215,49 @@ class MainActivity : FlutterActivity() {
                 }
                 result.success(handled)
             }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fashion/assistant_audio")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "play" -> {
+                        stopAssistantAudio(false)
+                        val path = call.argument<String>("path")
+                        if (path.isNullOrBlank()) {
+                            result.success(false)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            val mp = MediaPlayer()
+                            mp.setAudioAttributes(
+                                AudioAttributes.Builder()
+                                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                    .build()
+                            )
+                            mp.setDataSource(path)
+                            mp.setOnCompletionListener {
+                                runOnUiThread { stopAssistantAudio(true) }
+                            }
+                            mp.setOnErrorListener { _, _, _ ->
+                                runOnUiThread { stopAssistantAudio(false) }
+                                true
+                            }
+                            mp.prepare()
+                            mp.start()
+                            assistantPlayer = mp
+                            assistantPlayResult = result
+                        } catch (_: Throwable) {
+                            stopAssistantAudio(false)
+                            result.success(false)
+                        }
+                    }
+                    "stop" -> {
+                        stopAssistantAudio(false)
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
     }
 
     private fun getDeviceVibrator(): Vibrator? {
@@ -333,6 +402,9 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler(null)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fashion/haptics")
             .setMethodCallHandler(null)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fashion/assistant_audio")
+            .setMethodCallHandler(null)
+        stopAssistantAudio(false)
         viduLiveRtc?.dispose()
         viduLiveRtc = null
         val exec = soundExecutor

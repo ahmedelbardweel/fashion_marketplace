@@ -10,6 +10,7 @@ import MediaPipeTasksVision
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var bodyAnalysis: BodyAnalysisHandler?
   private var viduLiveRtc: ViduLiveRtcHandler?
+  private var assistantAudioPlayer: AssistantAudioPlayer?
   private var apnsChannel: FlutterMethodChannel?
   private var apnsToken: String?
   private var savedScreenBrightness: CGFloat?
@@ -279,6 +280,28 @@ import MediaPipeTasksVision
             self?.triggerHaptic(call.method)
             result(true)
           }
+        default:
+          result(FlutterMethodNotImplemented)
+        }
+      }
+    }
+
+    if let audioRegistrar = engineBridge.pluginRegistry.registrar(forPlugin: "FashionAssistantAudio") {
+      let player = AssistantAudioPlayer()
+      assistantAudioPlayer = player
+      let audioChannel = FlutterMethodChannel(
+        name: "fashion/assistant_audio",
+        binaryMessenger: audioRegistrar.messenger()
+      )
+      audioChannel.setMethodCallHandler { call, result in
+        switch call.method {
+        case "play":
+          let args = call.arguments as? [String: Any]
+          let path = args?["path"] as? String ?? ""
+          player.play(path: path, result: result)
+        case "stop":
+          player.stop()
+          result(true)
         default:
           result(FlutterMethodNotImplemented)
         }
@@ -901,6 +924,68 @@ private final class BodyAnalysisHandler {
       } catch {
         DispatchQueue.main.async { result(FlutterError(code: "analysis_failed", message: "Body analysis unavailable", details: nil)) }
       }
+    }
+  }
+}
+
+private final class AssistantAudioPlayer: NSObject, AVAudioPlayerDelegate {
+  private var player: AVAudioPlayer?
+  private var pendingResult: FlutterResult?
+
+  func play(path: String, result: @escaping FlutterResult) {
+    DispatchQueue.main.async {
+      self.finish(completed: false)
+      guard !path.isEmpty else {
+        result(false)
+        return
+      }
+      let url = URL(fileURLWithPath: path)
+      do {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+        try? session.setActive(true)
+        let audio = try AVAudioPlayer(contentsOf: url)
+        audio.delegate = self
+        audio.prepareToPlay()
+        self.player = audio
+        self.pendingResult = result
+        if !audio.play() {
+          self.finish(completed: false)
+        }
+      } catch {
+        self.finish(completed: false)
+        result(false)
+      }
+    }
+  }
+
+  func stop() {
+    DispatchQueue.main.async {
+      self.finish(completed: false)
+    }
+  }
+
+  private func finish(completed: Bool) {
+    if let current = player {
+      current.delegate = nil
+      current.stop()
+      player = nil
+    }
+    if let pending = pendingResult {
+      pendingResult = nil
+      pending(completed)
+    }
+  }
+
+  func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+    DispatchQueue.main.async {
+      self.finish(completed: flag)
+    }
+  }
+
+  func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
+    DispatchQueue.main.async {
+      self.finish(completed: false)
     }
   }
 }

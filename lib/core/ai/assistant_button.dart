@@ -11,29 +11,18 @@ import '../theme/app_design.dart';
 import '../utils/app_haptics.dart';
 import 'assistant_chat_screen.dart';
 import 'assistant_quick_overlay.dart';
-import 'model_store.dart' as store;
 
 String _label(String ar, String en) => AppLang.isEn ? en : ar;
 
 final ValueNotifier<bool> _pickerOpen = ValueNotifier<bool>(false);
 OverlayEntry? _pickerEntry;
-bool _cleanedLegacyDownload = false;
 
 /// Shared launcher facade used by the bottom-nav assistant button and the
-/// magnetic edge pill to open Quick Talk or Deep Chat instantly (Cloud AI —
-/// zero local model downloads or progress sheets).
+/// magnetic edge pill to open Quick Talk or Deep Chat instantly (Cloud AI).
 abstract final class AssistantLauncher {
   static ValueListenable<bool> get pickerOpen => _pickerOpen;
 
   static void dismissModePicker() => _dismissModePicker();
-
-  /// One-time silent cleanup that cancels any leftover 1.28 GB background
-  /// download task enqueued by an older local-model build.
-  static Future<void> cleanupLegacyDownload() async {
-    if (kIsWeb || _cleanedLegacyDownload) return;
-    _cleanedLegacyDownload = true;
-    await store.ModelTransfer((_, _, _) {}).cancelPendingIfUnused();
-  }
 
   static Future<void> triggerTap(
     BuildContext context, {

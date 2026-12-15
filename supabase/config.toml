@@ -6,3 +6,7 @@ verify_jwt = false
 # Cloud AI assistant (verifies caller JWT explicitly via /auth/v1/user + RLS)
 [functions.assistant-chat]
 verify_jwt = false
+
+# Palestinian Arabic & English neural TTS via Gemini Flash TTS (verifies caller JWT explicitly)
+[functions.assistant-tts]
+verify_jwt = false

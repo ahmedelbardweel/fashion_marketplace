@@ -250,42 +250,6 @@ class AssistantController extends ChangeNotifier {
           await _answer(quickReply, epoch);
           return;
         }
-        // 2) Ultra-fast ~250ms direct catalog search for unambiguous product
-        //    queries (e.g. "black hoodie under 200") — skips 2 cloud roundtrips!
-        final directCloud = AssistantFastParser.tryParse(
-          request,
-          previous: lastSearch,
-          results: products.map((p) => p.name).toList(),
-          hasSelection: selected != null,
-        );
-        if (directCloud != null && directCloud.action == AssistantAction.search) {
-          state = ConversationState.searching;
-          _notify();
-          final found = await catalog.search(directCloud);
-          if (!_active(epoch)) return;
-          products = found;
-          selected = null;
-          lastSearch = directCloud;
-          final facts = AssistantReply.search(
-            found,
-            english: _replyEnglish,
-            lowStock: false,
-            askFollowUp: !directCloud.needsRanking,
-          );
-          final summary = directCloud.needsRanking
-              ? OutfitSearch(directCloud).recommendation(
-                  found,
-                  facts,
-                  _replyEnglish,
-                )
-              : facts;
-          _cloudHistory.addAll([
-            {'role': 'user', 'text': request},
-            {'role': 'model', 'text': summary},
-          ]);
-          await _answer(summary, epoch);
-          return;
-        }
         final reply = await cloud!.send(
           message: request,
           history: List<Map<String, String>>.from(_cloudHistory),
@@ -294,13 +258,16 @@ class AssistantController extends ChangeNotifier {
           english: english,
         );
         if (!_active(epoch)) return;
-        if (reply.products != null) products = reply.products!;
+        if (reply.products != null) {
+          products = List<CustomerProduct>.of(reply.products!);
+        }
         if (reply.selectedChanged) selected = reply.selected;
         if (selected != null) {
           products = products
               .map((p) => p.id == selected!.id ? selected! : p)
               .toList();
         }
+        _notify();
         // Only the model's public reply enters cloud history. Protected facts
         // appended for local speech below never go back to the free-tier model.
         _cloudHistory.addAll([
@@ -777,9 +744,25 @@ class AssistantController extends ChangeNotifier {
 
   Future<void> _answer(String text, int epoch) async {
     if (!_active(epoch)) return;
+    if (voiceEnabled && voice is DeviceAssistantVoice) {
+      if (_voiceEnglish != _replyEnglish || !_voiceAvailable) {
+        _voiceAvailable = await voice.configure(_replyEnglish);
+        _voiceEnglish = _replyEnglish;
+        if (!_active(epoch)) return;
+      }
+      // Prepare the opening voice audio BEFORE showing the reply bubble so
+      // text and speech appear together on the exact same instant (0ms gap).
+      try {
+        final firstChunk = text.length > 1200 ? text.substring(0, 1200) : text;
+        await (voice as DeviceAssistantVoice).prepareSpeech(firstChunk);
+      } catch (_) {}
+      if (!_active(epoch)) return;
+    }
     _add(ConversationMessage(text));
-    _notify();
-    if (!voiceEnabled) return;
+    if (!voiceEnabled) {
+      _notify();
+      return;
+    }
     state = ConversationState.speaking;
     _notify();
     try {

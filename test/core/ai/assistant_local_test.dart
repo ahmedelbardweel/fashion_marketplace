@@ -258,16 +258,6 @@ void main() {
       expect(model.historySeen, isEmpty);
     },
   );
-  test('guards model memory using available RAM rather than storage', () {
-    expect(
-      LocalAssistantModel.hasHeadroom('MemAvailable:    2381816 kB'),
-      isFalse,
-    );
-    expect(
-      LocalAssistantModel.hasHeadroom('MemAvailable:    4194304 kB'),
-      isTrue,
-    );
-  });
   test('direct product searches and details need zero model calls', () async {
     await controller.send('Find Nike shoes under 300 shekels');
     expect(controller.error, isNull);
