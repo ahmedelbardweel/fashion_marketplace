@@ -20,6 +20,7 @@ import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/app_skeleton.dart';
 import '../../../../core/widgets/curved_bar_surface.dart';
 import '../../../../core/widgets/loading_fixtures.dart';
+import '../../../../core/widgets/product_card_wave_badges.dart';
 import '../../../../core/widgets/product_spotlight_stage.dart';
 import '../widgets/related_products_section.dart';
 import '../../../../router/routes.dart';
@@ -58,10 +59,21 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
   bool _dragStartedCollapsed = false;
   double _heroCollapseExtent = 320;
   double _heroCollapseThreshold = 200;
+  late ProductTrendSnapshot _trendSnapshot = ProductTrendTracker.instance
+      .snapshotFor(widget.productId);
+
+  void _onTrendTrackerChanged() {
+    if (!mounted) return;
+    final next = ProductTrendTracker.instance.snapshotFor(widget.productId);
+    if (next != _trendSnapshot) {
+      setState(() => _trendSnapshot = next);
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    ProductTrendTracker.instance.addListener(_onTrendTrackerChanged);
     _scrollController.addListener(_onScroll);
     _networkSub = NetworkMonitorService.instance.onStatusChange.listen((
       online,
@@ -74,14 +86,23 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      ProductTrendTracker.instance.recordView(widget.productId);
       if (_isOnline) {
-        unawaited(ref.read(tryonQuotaProvider.notifier).refresh(force: false));
+        // Defer quota refresh slightly so product details & hero image get
+        // 100% network & decode priority on page entry.
+        Timer(const Duration(milliseconds: 400), () {
+          if (!mounted || !_isOnline) return;
+          unawaited(
+            ref.read(tryonQuotaProvider.notifier).refresh(force: false),
+          );
+        });
       }
     });
   }
 
   @override
   void dispose() {
+    ProductTrendTracker.instance.removeListener(_onTrendTrackerChanged);
     _networkSub?.cancel();
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
@@ -249,7 +270,7 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                 top: true,
                 bottom: true,
                 child: SizedBox(
-                  height: MediaQuery.of(ctx).size.height * 0.85,
+                  height: MediaQuery.sizeOf(ctx).height * 0.85,
                   child: Column(
                     children: [
                       // Handle & Header
@@ -822,10 +843,15 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
     // Start the first related page with the details, even before its sliver
     // enters the viewport. This also keeps the provider alive while scrolling.
     ref.watch(productRelatedWarmupProvider(widget.productId));
-    final compareList = ref.watch(productComparisonProvider);
+    final isInCompare = ref.watch(
+      productComparisonProvider.select(
+        (list) => list.any((p) => p.id == widget.productId),
+      ),
+    );
     final cartCount = ref.watch(cartProvider.notifier).totalItemCount;
     final tryonQuota =
-        ref.watch(tryonQuotaProvider).valueOrNull ?? const TryonQuota();
+        ref.watch(tryonQuotaProvider.select((a) => a.valueOrNull)) ??
+        const TryonQuota();
 
     return productAsync.skeletonWhen(
       placeholder: LoadingFixtures.product,
@@ -875,15 +901,32 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
         if (_quantity > currentStock && currentStock > 0) {
           _quantity = currentStock;
         }
-        final isInCompare = compareList.any((p) => p.id == product.id);
         final reviews = reviewsAsync.value ?? <ProductReview>[];
-        final screenHeight = MediaQuery.of(context).size.height;
+        final isLoadingSkeleton =
+            productAsync.isLoading && !productAsync.hasValue;
+        final effectiveTrending =
+            !isLoadingSkeleton &&
+            (product.isTrending || _trendSnapshot.isTrending);
+        final trendSignal = ProductTrendSignal.fromProduct(product)
+            .mergeServerMetrics(
+              serverViews: _trendSnapshot.serverViews,
+              serverPurchases: _trendSnapshot.serverPurchases,
+            );
+        final hasActiveOffer = !isLoadingSkeleton && product.hasOffer;
+        final heroWaveHeight = effectiveTrending && hasActiveOffer
+            ? 66.0
+            : (hasActiveOffer ? 40.0 : (effectiveTrending ? 34.0 : 0.0));
+        final screenHeight = MediaQuery.sizeOf(context).height;
         final topPadding = MediaQuery.paddingOf(context).top;
         final minGalleryHeight =
             topPadding +
             ProductDetailsDesign.floatingButtonSize +
             (AppSpacing.sm * 2);
-        final stageHeight = (screenHeight * 0.36).clamp(240.0, 360.0);
+        final stageHeight =
+            ((screenHeight * 0.36) + (heroWaveHeight * 0.42)).clamp(
+              240.0,
+              385.0,
+            );
         final galleryHeight =
             minGalleryHeight +
             stageHeight +
@@ -914,8 +957,6 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
           }
         }
 
-        final isLoadingSkeleton =
-            productAsync.isLoading && !productAsync.hasValue;
         final useDarkStatusIcons =
             !isLoadingSkeleton && (!_isHeroCollapsed || !AppColors.isDark);
         return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -960,6 +1001,11 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                             maxHeight: galleryHeight,
                             minHeight: minGalleryHeight,
                             product: product,
+                            isTrending: effectiveTrending,
+                            hasActiveOffer: hasActiveOffer,
+                            trendSignal: trendSignal,
+                            trendRank: _trendSnapshot.rank,
+                            sessionViews: _trendSnapshot.sessionViews,
                             galleryController: _galleryController,
                             currentImageIndex: _currentImageIndex,
                             onPageChanged: (index) =>
@@ -1043,6 +1089,7 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                                               fit: BoxFit.contain,
                                               width: double.infinity,
                                               height: double.infinity,
+                                              cacheWidth: 160,
                                               contentPadding:
                                                   const EdgeInsets.all(4),
                                             ),
@@ -1903,12 +1950,13 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
             ),
 
             // 3) Sticky Bottom Action Bar: Try-On CTA + Quantity Stepper & Add to Cart CTA
-            bottomNavigationBar: CurvedBarSurface(
-              edge: CurvedBarEdge.top,
-              radius: BottomNavDesign.topRadius,
-              backgroundColor: ProductDetailsDesign.bottomBarBackground,
-              borderColor: ProductDetailsDesign.bottomBarBorder,
-              child: SafeArea(
+            bottomNavigationBar: RepaintBoundary(
+              child: CurvedBarSurface(
+                edge: CurvedBarEdge.top,
+                radius: BottomNavDesign.topRadius,
+                backgroundColor: ProductDetailsDesign.bottomBarBackground,
+                borderColor: ProductDetailsDesign.bottomBarBorder,
+                child: SafeArea(
                 top: false,
                 child: Padding(
                   padding: ProductDetailsDesign.bottomBarPadding,
@@ -2128,6 +2176,7 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                     ],
                   ),
                 ),
+              ),
               ),
             ),
           ),
@@ -2512,6 +2561,11 @@ class _HeroGallerySliverDelegate extends SliverPersistentHeaderDelegate {
     required this.maxHeight,
     required this.minHeight,
     required this.product,
+    required this.isTrending,
+    required this.hasActiveOffer,
+    required this.trendSignal,
+    required this.trendRank,
+    required this.sessionViews,
     required this.galleryController,
     required this.currentImageIndex,
     required this.onPageChanged,
@@ -2521,6 +2575,11 @@ class _HeroGallerySliverDelegate extends SliverPersistentHeaderDelegate {
   final double maxHeight;
   final double minHeight;
   final CustomerProduct product;
+  final bool isTrending;
+  final bool hasActiveOffer;
+  final ProductTrendSignal trendSignal;
+  final int? trendRank;
+  final int sessionViews;
   final PageController galleryController;
   final int currentImageIndex;
   final ValueChanged<int> onPageChanged;
@@ -2555,6 +2614,17 @@ class _HeroGallerySliverDelegate extends SliverPersistentHeaderDelegate {
         ProductDetailsDesign.contentOverlap * (1.0 - sheetProgress);
     final capRadius =
         ProductDetailsDesign.contentRadius * (1.0 - sheetProgress);
+    final heroWaves = ProductCardWaveBadges(
+      isTrending: isTrending,
+      discountPercent: hasActiveOffer ? product.discountPercent : null,
+      offerEndsAt: hasActiveOffer ? product.offerEndsAt : null,
+      trendSignal: trendSignal,
+      trendRank: trendRank,
+      sessionViews: sessionViews,
+      liveCountdown: true,
+      phaseOffset: 0.7,
+    );
+    final waveHeight = heroWaves.totalHeight;
 
     return DecoratedBox(
       decoration: BoxDecoration(gradient: ProductDetailsDesign.studioGradient),
@@ -2562,87 +2632,95 @@ class _HeroGallerySliverDelegate extends SliverPersistentHeaderDelegate {
         fit: StackFit.expand,
         children: [
           // Full-bleed studio stage stays 100% full screen width even while
-          // scrolling; only the garment & cast shadow parallax-shrink inside it.
-          ClipRect(
-            child: OverflowBox(
-              alignment: Alignment.topCenter,
-              minHeight: 0,
-              maxHeight: maxExtent,
-              child: SizedBox(
-                height: maxExtent,
-                child: product.images.isNotEmpty
-                    ? PageView.builder(
-                        controller: galleryController,
-                        itemCount: product.images.length,
-                        onPageChanged: onPageChanged,
-                        itemBuilder: (context, index) {
-                          final img = product.images[index];
-                          final galleryPadding = EdgeInsets.fromLTRB(
-                            AppSpacing.xs,
-                            (minExtent - 26).clamp(0.0, double.infinity),
-                            AppSpacing.xs,
-                            ProductDetailsDesign.contentOverlap + 4,
-                          );
-                          return ProductSpotlightStage(
-                            imageUrl: img.filePath,
-                            mountStyle: SpotlightMountStyle.leftWall,
-                            fixtureTopOffset: minExtent + 4,
-                            fixtureLeftOffset: 0,
-                            fixtureScale: 1.24,
-                            fixtureOpacity: controlsOpacity,
-                            contentTranslateY: -shrinkOffset * 0.48,
-                            contentScale: imageScale,
-                            contentOpacity: imageOpacity,
-                            shadowBuilder: (_) => AppNetworkImage(
-                              img.filePath,
-                              fit: ProductDetailsDesign.galleryImageFit,
-                              width: double.infinity,
-                              height: double.infinity,
-                              cacheWidth: 140,
-                              contentPadding: galleryPadding,
-                              errorBuilder: (_, _, _) =>
-                                  const SizedBox.shrink(),
-                            ),
-                            child: GestureDetector(
-                              onTap: AppHaptics.action(
-                                () => onOpenFullscreen(index),
-                              ),
-                              behavior: HitTestBehavior.opaque,
-                              child: AppNetworkImage(
-                                img.filePath,
-                                fit: ProductDetailsDesign.galleryImageFit,
-                                width: double.infinity,
-                                height: double.infinity,
-                                contentPadding: galleryPadding,
-                                errorBuilder: (_, _, _) => Center(
+          // scrolling; Offstage skips 100% of layout & GPU paint once collapsed
+          // while keeping PageController safely attached.
+          Offstage(
+            offstage: imageOpacity <= 0.01,
+            child: RepaintBoundary(
+              child: ClipRect(
+                child: OverflowBox(
+                  alignment: Alignment.topCenter,
+                  minHeight: 0,
+                  maxHeight: maxExtent,
+                  child: SizedBox(
+                    height: maxExtent,
+                    child: product.images.isNotEmpty
+                        ? PageView.builder(
+                            controller: galleryController,
+                            itemCount: product.images.length,
+                            onPageChanged: onPageChanged,
+                            itemBuilder: (context, index) {
+                              final img = product.images[index];
+                              final galleryPadding = EdgeInsets.fromLTRB(
+                                AppSpacing.xs,
+                                (minExtent - 26).clamp(0.0, double.infinity),
+                                AppSpacing.xs,
+                                ProductDetailsDesign.contentOverlap +
+                                    (waveHeight > 0 ? waveHeight + 4 : 4),
+                              );
+                              return ProductSpotlightStage(
+                                imageUrl: img.filePath,
+                                mountStyle: SpotlightMountStyle.leftWall,
+                                fixtureTopOffset: minExtent + 4,
+                                fixtureLeftOffset: 0,
+                                fixtureScale: 1.24,
+                                fixtureOpacity: controlsOpacity,
+                                contentTranslateY: -shrinkOffset * 0.48,
+                                contentScale: imageScale,
+                                contentOpacity: imageOpacity,
+                                shadowBuilder: (_) => AppNetworkImage(
+                                  img.filePath,
+                                  fit: ProductDetailsDesign.galleryImageFit,
+                                  width: double.infinity,
+                                  height: double.infinity,
+                                  cacheWidth: 140,
+                                  contentPadding: galleryPadding,
+                                  errorBuilder: (_, _, _) =>
+                                      const SizedBox.shrink(),
+                                ),
+                                child: GestureDetector(
+                                  onTap: AppHaptics.action(
+                                    () => onOpenFullscreen(index),
+                                  ),
+                                  behavior: HitTestBehavior.opaque,
+                                  child: AppNetworkImage(
+                                    img.filePath,
+                                    fit: ProductDetailsDesign.galleryImageFit,
+                                    width: double.infinity,
+                                    height: double.infinity,
+                                    cacheWidth: 900,
+                                    contentPadding: galleryPadding,
+                                    errorBuilder: (_, _, _) => Center(
+                                      child: Icon(
+                                        AppIcons.garment,
+                                        size: 48,
+                                        color: AppColors.iconMuted,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          )
+                        : Transform.translate(
+                            offset: Offset(0, -shrinkOffset * 0.48),
+                            child: Transform.scale(
+                              scale: imageScale,
+                              alignment: Alignment.center,
+                              child: Opacity(
+                                opacity: imageOpacity,
+                                child: Center(
                                   child: Icon(
                                     AppIcons.garment,
-                                    size: 48,
+                                    size: 54,
                                     color: AppColors.iconMuted,
                                   ),
                                 ),
                               ),
                             ),
-                          );
-                        },
-                      )
-                    : Transform.translate(
-                        offset: Offset(0, -shrinkOffset * 0.48),
-                        child: Transform.scale(
-                          scale: imageScale,
-                          alignment: Alignment.center,
-                          child: Opacity(
-                            opacity: imageOpacity,
-                            child: Center(
-                              child: Icon(
-                                AppIcons.garment,
-                                size: 54,
-                                color: AppColors.iconMuted,
-                              ),
-                            ),
                           ),
-                        ),
-                      ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -2657,37 +2735,51 @@ class _HeroGallerySliverDelegate extends SliverPersistentHeaderDelegate {
               ),
             ),
 
+          // Full-width Liquid Wave Ribbons anchored cleanly at the bottom of
+          // the hero studio image (identical to ProductGridCard), with a matching
+          // color skirt tucked behind the 8px curved top corners of the sheet.
+          // Avoids expensive Opacity saveLayer when fully visible at rest.
+          if (heroWaves.hasAny && controlsOpacity > 0.02) ...[
+            if (capHeight > 0.5)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: capHeight + 2,
+                child: IgnorePointer(
+                  child: ColoredBox(
+                    color: (hasActiveOffer
+                            ? const Color(0xFA7A0712)
+                            : const Color(0xFA4C1D95))
+                        .withValues(alpha: 0.98 * controlsOpacity),
+                  ),
+                ),
+              ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: capHeight,
+              child: IgnorePointer(
+                child: controlsOpacity >= 0.99
+                    ? heroWaves
+                    : Opacity(opacity: controlsOpacity, child: heroWaves),
+              ),
+            ),
+          ],
+
           if (controlsOpacity > 0.02 && product.images.isNotEmpty)
             PositionedDirectional(
               start: AppSpacing.md,
               end: AppSpacing.md,
-              bottom: ProductDetailsDesign.contentOverlap + 14,
+              bottom:
+                  ProductDetailsDesign.contentOverlap +
+                  (waveHeight > 0 ? waveHeight + 6 : 14),
               child: IgnorePointer(
                 ignoring: controlsOpacity < 0.35,
                 child: Opacity(
                   opacity: controlsOpacity,
                   child: Row(
                     children: [
-                      if (product.hasOffer && product.discountPercent > 0)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.error,
-                            borderRadius: BorderRadius.circular(AppRadii.pill),
-                          ),
-                          child: Text(
-                            '-${product.discountPercent}%',
-                            style: const TextStyle(
-                              color: AppPalette.white,
-                              fontSize: 12,
-                              fontWeight: AppFont.bold,
-                              height: 1.1,
-                            ),
-                          ),
-                        ),
                       const Spacer(),
                       if (product.images.length > 1)
                         Container(
@@ -2759,6 +2851,10 @@ class _HeroGallerySliverDelegate extends SliverPersistentHeaderDelegate {
     return oldDelegate.maxHeight != maxHeight ||
         oldDelegate.minHeight != minHeight ||
         oldDelegate.product != product ||
+        oldDelegate.isTrending != isTrending ||
+        oldDelegate.hasActiveOffer != hasActiveOffer ||
+        oldDelegate.trendRank != trendRank ||
+        oldDelegate.sessionViews != sessionViews ||
         oldDelegate.currentImageIndex != currentImageIndex;
   }
 }

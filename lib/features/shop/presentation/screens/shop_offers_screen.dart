@@ -1053,6 +1053,7 @@ class _ShopOffersScreenState extends ConsumerState<ShopOffersScreen> {
                                         ) {
                                           final item = filtered[index];
                                           return ProductGridCard(
+                                            productId: item.id,
                                             imageUrl: item.coverImage,
                                             meta: AppFormat.price(
                                               item.effectivePrice,
@@ -1064,6 +1065,9 @@ class _ShopOffersScreenState extends ConsumerState<ShopOffersScreen> {
                                                 : null,
                                             discountPercent: item.hasOffer
                                                 ? item.discountPercent
+                                                : null,
+                                            offerEndsAt: item.hasOffer
+                                                ? item.offerEndsAt
                                                 : null,
                                             inStock: item.totalStock > 0,
                                             showFavorite: false,

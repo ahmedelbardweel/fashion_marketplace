@@ -256,6 +256,7 @@ class _CustomerCatalogScreenState extends ConsumerState<CustomerCatalogScreen> {
                             ) {
                               final product = products[index];
                               return ProductGridCard(
+                                productId: product.id,
                                 imageUrl: product.coverImage,
                                 meta: AppFormat.price(product.price),
                                 originalMeta: product.hasOffer
@@ -264,6 +265,13 @@ class _CustomerCatalogScreenState extends ConsumerState<CustomerCatalogScreen> {
                                 discountPercent: product.hasOffer
                                     ? product.discountPercent
                                     : null,
+                                offerEndsAt: product.hasOffer
+                                    ? product.offerEndsAt
+                                    : null,
+                                isTrending: product.isTrending,
+                                trendSignal: ProductTrendSignal.fromProduct(
+                                  product,
+                                ),
                                 inStock: product.totalStock > 0,
                                 isFavorite: product.isFavorite,
                                 onToggleFavorite: () =>

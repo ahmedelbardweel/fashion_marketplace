@@ -1,9 +1,11 @@
-Future<bool> hasModelFast() async => false;
-Future<bool> hasModel() async => false;
-Future<String> verifiedModelPath() async => throw UnsupportedError('Use the mobile app.');
-Future<void> downloadModel(
-  void Function(int, int) progress,
-  bool Function() cancelled,
-) async {
-  throw UnsupportedError('Model download requires a native device.');
+import 'download_state.dart';
+
+Future<String> verifiedModelPath() async =>
+    throw UnsupportedError('Use the mobile app.');
+
+class ModelTransfer {
+  ModelTransfer(DownloadUpdate update);
+  Future<void> restore() async {}
+  Future<void> download() async {}
+  Future<bool> pause() async => false;
 }

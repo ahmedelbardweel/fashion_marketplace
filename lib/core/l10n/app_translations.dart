@@ -489,6 +489,9 @@ class AppLang {
     'ملابس رياضية': 'Sportswear',
     'ملابس رجالية': 'Men Fashion',
     'ملابس نسائية': 'Women Fashion',
+    'نساء': 'Women',
+    'رجال': 'Men',
+    'أطفال': 'Kids',
     'إكسسوارات': 'Accessories',
     'ملابس': 'Clothing',
     'حقائب': 'Bags',
@@ -3454,6 +3457,19 @@ class AppLang {
     'ابحث عن ماركة...': 'Search brands...',
     'لا توجد ماركة مطابقة': 'No matching brand found',
     'إضافة ماركة أخرى': 'Add Another Brand',
+    'أيقونة التطبيق والمواسم': 'App Icon & Seasons',
+    'تبديل أيقونة التطبيق الخارجية (رمضان، العيد، بلاك فرايدي...) تلقائياً بدون تحديث':
+        'Switch the home-screen app icon (Ramadan, Eid, Black Friday...) remotely without an update',
+    'اختر أيقونة الموسم لتتغير تلقائياً على Android و iOS بدون تحديث للتطبيق':
+        'Choose a seasonal icon to switch automatically on Android & iOS without an app update',
+    'جدولة تلقائية للموسم (اختياري)': 'Automatic Season Schedule (Optional)',
+    'تاريخ النهاية': 'End Date',
+    'تطبيق الأيقونة لجميع المستخدمين': 'Apply Icon for All Users',
+    'العودة للأيقونة الأساسية': 'Reset to Default Icon',
+    'تم تفعيل أيقونة': 'Activated icon',
+    'لجميع المستخدمين بنجاح': 'for all users successfully',
+    'تاريخ النهاية يجب أن يكون بعد تاريخ البداية':
+        'End date must be after start date',
   };
 }
 

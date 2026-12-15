@@ -3,57 +3,309 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app_design.dart';
 
+/// All bundled monochrome seasonal app launcher icons available on Android
+/// (`<activity-alias>`) and iOS (`Alternate App Icon Sets`).
+enum SeasonalAppIcon {
+  defaultIcon(
+    key: 'default',
+    labelAr: 'الأساسي',
+    labelEn: 'Default',
+    subtitleAr: 'الشعار الرسمي بالأبيض والأسود',
+    subtitleEn: 'Signature monochrome emblem',
+    isDark: false,
+  ),
+  dark(
+    key: 'dark',
+    labelAr: 'الأسود الفاخر',
+    labelEn: 'Noir Edition',
+    subtitleAr: 'نسخة داكنة فاخرة',
+    subtitleEn: 'Matte obsidian dark edition',
+    isDark: true,
+  ),
+  ramadan(
+    key: 'ramadan',
+    labelAr: 'رمضان',
+    labelEn: 'Ramadan',
+    subtitleAr: 'هلال ونجوم شهر رمضان',
+    subtitleEn: 'Crescent moon & hanging stars',
+    isDark: true,
+  ),
+  eid(
+    key: 'eid',
+    labelAr: 'العيد',
+    labelEn: 'Eid',
+    subtitleAr: 'نجوم وزخارف احتفالية للعيد',
+    subtitleEn: 'Festive geometric Eid stars',
+    isDark: false,
+  ),
+  blackFriday(
+    key: 'black_friday',
+    labelAr: 'بلاك فرايدي',
+    labelEn: 'Black Friday',
+    subtitleAr: 'موسم التخفيضات الكبرى',
+    subtitleEn: 'High-contrast Black Friday drop',
+    isDark: true,
+  ),
+  whiteFriday(
+    key: 'white_friday',
+    labelAr: 'الجمعة البيضاء',
+    labelEn: 'White Friday',
+    subtitleAr: 'عروض الجمعة البيضاء',
+    subtitleEn: 'Crisp White Friday edition',
+    isDark: false,
+  ),
+  winter(
+    key: 'winter',
+    labelAr: 'الشتاء',
+    labelEn: 'Winter',
+    subtitleAr: 'تشكيلة الشتاء والثلوج',
+    subtitleEn: 'Winter snowflake collection',
+    isDark: true,
+  ),
+  summer(
+    key: 'summer',
+    labelAr: 'الصيف',
+    labelEn: 'Summer',
+    subtitleAr: 'أشعة الصيف والتشكيلة الصيفية',
+    subtitleEn: 'Radiant summer sun rays',
+    isDark: false,
+  ),
+  spring(
+    key: 'spring',
+    labelAr: 'الربيع',
+    labelEn: 'Spring',
+    subtitleAr: 'أزهار الربيع والأناقة الهادئة',
+    subtitleEn: 'Minimalist spring blossoms',
+    isDark: false,
+  ),
+  newYear(
+    key: 'new_year',
+    labelAr: 'رأس السنة',
+    labelEn: 'New Year',
+    subtitleAr: 'احتفالات العام الجديد',
+    subtitleEn: 'New Year fireworks edition',
+    isDark: true,
+  ),
+  backToSchool(
+    key: 'back_to_school',
+    labelAr: 'العودة للمدارس',
+    labelEn: 'Back to School',
+    subtitleAr: 'موسم المدارس والجامعات',
+    subtitleEn: 'Campus & school season',
+    isDark: false,
+  ),
+  vipSale(
+    key: 'vip_sale',
+    labelAr: 'عروض VIP',
+    labelEn: 'VIP & Sale',
+    subtitleAr: 'موسم العروض الحصرية والمناسبات',
+    subtitleEn: 'Luxury crown special event',
+    isDark: true,
+  );
+
+  const SeasonalAppIcon({
+    required this.key,
+    required this.labelAr,
+    required this.labelEn,
+    required this.subtitleAr,
+    required this.subtitleEn,
+    required this.isDark,
+  });
+
+  final String key;
+  final String labelAr;
+  final String labelEn;
+  final String subtitleAr;
+  final String subtitleEn;
+  final bool isDark;
+
+  String get localizedLabel => AppLang.isEn ? labelEn : labelAr;
+  String get localizedSubtitle => AppLang.isEn ? subtitleEn : subtitleAr;
+  String get assetPath => 'assets/images/app_icons/$key.png';
+
+  static SeasonalAppIcon fromKey(String? raw) {
+    final normalized = (raw ?? '').trim().toLowerCase();
+    for (final value in SeasonalAppIcon.values) {
+      if (value.key == normalized) return value;
+    }
+    return SeasonalAppIcon.defaultIcon;
+  }
+}
+
+/// Server-driven seasonal icon configuration (with optional automatic schedule).
+class SeasonalAppIconConfig {
+  const SeasonalAppIconConfig({
+    required this.icon,
+    required this.effectiveIcon,
+    this.startsAt,
+    this.endsAt,
+    this.updatedAt,
+  });
+
+  static const SeasonalAppIconConfig fallback = SeasonalAppIconConfig(
+    icon: SeasonalAppIcon.defaultIcon,
+    effectiveIcon: SeasonalAppIcon.defaultIcon,
+  );
+
+  final SeasonalAppIcon icon;
+  final SeasonalAppIcon effectiveIcon;
+  final DateTime? startsAt;
+  final DateTime? endsAt;
+  final DateTime? updatedAt;
+
+  bool get hasSchedule => startsAt != null || endsAt != null;
+
+  factory SeasonalAppIconConfig.fromMap(Map<String, dynamic> map) {
+    final configured = SeasonalAppIcon.fromKey(map['icon_key']?.toString());
+    final effective = SeasonalAppIcon.fromKey(
+      map['effective_icon_key']?.toString() ?? map['icon_key']?.toString(),
+    );
+    DateTime? parseDt(dynamic raw) {
+      if (raw == null) return null;
+      final str = raw.toString().trim();
+      if (str.isEmpty) return null;
+      return DateTime.tryParse(str)?.toLocal();
+    }
+
+    return SeasonalAppIconConfig(
+      icon: configured,
+      effectiveIcon: effective,
+      startsAt: parseDt(map['starts_at']),
+      endsAt: parseDt(map['ends_at']),
+      updatedAt: parseDt(map['updated_at']),
+    );
+  }
+}
+
 /// Synchronizes the native phone home-screen launcher icon (Android
-/// `<activity-alias>` and iOS `setAlternateIconName`) with [AppBrandStyle].
+/// `<activity-alias>` and iOS `setAlternateIconName`) automatically from
+/// Supabase (`public.get_active_app_icon()`), with offline caching.
 ///
-/// On Android, icon changes are queued while the user interacts with the app
-/// and applied silently when the app transitions to background (`paused`) so
-/// launchers that restart the process on alias toggle never interrupt browsing.
+/// - **iOS**: switches automatically via `setAlternateIconName`.
+/// - **Android**: queues the switch and applies it silently when the app
+///   transitions to background (`paused`) so the launcher never interrupts
+///   active browsing.
 class AppLauncherIconService {
   AppLauncherIconService._();
 
   static final AppLauncherIconService instance = AppLauncherIconService._();
   static const MethodChannel _channel = MethodChannel('fashion/app_icon');
+  static const String _cachedKeyPref = 'active_seasonal_app_icon_key';
+  static const Duration _syncThrottle = Duration(minutes: 2);
 
-  AppBrandStyle? _pendingStyle;
-  AppBrandStyle? _lastAppliedStyle;
+  final ValueNotifier<SeasonalAppIconConfig> activeConfig =
+      ValueNotifier<SeasonalAppIconConfig>(SeasonalAppIconConfig.fallback);
+
+  SeasonalAppIcon? _pendingIcon;
+  SeasonalAppIcon? _lastAppliedIcon;
+  DateTime? _lastSyncAt;
+  bool _syncing = false;
 
   bool get _isAndroid => !kIsWeb && Platform.isAndroid;
   bool get _isIos => !kIsWeb && Platform.isIOS;
 
-  /// Records the desired launcher icon for [style].
-  /// Applies immediately on iOS; defers until background on Android.
-  void scheduleIcon(AppBrandStyle style) {
+  /// Fetches the active seasonal icon from Supabase (throttled unless [force]
+  /// is true) and automatically updates the native launcher icon if changed.
+  Future<SeasonalAppIconConfig> syncFromServer({bool force = false}) async {
+    if (_syncing) return activeConfig.value;
+    final now = DateTime.now();
+    if (!force &&
+        _lastSyncAt != null &&
+        now.difference(_lastSyncAt!) < _syncThrottle) {
+      return activeConfig.value;
+    }
+    _syncing = true;
+    try {
+      await _hydrateCachedIconIfNeeded();
+      final raw = await Supabase.instance.client.rpc('get_active_app_icon');
+      if (raw is Map) {
+        final cfg = SeasonalAppIconConfig.fromMap(
+          Map<String, dynamic>.from(raw),
+        );
+        _lastSyncAt = DateTime.now();
+        await applyConfig(cfg);
+        return cfg;
+      }
+    } catch (_) {
+      // Safe no-op when offline or before migration 060 is applied.
+      await _hydrateCachedIconIfNeeded();
+    } finally {
+      _syncing = false;
+    }
+    return activeConfig.value;
+  }
+
+  Future<void> _hydrateCachedIconIfNeeded() async {
+    if (_lastAppliedIcon != null) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final cached = prefs.getString(_cachedKeyPref);
+      if (cached != null && cached.isNotEmpty) {
+        final icon = SeasonalAppIcon.fromKey(cached);
+        _lastAppliedIcon = icon;
+        if (activeConfig.value == SeasonalAppIconConfig.fallback) {
+          activeConfig.value = SeasonalAppIconConfig(
+            icon: icon,
+            effectiveIcon: icon,
+          );
+        }
+      }
+    } catch (_) {
+      // Ignore storage errors in tests or restricted environments.
+    }
+  }
+
+  /// Applies a freshly fetched or admin-saved [SeasonalAppIconConfig].
+  Future<void> applyConfig(SeasonalAppIconConfig config) async {
+    activeConfig.value = config;
+    scheduleSeasonalIcon(config.effectiveIcon);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_cachedKeyPref, config.effectiveIcon.key);
+    } catch (_) {
+      // Ignore storage failures.
+    }
+  }
+
+  /// Schedules switching the home-screen launcher icon to [icon].
+  /// Applies immediately on iOS; defers silently until background on Android.
+  void scheduleSeasonalIcon(SeasonalAppIcon icon) {
     if (kIsWeb) return;
     if (_isIos) {
-      unawaited(_applyNative(style));
+      unawaited(_applyNative(icon));
       return;
     }
     if (_isAndroid) {
-      if (_lastAppliedStyle == style) {
-        _pendingStyle = null;
+      if (_lastAppliedIcon == icon) {
+        _pendingIcon = null;
         return;
       }
-      _pendingStyle = style;
+      _pendingIcon = icon;
     }
   }
 
   /// Flushes any pending Android launcher icon switch when the app is paused.
   Future<void> flushPendingIfNeeded() async {
-    final target = _pendingStyle;
+    final target = _pendingIcon;
     if (target == null || !_isAndroid) return;
-    _pendingStyle = null;
+    _pendingIcon = null;
     await _applyNative(target);
   }
 
-  Future<void> _applyNative(AppBrandStyle style) async {
-    if (_lastAppliedStyle == style) return;
+  Future<void> _applyNative(SeasonalAppIcon icon) async {
+    if (_lastAppliedIcon == icon) return;
     try {
-      await _channel.invokeMethod<bool>('setIcon', {'style': style.name});
-      _lastAppliedStyle = style;
+      final applied = await _channel.invokeMethod<bool>('setIcon', {
+        'icon': icon.key,
+      });
+      if (applied == true) {
+        _lastAppliedIcon = icon;
+      }
     } catch (_) {
       // Safe no-op on desktop/tests or unsupported launchers.
     }

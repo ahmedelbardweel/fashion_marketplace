@@ -115,6 +115,9 @@ class CustomerProduct {
     required this.images,
     this.ratingAvg = 5.0,
     this.ratingCount = 0,
+    this.viewsCount = 0,
+    this.purchasesCount = 0,
+    this.isTrending = false,
     this.isFavorite = false,
     this.details = const {},
     this.stockOverride,
@@ -208,6 +211,9 @@ class CustomerProduct {
       images: imagesList,
       ratingAvg: (map['rating_avg'] as num?)?.toDouble() ?? 5.0,
       ratingCount: (map['rating_count'] as num?)?.toInt() ?? 0,
+      viewsCount: (map['views_count'] as num?)?.toInt() ?? 0,
+      purchasesCount: (map['purchases_count'] as num?)?.toInt() ?? 0,
+      isTrending: map['is_trending'] == true,
       isFavorite: map['is_favorite'] == true,
       stockOverride: (map['total_stock'] as num?)?.toInt() ?? 0,
       colorsOverride: colors,
@@ -313,6 +319,9 @@ class CustomerProduct {
         ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder)),
       ratingAvg: ratingAvg,
       ratingCount: ratingCount,
+      viewsCount: (map['views_count'] as num?)?.toInt() ?? 0,
+      purchasesCount: (map['purchases_count'] as num?)?.toInt() ?? 0,
+      isTrending: map['is_trending'] == true,
       isFavorite: isFavorite,
       stockOverride: activeVariants.isEmpty ? liteStock : null,
       colorsOverride: activeVariants.isEmpty ? liteColors : null,
@@ -369,6 +378,9 @@ class CustomerProduct {
   final List<ProductImage> images;
   final double ratingAvg;
   final int ratingCount;
+  final int viewsCount;
+  final int purchasesCount;
+  final bool isTrending;
   final bool isFavorite;
   final Map<String, dynamic> details;
   final int? stockOverride;
@@ -522,6 +534,9 @@ class CustomerProduct {
       images: images,
       ratingAvg: ratingAvg ?? this.ratingAvg,
       ratingCount: ratingCount ?? this.ratingCount,
+      viewsCount: viewsCount,
+      purchasesCount: purchasesCount,
+      isTrending: isTrending,
       isFavorite: isFavorite ?? this.isFavorite,
       stockOverride: stockOverride,
       colorsOverride: colorsOverride,

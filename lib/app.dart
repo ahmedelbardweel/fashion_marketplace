@@ -18,6 +18,7 @@ import 'core/theme/app_theme.dart';
 import 'core/widgets/app_ui_scale.dart';
 import 'core/widgets/global_haptics_host.dart';
 import 'core/widgets/keyboard_dismiss_host.dart';
+import 'core/widgets/product_card_wave_badges.dart';
 import 'features/admin/presentation/providers/admin_providers.dart';
 import 'features/auth/domain/models/user_role.dart';
 import 'features/auth/presentation/providers/auth_provider.dart';
@@ -54,6 +55,13 @@ class _FashionMarketplaceAppState extends ConsumerState<FashionMarketplaceApp>
       _handleProductDeepLink(productId);
     });
     unawaited(DeepLinkService.instance.initialize());
+    // Defer non-critical background syncs until after initial product feeds &
+    // images load so startup never contends for sockets or DB connections.
+    Timer(const Duration(milliseconds: 2200), () {
+      if (!mounted) return;
+      unawaited(AppLauncherIconService.instance.syncFromServer(force: true));
+    });
+    ProductTrendTracker.instance.scheduleDeferredSync();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final pendingTap =
@@ -85,8 +93,17 @@ class _FashionMarketplaceAppState extends ConsumerState<FashionMarketplaceApp>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused) {
-      unawaited(AppLauncherIconService.instance.flushPendingIfNeeded());
+    if (state == AppLifecycleState.resumed) {
+      WaveAnimationClock.instance.setAppForeground(true);
+      unawaited(AppLauncherIconService.instance.syncFromServer());
+      unawaited(ProductTrendTracker.instance.syncFromServer());
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden) {
+      WaveAnimationClock.instance.setAppForeground(false);
+      if (state == AppLifecycleState.paused) {
+        unawaited(AppLauncherIconService.instance.flushPendingIfNeeded());
+      }
     }
   }
 

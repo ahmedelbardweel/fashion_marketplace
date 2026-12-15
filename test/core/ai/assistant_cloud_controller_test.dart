@@ -20,6 +20,7 @@ class FakeLocalModel implements AssistantModel {
   Future<AssistantIntent> understand(
     String text, {
     AssistantIntent? previous,
+    List<Map<String, String>> history = const [],
     required List<String> results,
     required bool hasSelection,
     bool quickMode = false,
@@ -28,6 +29,13 @@ class FakeLocalModel implements AssistantModel {
     throw StateError('Cloud mode must never invoke local understanding');
   }
 
+  @override
+  Stream<String> reply(
+    String request, {
+    required List<Map<String, String>> history,
+    required bool english,
+    required String facts,
+  }) => throw StateError('Unexpected local reply');
   @override
   void cancel() {}
   @override

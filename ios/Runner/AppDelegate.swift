@@ -222,8 +222,23 @@ import MediaPipeTasksVision
           return
         }
         let args = call.arguments as? [String: Any]
-        let style = args?["style"] as? String ?? "men"
-        let targetName: String? = (style == "women") ? "AppIconWomen" : nil
+        let iconKey = (args?["icon"] as? String)
+          ?? (args?["style"] as? String)
+          ?? "default"
+        let iconMap: [String: String] = [
+          "dark": "AppIconDark",
+          "ramadan": "AppIconRamadan",
+          "eid": "AppIconEid",
+          "black_friday": "AppIconBlackFriday",
+          "white_friday": "AppIconWhiteFriday",
+          "winter": "AppIconWinter",
+          "summer": "AppIconSummer",
+          "spring": "AppIconSpring",
+          "new_year": "AppIconNewYear",
+          "back_to_school": "AppIconBackToSchool",
+          "vip_sale": "AppIconVipSale",
+        ]
+        let targetName: String? = iconMap[iconKey]
         DispatchQueue.main.async {
           guard UIApplication.shared.supportsAlternateIcons else {
             result(false)

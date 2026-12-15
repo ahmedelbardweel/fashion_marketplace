@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../features/auth/domain/models/user_role.dart';
 import '../../features/customer/domain/models/customer_product.dart';
 import 'assistant_intent.dart';
+import 'outfit_search.dart';
 
 class AssistantAccessException implements Exception {
   const AssistantAccessException([this.reason = 'access_denied']);
@@ -67,28 +68,33 @@ class AssistantCatalog implements AssistantCatalogReader {
   Future<List<CustomerProduct>> search(AssistantIntent intent) async {
     final useLowStock = intent.lowStock && role != UserRole.customer;
     final shopId = await _authorize().timeout(const Duration(seconds: 15));
+    if (intent.needsRanking) {
+      return _outfits(intent, shopId, useLowStock);
+    }
 
     // Fast primary path: use the indexed server RPC `get_catalog_page`
     // (runs in <50ms even on 100k+ products, handles Arabic/English search).
     if (!useLowStock) {
       try {
-        final raw = await client.rpc(
-          'get_catalog_page',
-          params: {
-            'p_category_ids': null,
-            'p_shop_id': shopId,
-            'p_search': intent.query.isEmpty ? null : intent.query,
-            'p_min_price': intent.minPrice,
-            'p_max_price': intent.maxPrice,
-            'p_color': intent.color.isEmpty ? null : intent.color,
-            'p_size': intent.size.isEmpty ? null : intent.size,
-            'p_in_stock_only': intent.inStock,
-            'p_min_rating': null,
-            'p_sort': intent.cheapestFirst ? 'price_asc' : 'newest',
-            'p_limit': 6,
-            'p_cursor': null,
-          },
-        ).timeout(const Duration(seconds: 15));
+        final raw = await client
+            .rpc(
+              'get_catalog_page',
+              params: {
+                'p_category_ids': null,
+                'p_shop_id': shopId,
+                'p_search': intent.query.isEmpty ? null : intent.query,
+                'p_min_price': intent.minPrice,
+                'p_max_price': intent.maxPrice,
+                'p_color': intent.color.isEmpty ? null : intent.color,
+                'p_size': intent.size.isEmpty ? null : intent.size,
+                'p_in_stock_only': intent.inStock,
+                'p_min_rating': null,
+                'p_sort': intent.cheapestFirst ? 'price_asc' : 'newest',
+                'p_limit': 6,
+                'p_cursor': null,
+              },
+            )
+            .timeout(const Duration(seconds: 15));
         _checkSession();
         if (raw is List) {
           final items = raw
@@ -96,15 +102,27 @@ class AssistantCatalog implements AssistantCatalogReader {
               .map(CustomerProduct.fromLiteFeedMap)
               .where(
                 (p) =>
+                    (shopId == null || p.shopId == shopId) &&
                     (intent.minPrice == null ||
                         p.effectivePrice >= intent.minPrice!) &&
                     (intent.maxPrice == null ||
                         p.effectivePrice <= intent.maxPrice!),
               )
               .toList();
-          return items;
+          if (role != UserRole.customer || items.isEmpty) return items;
+          // Some versions of the feed RPC only check publication status.
+          final visible = await client
+              .from('products')
+              .select('id,shops!inner(status)')
+              .inFilter('id', items.map((p) => p.id).toList())
+              .eq('status', 'published')
+              .eq('shops.status', 'approved')
+              .timeout(const Duration(seconds: 15));
+          _checkSession();
+          final ids = visible.map((row) => row['id']).toSet();
+          return items.where((p) => ids.contains(p.id)).toList();
         }
-      } catch (e) {
+      } on PostgrestException catch (e) {
         debugPrint('Assistant get_catalog_page fallback: $e');
       }
     }
@@ -149,9 +167,7 @@ class AssistantCatalog implements AssistantCatalogReader {
       if (intent.size.isNotEmpty) {
         query = query.eq('matching.size', intent.size);
       }
-      if (intent.inStock ||
-          intent.color.isNotEmpty ||
-          intent.size.isNotEmpty) {
+      if (intent.inStock || intent.color.isNotEmpty || intent.size.isNotEmpty) {
         query = query.gt('matching.stock', 0);
       }
       if (useLowStock) query = query.lte('matching.stock', 3);
@@ -170,10 +186,78 @@ class AssistantCatalog implements AssistantCatalogReader {
           (p) =>
               (intent.minPrice == null ||
                   p.effectivePrice >= intent.minPrice!) &&
-              (intent.maxPrice == null ||
-                  p.effectivePrice <= intent.maxPrice!),
+              (intent.maxPrice == null || p.effectivePrice <= intent.maxPrice!),
         )
         .toList();
+  }
+
+  Future<List<CustomerProduct>> _outfits(
+    AssistantIntent intent,
+    String? shopId,
+    bool lowStock,
+  ) async {
+    final plan = OutfitSearch(intent);
+    Future<List<CustomerProduct>> fetch(bool bilingual) async {
+      final columns = bilingual ? _detailSelectFull : _detailSelectBase;
+      var query = client
+          .from('products')
+          .select(
+            '$columns,matching:product_variants!inner(stock,is_active,size,color)',
+          )
+          .eq('matching.is_active', true)
+          .gt('matching.stock', 0);
+      if (role == UserRole.customer) {
+        query = query.eq('status', 'published').eq('shops.status', 'approved');
+      } else {
+        query = query.neq('status', 'deleted');
+      }
+      if (shopId != null) query = query.eq('shop_id', shopId);
+      if (lowStock) query = query.lte('matching.stock', 3);
+      if (intent.size.isNotEmpty) {
+        query = query.eq('matching.size', intent.size);
+      }
+      if (intent.color.isNotEmpty) {
+        query = query.eq('matching.color', intent.color);
+      }
+      if (plan.retrievalTerms.isNotEmpty) {
+        final fields = [
+          'name',
+          'description',
+          if (bilingual) ...['name_en', 'description_en'],
+          if (intent.style == OutfitStyle.any) ...[
+            'details->>material',
+            'details->>material_en',
+            'details->>fabric',
+            'details->>season',
+          ] else ...[
+            'details->>style',
+            'details->>occasion',
+          ],
+        ];
+        query = query.or(
+          [
+            for (final field in fields)
+              for (final term in plan.retrievalTerms) '$field.ilike.*$term*',
+          ].join(','),
+        );
+      }
+      final rows = await query
+          .order(
+            intent.cheapestFirst ? 'price' : 'created_at',
+            ascending: intent.cheapestFirst,
+          )
+          .limit(90)
+          .timeout(const Duration(seconds: 15));
+      _checkSession();
+      return plan.rank(rows.map(_product));
+    }
+
+    try {
+      return await fetch(true);
+    } on PostgrestException catch (e) {
+      if (e.code != '42703') rethrow;
+      return fetch(false);
+    }
   }
 
   @override
@@ -219,10 +303,13 @@ class AssistantCatalog implements AssistantCatalogReader {
 
   static CustomerProduct _product(Map<String, dynamic> row) {
     final map = {...row, 'shop_name': (row['shops'] as Map?)?['name']};
-    final images = (row['images'] as List? ?? [])
-        .map((v) => ProductImage.fromMap(Map<String, dynamic>.from(v as Map)))
-        .toList()
-      ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+    final images =
+        (row['images'] as List? ?? [])
+            .map(
+              (v) => ProductImage.fromMap(Map<String, dynamic>.from(v as Map)),
+            )
+            .toList()
+          ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
     return CustomerProduct.fromMap(
       map,
       variants: (row['variants'] as List? ?? [])

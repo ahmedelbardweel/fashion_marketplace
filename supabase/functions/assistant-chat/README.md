@@ -1,6 +1,6 @@
 # Cloud product assistant
 
-Default app mode now uses Groq (`qwen/qwen3.8-27b`) through this Edge
+Web and opt-in cloud builds use Groq (`qwen/qwen3.8-27b`) through this Edge
 Function. There is no model download gate, keyword-parser shortcut or silent local
 fallback in cloud mode. The existing phone speech recognition and TTS provide
 spoken input/output; recognition quality and installed voices depend on the device.
@@ -82,8 +82,9 @@ end-to-end voice response time.
   explicit errors. An explicit provider 503 is retried once after one second,
   within the four-call limit and the remaining request time budget. Quota errors
   and timeouts are not retried. No paid fallback or automatic retry storm.
-- Existing local implementation is retained for an explicit
-  `--dart-define=ASSISTANT_MODE=local` build. It is not a cloud error fallback.
+- Mobile defaults to local Qwen3.5-2B inference. First use queues a 1.28 GB
+  background download. Product queries still require Supabase connectivity.
+  Build with `--dart-define=ASSISTANT_MODE=cloud` to use this function on mobile.
 
 ## Tests
 

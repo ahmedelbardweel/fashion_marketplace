@@ -397,12 +397,16 @@ class _ShopPublicProfileScreenState
                 itemBuilder: (context, index) {
                   final p = placeholder[index];
                   return ProductGridCard(
+                    productId: p.id,
                     imageUrl: p.coverImage,
                     meta: AppFormat.price(p.price),
                     originalMeta: p.hasOffer
                         ? AppFormat.price(p.originalPrice!)
                         : null,
                     discountPercent: p.hasOffer ? p.discountPercent : null,
+                    offerEndsAt: p.hasOffer ? p.offerEndsAt : null,
+                    isTrending: p.isTrending,
+                    trendSignal: ProductTrendSignal.fromProduct(p),
                     inStock: p.totalStock > 0,
                     isFavorite: p.isFavorite,
                     onToggleFavorite: () => _toggleFavorite(p),
@@ -495,10 +499,14 @@ class _ShopPublicProfileScreenState
           delegate: SliverChildBuilderDelegate((context, index) {
             final p = items[index];
             return ProductGridCard(
+              productId: p.id,
               imageUrl: p.coverImage,
               meta: AppFormat.price(p.price),
               originalMeta: p.hasOffer ? AppFormat.price(p.originalPrice!) : null,
               discountPercent: p.hasOffer ? p.discountPercent : null,
+              offerEndsAt: p.hasOffer ? p.offerEndsAt : null,
+              isTrending: p.isTrending,
+              trendSignal: ProductTrendSignal.fromProduct(p),
               inStock: p.totalStock > 0,
               isFavorite: p.isFavorite,
               onToggleFavorite: () => _toggleFavorite(p),

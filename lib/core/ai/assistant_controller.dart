@@ -5,11 +5,14 @@ import 'package:flutter/foundation.dart';
 import '../../features/customer/domain/models/customer_product.dart';
 import 'assistant_catalog.dart';
 import 'assistant_cloud.dart';
-import 'assistant_fast_parser.dart';
+
 import 'assistant_intent.dart';
+import 'assistant_fast_parser.dart';
 import 'assistant_model.dart';
 import 'assistant_reply.dart';
 import 'assistant_voice.dart';
+import 'assistant_vocabulary.dart';
+import 'outfit_search.dart';
 
 enum ConversationState {
   loading,
@@ -30,11 +33,18 @@ class ConversationMessage {
 class AssistantController extends ChangeNotifier {
   AssistantController({
     required this.model,
-    required this.catalog,
+    required AssistantCatalogReader catalog,
     required this.voice,
     required this.english,
     this.cloud,
-  });
+    AssistantVocabulary? vocabulary,
+  }) : catalog = catalog,
+       vocabulary =
+           vocabulary ??
+           (catalog is AssistantCatalog && cloud == null
+               ? AssistantVocabulary(catalog.userId, catalog.role.value)
+               : null);
+  final AssistantVocabulary? vocabulary;
   final AssistantCloudConversation? cloud;
   final List<Map<String, String>> _cloudHistory = [];
   final AssistantModel model;
@@ -48,17 +58,38 @@ class AssistantController extends ChangeNotifier {
   CustomerProduct? selected;
   AssistantIntent? lastSearch;
   String transcript = '';
+  String partialReply = '';
   String? error;
   String? voiceNotice;
   bool voiceEnabled = true;
   bool quickMode = false;
   bool _voiceAvailable = false;
+  late bool _voiceEnglish = english;
+  late bool _replyEnglish = english;
   bool _ready = false;
   bool _modelLoaded = false;
   bool _disposed = false;
   bool _initializing = false;
   int _epoch = 0;
   Timer? _speechEnd;
+  Timer? _idleModel;
+  Future<void>? _releasing;
+
+  void releaseIdleModel() {
+    final local = model;
+    if (busy || _disposed || !_modelLoaded || local is! LocalAssistantModel) {
+      return;
+    }
+    _modelLoaded = false;
+    _releasing = local.unload().catchError((_) {});
+  }
+
+  void _scheduleRelease() {
+    _idleModel?.cancel();
+    if (_modelLoaded && model is LocalAssistantModel && !_disposed) {
+      _idleModel = Timer(const Duration(seconds: 20), releaseIdleModel);
+    }
+  }
 
   bool get isReady => _ready;
   bool get isDisposed => _disposed;
@@ -93,7 +124,7 @@ class AssistantController extends ChangeNotifier {
     }
     // Mark ready immediately so Quick Talk & Deep Chat open with zero wait;
     // voice configures in milliseconds and the heavy LLM loads lazily only if
-    // a complex phrasing falls back beyond AssistantFastParser.
+    // the user sends the first local turn.
     _ready = true;
     state = ConversationState.ready;
     _notify();
@@ -189,6 +220,11 @@ class AssistantController extends ChangeNotifier {
   Future<void> send(String text) async {
     final request = text.trim();
     if (!_ready || busy || _disposed || request.isEmpty) return;
+    if (cloud == null) {
+      final ar = RegExp(r'[ء-ي]').allMatches(request).length;
+      final en = RegExp('[a-zA-Z]').allMatches(request).length;
+      if (ar + en > 1) _replyEnglish = en > ar;
+    }
     if (request.length > (cloud != null ? 2000 : 400)) {
       error = label(
         'الطلب طويل جدًا؛ قسّمه إلى رسالتين.',
@@ -247,57 +283,147 @@ class AssistantController extends ChangeNotifier {
         await _answer(answer, epoch);
         return;
       }
-      final productNames = products.map((p) => p.name).toList();
-      AssistantIntent? intent = AssistantFastParser.tryParse(
-        request,
+      final words = vocabulary;
+      var interpreted = request;
+      if (words != null) {
+        final command = AssistantVocabulary.normalize(request);
+        if (command == 'امسح كلماتي' || command == 'forget my words') {
+          final removed = await words.forget();
+          if (!_active(epoch)) return;
+          if (removed) {
+            messages.clear();
+            lastSearch = null;
+            selected = null;
+            products = [];
+          }
+          await _answer(
+            removed
+                ? label(
+                    'مسحت كلماتك المحفوظة على هالجهاز وبدأنا محادثة جديدة.',
+                    'Saved words cleared on this device. Starting a new chat.',
+                  )
+                : label(
+                    'ما قدرت أمسح الكلمات.',
+                    'Could not clear saved words.',
+                  ),
+            epoch,
+          );
+          return;
+        }
+        final lesson = AssistantVocabulary.lesson(request);
+        if (lesson != null) {
+          final (source, target) = lesson;
+          state = ConversationState.searching;
+          _notify();
+          final matches = await catalog.search(AssistantIntent(query: target));
+          if (!_active(epoch)) return;
+          if (matches.isEmpty) {
+            await _answer(
+              label(
+                'ما لقيت «$target» بالمنتجات المتاحة إلك. جرّب اسم تاني.',
+                'No matching products for "$target". Try another name.',
+              ),
+              epoch,
+            );
+            return;
+          }
+          final saved = await words.teach(source, target);
+          if (!_active(epoch)) return;
+          await _answer(
+            saved
+                ? label(
+                    'تمام، رح أتذكّر على هالجهاز إنك لما تحكي «$source» بتقصد «$target».',
+                    'On this device I’ll remember that "$source" means "$target".',
+                  )
+                : label('ما قدرت أحفظ الكلمة.', 'Could not save that word.'),
+            epoch,
+          );
+          return;
+        }
+        try {
+          interpreted = await words.expand(request);
+          if (interpreted.length > 600) interpreted = request;
+        } catch (_) {
+          // A storage failure must not prevent a normal product search.
+        }
+        if (!_active(epoch)) return;
+      }
+      final names = products.map((p) => p.name).toList();
+      final direct = AssistantFastParser.tryParse(
+        interpreted,
         previous: lastSearch,
-        results: productNames,
+        results: names,
         hasSelection: selected != null,
       );
-      if (intent == null) {
-        if (!_modelLoaded) {
-          await model.load();
-          if (!_active(epoch)) return;
-          _modelLoaded = true;
+      if (direct == null && !_modelLoaded) {
+        await _releasing;
+        if (!_active(epoch)) return;
+        await model.load();
+        _modelLoaded = true;
+        if (!_active(epoch)) {
+          _scheduleRelease();
+          return;
         }
-        intent = await model.understand(
-          request,
-          previous: lastSearch,
-          results: productNames,
-          hasSelection: selected != null,
-          quickMode: quickMode,
-        );
       }
+      final history = _recentHistory();
+      final intent =
+          direct ??
+          await model.understand(
+            interpreted,
+            previous: lastSearch,
+            history: history,
+            results: names,
+            hasSelection: selected != null,
+            quickMode: quickMode,
+          );
       if (!_active(epoch)) return;
       switch (intent.action) {
         case AssistantAction.help:
-          await _answer(
-            label(
-              'يا هلا فيك! بقدر أدوّرلك عالمنتجات وأحكيلك أسعارها وخامتها والمقاسات والألوان المتوفرة. احكيلي شو بتدوّر عليه هسّا؟',
-              'I can find products and tell you their prices, materials, available sizes and colors. What are you looking for?',
-            ),
-            epoch,
-          );
+          await _streamAnswer(interpreted, history, epoch);
         case AssistantAction.search:
           state = ConversationState.searching;
           _notify();
-          final found = await catalog.search(intent);
+          var effective = intent;
+          var found = await catalog.search(intent);
           if (!_active(epoch)) return;
+          final suggestion = found.isEmpty
+              ? words?.correction(intent.query)
+              : null;
+          if (suggestion != null && suggestion.length <= 100) {
+            final retry = AssistantIntent.fromJson({
+              ...intent.toJson(),
+              'query': suggestion,
+            });
+            found = await catalog.search(retry);
+            if (found.isNotEmpty) effective = retry;
+          }
+          if (!_active(epoch)) return;
+          words?.observe(found.expand((p) => [p.name, p.nameEn ?? '']));
           products = found;
           selected = null;
-          lastSearch = intent;
+          lastSearch = effective;
           final showLowStock =
               intent.lowStock &&
               (catalog is! AssistantCatalog ||
                   (catalog as AssistantCatalog).role.value != 'customer');
-          await _answer(
-            AssistantReply.search(
-              found,
-              english: english,
-              lowStock: showLowStock,
-            ),
-            epoch,
+          final facts = AssistantReply.search(
+            found,
+            english: _replyEnglish,
+            lowStock: showLowStock,
+            askFollowUp: !effective.needsRanking,
           );
+          final note = effective == intent
+              ? ''
+              : label(
+                  'دوّرت على «${effective.query}» بدل «${intent.query}». ',
+                  'Searched for "${effective.query}" instead of "${intent.query}". ',
+                );
+          final summary = effective.needsRanking
+              ? OutfitSearch(
+                  effective,
+                ).recommendation(found, facts, _replyEnglish)
+              : facts;
+          await _answer(note + summary, epoch);
         case AssistantAction.details:
           final index = intent.resultIndex - 1;
           final target = intent.resultIndex == 0
@@ -314,13 +440,35 @@ class AssistantController extends ChangeNotifier {
               epoch,
             );
           } else {
-            await _details(target.id, intent.field, epoch);
+            await _details(target.id, intent.field, epoch, intent: intent);
           }
       }
     } catch (e) {
       if (!_active(epoch)) return;
+      partialReply = '';
       if (e is AssistantCloudException) {
         error = _cloudError(e.code);
+        return;
+      }
+      if (e is ModelMemoryPressure) {
+        await _answer(
+          _replyEnglish
+              ? 'The phone is low on resources. I can still search the catalog directly, for example “black shoes under 300”.'
+              : 'موارد الجهاز محدودة هسّا. بقدر أبحث بالمتجر مباشرة، مثلاً «بدي حذاء أسود تحت ٣٠٠ شيكل».',
+          epoch,
+        );
+        return;
+      }
+      if (cloud == null &&
+          e is TimeoutException &&
+          state == ConversationState.thinking) {
+        model.cancel();
+        await _answer(
+          _replyEnglish
+              ? 'The local model took too long. What item or occasion should I search for, and what’s your budget?'
+              : 'النموذج تأخّر على هالجهاز. عشان أبحثلك بسرعة، شو القطعة أو المناسبة وقديش ميزانيتك؟',
+          epoch,
+        );
         return;
       }
       error = e is AssistantAccessException
@@ -328,7 +476,17 @@ class AssistantController extends ChangeNotifier {
               'هذه البيانات غير متاحة لحسابك. تحقق من تسجيل الدخول وصلاحياتك.',
               'This data is unavailable to your account. Check your sign-in and permissions.',
             )
-          : e is FormatException || e is TimeoutException
+          : e is TimeoutException
+          ? state == ConversationState.searching
+                ? label(
+                    'البحث بالمتجر أخذ وقت طويل. جرّب مرة ثانية.',
+                    'The catalog took too long to respond. Please retry.',
+                  )
+                : label(
+                    'المساعد المحلي أخذ وقت طويل على هالجهاز. جرّب اسم المنتج والسعر مباشرة.',
+                    'The local model timed out on this device. Try a product name and price.',
+                  )
+          : e is FormatException
           ? label(
               'ما قدرت أفهم الطلب بوضوح. جرّب سؤالًا أقصر أو حدّد المنتج.',
               'I could not interpret the request clearly. Try a shorter question or select a product.',
@@ -340,6 +498,7 @@ class AssistantController extends ChangeNotifier {
     } finally {
       if (_active(epoch)) {
         state = ConversationState.ready;
+        _scheduleRelease();
         _notify();
       }
     }
@@ -379,7 +538,58 @@ class AssistantController extends ChangeNotifier {
     }
   }
 
-  Future<void> _details(String id, String field, int epoch) async {
+  List<Map<String, String>> _recentHistory() {
+    final recent = <Map<String, String>>[];
+    var remaining = 1800;
+    for (final message in messages.reversed.skip(1).take(8)) {
+      final text = String.fromCharCodes(message.text.runes.take(400));
+      if (text.length > remaining) break;
+      remaining -= text.length;
+      recent.add({'role': message.isUser ? 'user' : 'assistant', 'text': text});
+    }
+    return recent.reversed.toList();
+  }
+
+  Future<void> _streamAnswer(
+    String request,
+    List<Map<String, String>> history,
+    int epoch,
+  ) async {
+    if (!_active(epoch)) return;
+    state = ConversationState.thinking;
+    partialReply = '';
+    _notify();
+    final buffer = StringBuffer();
+    try {
+      await for (final delta in model.reply(
+        request,
+        history: history,
+        english: _replyEnglish,
+        facts: '',
+      )) {
+        if (!_active(epoch)) return;
+        buffer.write(delta);
+        partialReply = buffer.toString();
+        _notify();
+      }
+    } catch (_) {
+      if (!_active(epoch)) return;
+      model.cancel();
+      rethrow;
+    }
+    if (!_active(epoch)) return;
+    final answer = partialReply.trim();
+    partialReply = '';
+    if (answer.isEmpty) throw const FormatException('No reply');
+    await _answer(answer, epoch);
+  }
+
+  Future<void> _details(
+    String id,
+    String field,
+    int epoch, {
+    AssistantIntent? intent,
+  }) async {
     state = ConversationState.searching;
     selected = null;
     _notify();
@@ -391,32 +601,44 @@ class AssistantController extends ChangeNotifier {
     } else {
       products = products.where((p) => p.id != id).toList();
     }
-    await _answer(
-      product == null
-          ? label(
-              'المنتج لم يعد متاحًا لحسابك.',
-              'This product is no longer available to your account.',
-            )
-          : AssistantReply.details(product, english: english, field: field),
-      epoch,
+    if (product == null) {
+      await _answer(
+        label(
+          'المنتج لم يعد متاحًا لحسابك.',
+          'This product is no longer available to your account.',
+        ),
+        epoch,
+      );
+      return;
+    }
+    final facts = AssistantReply.details(
+      product,
+      english: _replyEnglish,
+      field: field,
+      color: intent?.color ?? '',
+      size: intent?.size ?? '',
     );
+    await _answer(facts, epoch);
   }
 
   Future<void> _answer(String text, int epoch) async {
     if (!_active(epoch)) return;
     _add(ConversationMessage(text));
     _notify();
-    if (!voiceEnabled || !_voiceAvailable) return;
+    if (!voiceEnabled) return;
     state = ConversationState.speaking;
     _notify();
     try {
       await _speakAll(text, epoch);
+      if (_active(epoch) && cloud == null) voiceNotice = null;
     } catch (_) {
       if (_active(epoch)) {
-        voiceNotice = label(
-          'تعذّر تشغيل الصوت. يمكنك قراءة الرد وإعادة تشغيله.',
-          'Audio playback failed. You can read or replay the reply.',
-        );
+        voiceNotice = !_voiceAvailable && !_replyEnglish
+            ? 'تعذّر الاتصال بصوت عربي. تأكّد من تثبيت صوت عربي بإعدادات تحويل النص إلى كلام، وجرّب إعادة التشغيل.'
+            : label(
+                'تعذّر تشغيل الصوت. يمكنك قراءة الرد وإعادة تشغيله.',
+                'Audio playback failed. You can read or replay the reply.',
+              );
       }
     }
   }
@@ -427,6 +649,13 @@ class AssistantController extends ChangeNotifier {
   }
 
   Future<void> _speakAll(String text, int epoch) async {
+    if (_voiceEnglish != _replyEnglish || !_voiceAvailable) {
+      _voiceAvailable = await voice.configure(_replyEnglish);
+      _voiceEnglish = _replyEnglish;
+      if (!_active(epoch)) return;
+      if (!_voiceAvailable) throw StateError('Voice unavailable');
+      if (cloud == null) voiceNotice = null;
+    }
     var remaining = text;
     while (remaining.isNotEmpty && _active(epoch) && voiceEnabled) {
       var end = remaining.length > 1200 ? 1200 : remaining.length;
@@ -442,7 +671,7 @@ class AssistantController extends ChangeNotifier {
   Future<void> replay() async {
     if (busy || !_ready || _disposed) return;
     final replies = messages.where((m) => !m.isUser);
-    if (replies.isEmpty || !_voiceAvailable) return;
+    if (replies.isEmpty) return;
     final epoch = ++_epoch;
     await voice.stopListening();
     await voice.stopSpeaking();
@@ -451,6 +680,7 @@ class AssistantController extends ChangeNotifier {
     _notify();
     try {
       await _speakAll(replies.last.text, epoch);
+      if (_active(epoch) && cloud == null) voiceNotice = null;
     } catch (_) {
       if (_active(epoch)) {
         voiceNotice = label('تعذّر تشغيل الصوت.', 'Audio playback failed.');
@@ -474,6 +704,7 @@ class AssistantController extends ChangeNotifier {
     await interrupt();
     messages.clear();
     _cloudHistory.clear();
+    vocabulary?.reset();
     products = [];
     selected = null;
     lastSearch = null;
@@ -485,17 +716,20 @@ class AssistantController extends ChangeNotifier {
   Future<void> interrupt() async {
     if (_disposed) return;
     ++_epoch;
+    partialReply = '';
     _speechEnd?.cancel();
     model.cancel();
     await voice.stopListening();
     await voice.stopSpeaking();
     if (!_disposed && _ready) state = ConversationState.ready;
+    _scheduleRelease();
     _notify();
   }
 
   @override
   void dispose() {
     _disposed = true;
+    _idleModel?.cancel();
     ++_epoch;
     _speechEnd?.cancel();
     model.cancel();

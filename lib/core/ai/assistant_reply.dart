@@ -7,6 +7,7 @@ class AssistantReply {
     List<CustomerProduct> products, {
     required bool english,
     bool lowStock = false,
+    bool askFollowUp = true,
   }) {
     if (products.isEmpty) {
       return english
@@ -21,7 +22,10 @@ class AssistantReply {
       final low = lowStock
           ? ' These have an active variant with 3 units or fewer.'
           : '';
-      return 'Here are ${products.length} matching products.$low First: $firstName, $firstPrice. Which product would you like to see?';
+      final question = askFollowUp
+          ? ' Which product would you like to see?'
+          : '';
+      return 'Here are ${products.length} matching products.$low First: $firstName, $firstPrice.$question';
     }
 
     final low = lowStock
@@ -29,9 +33,11 @@ class AssistantReply {
         : '';
 
     if (products.length == 1) {
-      return 'لقيتلك خيار واحد مرتّب!$low $firstName بـ $firstPrice. بدك تشوف تفاصيله؟';
+      final question = askFollowUp ? ' بدك تشوف تفاصيله؟' : '';
+      return 'لقيتلك خيار واحد مرتّب!$low $firstName بـ $firstPrice.$question';
     }
-    return 'لقيتلك ${products.length} خيارات مرتّبة!$low أول واحد: $firstName بـ $firstPrice. أي واحد حابب تشوف تفاصيله؟';
+    final question = askFollowUp ? ' أي واحد حابب تشوف تفاصيله؟' : '';
+    return 'لقيتلك ${products.length} خيارات مرتّبة!$low أول واحد: $firstName بـ $firstPrice.$question';
   }
 
   static String price(CustomerProduct p, bool en) {
@@ -46,11 +52,46 @@ class AssistantReply {
     CustomerProduct p, {
     required bool english,
     String field = 'all',
+    String color = '',
+    String size = '',
   }) {
     String label(String ar, String en) => english ? en : ar;
+    if (field == 'material' && (color.isNotEmpty || size.isNotEmpty)) {
+      final fabric = details(p, english: english, field: 'material');
+      final availability = details(
+        p,
+        english: english,
+        field: 'stock',
+        color: color,
+        size: size,
+      );
+      return '$fabric $availability';
+    }
     final available = p.variants
         .where((v) => v.isActive && v.stock > 0)
         .toList();
+    if ((color.isNotEmpty || size.isNotEmpty) &&
+        const ['colors', 'sizes', 'stock', 'all'].contains(field)) {
+      String normalize(String value) =>
+          value.trim().toLowerCase().replaceAll(RegExp('[أإآ]'), 'ا');
+      final requested = [color, size].where((v) => v.isNotEmpty).join(' ');
+      final matches = available.any(
+        (v) =>
+            (color.isEmpty || normalize(v.color) == normalize(color)) &&
+            (size.isEmpty || normalize(v.size) == normalize(size)),
+      );
+      final name = _name(p, english);
+      if (matches) {
+        return label(
+          'آه، $name متوفّر بـ $requested.',
+          'Yes, $name is available in $requested.',
+        );
+      }
+      return label(
+        'ما لقيت $name بـ $requested ضمن الخيارات المتوفرة.',
+        'I could not find $name in $requested among available variants.',
+      );
+    }
     final sizes = available
         .map((v) => v.size)
         .where((v) => v.isNotEmpty)
@@ -64,10 +105,11 @@ class AssistantReply {
     final stock = p.variants
         .where((v) => v.isActive)
         .fold<int>(0, (sum, v) => sum + v.stock);
-    final material = (p.details[english ? 'material_en' : 'material'] ??
-            p.details['material'])
-        ?.toString()
-        .trim();
+    final material =
+        (p.details[english ? 'material_en' : 'material'] ??
+                p.details['material'])
+            ?.toString()
+            .trim();
     final description =
         (english ? p.descriptionEn ?? p.description : p.description)?.trim();
     final missing = label('مش مذكورة', 'Not specified');

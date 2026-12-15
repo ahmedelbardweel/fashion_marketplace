@@ -264,7 +264,7 @@ class _QuickTalkBodyState extends State<_QuickTalkBody>
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: isBusy
+                    child: isBusy && _controller.partialReply.isEmpty
                         ? const AppSkeleton(
                             enabled: true,
                             child: Column(
@@ -278,7 +278,9 @@ class _QuickTalkBodyState extends State<_QuickTalkBody>
                             ),
                           )
                         : Text(
-                            headlineText,
+                            _controller.partialReply.isEmpty
+                                ? headlineText
+                                : _controller.partialReply,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(

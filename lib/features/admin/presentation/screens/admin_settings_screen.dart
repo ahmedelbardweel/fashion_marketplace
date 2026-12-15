@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/network/network_guard.dart';
 import '../../../../core/notifications/push_notification_settings_card.dart';
 import '../../../../core/theme/app_design.dart';
+import '../../../../core/theme/app_launcher_icon_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/snackbar_utils.dart';
 import '../../../../core/utils/validators.dart';
@@ -210,6 +211,425 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
       child: AppBottomSheetScaffold(
         title: 'التحكم في تكلفة التجربة الافتراضية'.tr,
         child: const TryonCostControlsCard(embedded: true),
+      ),
+    );
+  }
+
+  Future<void> _openSeasonalAppIconSheet() async {
+    var current = AppLauncherIconService.instance.activeConfig.value;
+    var selectedIcon = current.icon;
+    DateTime? startsAt = current.startsAt;
+    DateTime? endsAt = current.endsAt;
+    var saving = false;
+    var loadingFresh = true;
+
+    String formatDate(DateTime dt) {
+      final y = dt.year.toString().padLeft(4, '0');
+      final m = dt.month.toString().padLeft(2, '0');
+      final d = dt.day.toString().padLeft(2, '0');
+      return '$y/$m/$d';
+    }
+
+    await AppBottomSheet.show<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      maxHeightFactor: 0.92,
+      child: StatefulBuilder(
+        builder: (sheetCtx, setSheetState) {
+          if (loadingFresh) {
+            loadingFresh = false;
+            ref.read(adminRepositoryProvider).fetchSeasonalAppIconConfig().then(
+              (fresh) {
+                if (!sheetCtx.mounted) return;
+                setSheetState(() {
+                  current = fresh;
+                  selectedIcon = fresh.icon;
+                  startsAt = fresh.startsAt;
+                  endsAt = fresh.endsAt;
+                });
+              },
+            );
+          }
+
+          Future<void> pickDate({required bool isStart}) async {
+            final now = DateTime.now();
+            final initial = (isStart ? startsAt : endsAt) ?? now;
+            final picked = await showDatePicker(
+              context: sheetCtx,
+              initialDate: initial.isBefore(DateTime(2024)) ? now : initial,
+              firstDate: DateTime(2024),
+              lastDate: DateTime(2035),
+            );
+            if (picked == null || !sheetCtx.mounted) return;
+            setSheetState(() {
+              if (isStart) {
+                startsAt = DateTime(picked.year, picked.month, picked.day);
+                if (endsAt != null && !endsAt!.isAfter(startsAt!)) {
+                  endsAt = null;
+                }
+              } else {
+                endsAt = DateTime(
+                  picked.year,
+                  picked.month,
+                  picked.day,
+                  23,
+                  59,
+                  59,
+                );
+              }
+            });
+          }
+
+          Future<void> applySelection({bool resetToDefault = false}) async {
+            if (saving) return;
+            final targetIcon = resetToDefault
+                ? SeasonalAppIcon.defaultIcon
+                : selectedIcon;
+            final targetStart = resetToDefault ? null : startsAt;
+            final targetEnd = resetToDefault ? null : endsAt;
+
+            if (targetStart != null &&
+                targetEnd != null &&
+                !targetEnd.isAfter(targetStart)) {
+              showAppSnackBar(
+                context,
+                'تاريخ النهاية يجب أن يكون بعد تاريخ البداية'.tr,
+                isError: true,
+              );
+              return;
+            }
+
+            setSheetState(() => saving = true);
+            try {
+              final saved = await ref
+                  .read(adminRepositoryProvider)
+                  .saveSeasonalAppIcon(
+                    icon: targetIcon,
+                    startsAt: targetStart,
+                    endsAt: targetEnd,
+                  );
+              if (!mounted) return;
+              if (sheetCtx.mounted) {
+                Navigator.of(sheetCtx).pop();
+              }
+              showAppSnackBar(
+                context,
+                '${'تم تفعيل أيقونة'.tr} "${saved.icon.localizedLabel}" ${'لجميع المستخدمين بنجاح'.tr}',
+              );
+            } catch (e) {
+              if (mounted) {
+                showAppSnackBar(
+                  context,
+                  ref.read(adminRepositoryProvider).mapError(e),
+                  isError: true,
+                );
+              }
+              if (sheetCtx.mounted) {
+                setSheetState(() => saving = false);
+              }
+            }
+          }
+
+          return AppBottomSheetScaffold(
+            title: 'أيقونة التطبيق والمواسم'.tr,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'اختر أيقونة الموسم لتتغير تلقائياً على Android و iOS بدون تحديث للتطبيق'
+                      .tr,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                // Preview banner of currently selected icon
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(AppRadii.card),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Row(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(16),
+                        child: Container(
+                          width: 64,
+                          height: 64,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: AppColors.borderStrong),
+                          ),
+                          child: Image.asset(
+                            selectedIcon.assetPath,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              selectedIcon.localizedLabel,
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: AppFont.bold,
+                                color: AppColors.text,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              selectedIcon.localizedSubtitle,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: AppSpacing.md),
+
+                // 3-column Seasonal Icon Gallery
+                GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: SeasonalAppIcon.values.length,
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 3,
+                    crossAxisSpacing: 10,
+                    mainAxisSpacing: 12,
+                    childAspectRatio: 0.82,
+                  ),
+                  itemBuilder: (_, index) {
+                    final item = SeasonalAppIcon.values[index];
+                    final isSelected = item == selectedIcon;
+                    final isLive = item == current.effectiveIcon;
+                    return GestureDetector(
+                      onTap: saving
+                          ? null
+                          : () => setSheetState(() => selectedIcon = item),
+                      child: AnimatedContainer(
+                        duration: AppMotion.fast,
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? AppColors.primarySoft
+                              : AppColors.surface,
+                          borderRadius: BorderRadius.circular(AppRadii.md),
+                          border: Border.all(
+                            color: isSelected
+                                ? AppColors.primary
+                                : AppColors.border,
+                            width: isSelected ? 2 : 1,
+                          ),
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(14),
+                                  child: Container(
+                                    width: 58,
+                                    height: 58,
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(
+                                        color: AppColors.border,
+                                      ),
+                                    ),
+                                    child: Image.asset(
+                                      item.assetPath,
+                                      fit: BoxFit.cover,
+                                    ),
+                                  ),
+                                ),
+                                if (isSelected)
+                                  PositionedDirectional(
+                                    top: -5,
+                                    end: -5,
+                                    child: Container(
+                                      width: 20,
+                                      height: 20,
+                                      decoration: BoxDecoration(
+                                        color: AppColors.primary,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: AppColors.surface,
+                                          width: 1.5,
+                                        ),
+                                      ),
+                                      child: Icon(
+                                        Icons.check_rounded,
+                                        size: 13,
+                                        color: AppColors.onPrimary,
+                                      ),
+                                    ),
+                                  )
+                                else if (isLive)
+                                  PositionedDirectional(
+                                    top: -5,
+                                    end: -5,
+                                    child: Container(
+                                      width: 10,
+                                      height: 10,
+                                      decoration: BoxDecoration(
+                                        color: AppColors.success,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: AppColors.surface,
+                                          width: 1.5,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              item.localizedLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: isSelected
+                                    ? AppFont.bold
+                                    : AppFont.semiBold,
+                                color: AppColors.text,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+
+                const SizedBox(height: AppSpacing.md),
+
+                // Optional Schedule Range
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.sm),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(AppRadii.md),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.calendar_today_rounded,
+                            size: 16,
+                            color: AppColors.icon,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              'جدولة تلقائية للموسم (اختياري)'.tr,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: AppFont.bold,
+                                color: AppColors.text,
+                              ),
+                            ),
+                          ),
+                          if (startsAt != null || endsAt != null)
+                            TextButton(
+                              onPressed: saving
+                                  ? null
+                                  : () => setSheetState(() {
+                                      startsAt = null;
+                                      endsAt = null;
+                                    }),
+                              child: Text('مسح'.tr),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: saving
+                                  ? null
+                                  : () => pickDate(isStart: true),
+                              icon: const Icon(
+                                Icons.calendar_today_rounded,
+                                size: 15,
+                              ),
+                              label: Text(
+                                startsAt != null
+                                    ? '${'من'.tr}: ${formatDate(startsAt!)}'
+                                    : 'تاريخ البداية'.tr,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: saving
+                                  ? null
+                                  : () => pickDate(isStart: false),
+                              icon: const Icon(
+                                Icons.calendar_today_rounded,
+                                size: 15,
+                              ),
+                              label: Text(
+                                endsAt != null
+                                    ? '${'إلى'.tr}: ${formatDate(endsAt!)}'
+                                    : 'تاريخ النهاية'.tr,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: AppSpacing.md),
+
+                AppButton(
+                  label: 'تطبيق الأيقونة لجميع المستخدمين'.tr,
+                  isLoading: saving,
+                  onPressed: () => applySelection(),
+                ),
+                if (selectedIcon != SeasonalAppIcon.defaultIcon ||
+                    current.icon != SeasonalAppIcon.defaultIcon) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  AppButton(
+                    label: 'العودة للأيقونة الأساسية'.tr,
+                    variant: AppButtonVariant.outlined,
+                    onPressed: saving
+                        ? null
+                        : () => applySelection(resetToDefault: true),
+                  ),
+                ],
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -776,6 +1196,21 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
                           ? '${'تعديل الثوابت والقيم العامة'.tr} ($settingsCount)'
                           : 'تعديل الثوابت والقيم العامة للتطبيق',
                       onTap: _openPlatformSettingsSheet,
+                    ),
+                    const Divider(height: 1),
+                    ValueListenableBuilder<SeasonalAppIconConfig>(
+                      valueListenable:
+                          AppLauncherIconService.instance.activeConfig,
+                      builder: (context, iconConfig, _) {
+                        return AdminProfileMenuRow(
+                          icon: Icons.apps_rounded,
+                          title: 'أيقونة التطبيق والمواسم',
+                          subtitle:
+                              'تبديل أيقونة التطبيق الخارجية (رمضان، العيد، بلاك فرايدي...) تلقائياً بدون تحديث',
+                          trailingBadge: iconConfig.effectiveIcon.localizedLabel,
+                          onTap: _openSeasonalAppIconSheet,
+                        );
+                      },
                     ),
                     const Divider(height: 1),
                     AdminProfileMenuRow(

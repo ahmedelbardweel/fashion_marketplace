@@ -15,80 +15,58 @@ import 'assistant_cloud.dart';
 import 'assistant_quick_overlay.dart';
 import 'model_store.dart' as store;
 
+import 'download_state.dart';
+export 'download_state.dart';
+
 String _label(String ar, String en) => AppLang.isEn ? en : ar;
 
-enum AssistantDownloadState {
-  checking,
-  missing,
-  downloading,
-  verifying,
-  paused,
-  downloaded,
-  failed,
-}
-
-class AssistantDownloadController extends ChangeNotifier {
+class AssistantDownloadController extends ChangeNotifier
+    with WidgetsBindingObserver {
   AssistantDownloadState state = AssistantDownloadState.checking;
-  int received = 0;
-  int total = 0;
-  bool _cancelled = false;
-  bool _busy = false;
-  DateTime _lastUpdate = DateTime(2000);
-
-  Future<void> check() async {
-    if (_busy) return;
-    _busy = true;
-    state = AssistantDownloadState.checking;
+  int received = 0, total = 0;
+  bool _observing = false;
+  Future<void>? _pending;
+  late final _transfer = store.ModelTransfer((next, count, size) {
+    state = next;
+    received = count;
+    total = size;
     notifyListeners();
-    try {
-      state = await store.hasModelFast()
-          ? AssistantDownloadState.downloaded
-          : AssistantDownloadState.missing;
-    } catch (_) {
-      state = AssistantDownloadState.failed;
-    } finally {
-      _busy = false;
-      notifyListeners();
+  });
+
+  Future<void> _run(Future<void> Function() action) =>
+      _pending ??= Future.sync(action)
+          .catchError((Object _) {
+            state = AssistantDownloadState.failed;
+            notifyListeners();
+          })
+          .whenComplete(() => _pending = null);
+
+  Future<void> check() {
+    if (kIsWeb || assistantCloudEnabled) return Future.value();
+    if (!_observing) {
+      WidgetsBinding.instance.addObserver(this);
+      _observing = true;
+    }
+    return _run(() => _transfer.restore());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        this.state != AssistantDownloadState.downloaded) {
+      unawaited(check());
     }
   }
 
-  Future<void> download() async {
-    if (_busy) return;
-    _busy = true;
-    _cancelled = false;
+  Future<void> download() => _run(() async {
     state = AssistantDownloadState.downloading;
     notifyListeners();
-    try {
-      await store.downloadModel((count, size) {
-        received = count;
-        total = size;
-        state = count == size
-            ? AssistantDownloadState.verifying
-            : AssistantDownloadState.downloading;
-        final now = DateTime.now();
-        if (count == size ||
-            now.difference(_lastUpdate).inMilliseconds >= 150) {
-          _lastUpdate = now;
-          notifyListeners();
-        }
-      }, () => _cancelled);
-      state = _cancelled
-          ? AssistantDownloadState.paused
-          : AssistantDownloadState.downloaded;
-    } catch (e) {
-      debugPrint('Assistant download failed: $e');
-      state = _cancelled
-          ? AssistantDownloadState.paused
-          : AssistantDownloadState.failed;
-    } finally {
-      _busy = false;
-      notifyListeners();
-    }
-  }
+    await _transfer.download();
+  });
 
-  void pause() {
-    _cancelled = true;
-  }
+  Future<void> pause() => _run(() async {
+    if (!await _transfer.pause()) await _transfer.restore();
+  });
 }
 
 final _download = AssistantDownloadController();
@@ -316,7 +294,9 @@ class AssistantBottomNavItem extends StatelessWidget {
         child: Tooltip(
           message: _label('مساعد AI الصوتي', 'Voice AI assistant'),
           child: InkWell(
-            onTap: AppHaptics.action(() => unawaited(_onAssistantNavTap(context))),
+            onTap: AppHaptics.action(
+              () => unawaited(_onAssistantNavTap(context)),
+            ),
             splashColor: Colors.transparent,
             highlightColor: Colors.transparent,
             hoverColor: Colors.transparent,
@@ -331,7 +311,9 @@ class AssistantBottomNavItem extends StatelessWidget {
                 ),
                 padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
                 decoration: BoxDecoration(
-                  color: active ? BottomNavDesign.indicator : Colors.transparent,
+                  color: active
+                      ? BottomNavDesign.indicator
+                      : Colors.transparent,
                   borderRadius: BorderRadius.circular(
                     BottomNavDesign.indicatorRadius,
                   ),
@@ -759,6 +741,7 @@ class _AssistantSheet extends StatelessWidget {
       final state = _download.state;
       final downloading = state == AssistantDownloadState.downloading;
       final checking = state == AssistantDownloadState.checking;
+      final showProgress = downloading || state == AssistantDownloadState.paused;
       final verifying = state == AssistantDownloadState.verifying;
       final downloaded = state == AssistantDownloadState.downloaded;
       final failed = state == AssistantDownloadState.failed;
@@ -804,7 +787,7 @@ class _AssistantSheet extends StatelessWidget {
               const SizedBox(height: AppSpacing.lg),
               Semantics(
                 label: title,
-                value: downloading && progress != null
+                value: showProgress && progress != null
                     ? '${(progress * 100).floor()}%'
                     : null,
                 child: SizedBox.square(
@@ -819,7 +802,7 @@ class _AssistantSheet extends StatelessWidget {
                                   verifying ||
                                   (downloading && progress == null)
                               ? null
-                              : downloading
+                              : showProgress
                               ? progress
                               : downloaded
                               ? 1
@@ -829,7 +812,7 @@ class _AssistantSheet extends StatelessWidget {
                           color: AppColors.primary,
                         ),
                       ),
-                      if (downloading && progress != null)
+                      if (showProgress && progress != null)
                         Text(
                           '${(progress * 100).floor()}%',
                           style: Theme.of(context).textTheme.headlineSmall,
@@ -878,8 +861,8 @@ class _AssistantSheet extends StatelessWidget {
                         'Transfer complete. Checking integrity before accepting the model.',
                       )
                     : _label(
-                        'تنزيل لمرة واحدة بحجم يقارب 500 ميغابايت. يُفضّل استخدام Wi-Fi. بيانات المنتجات تحتاج اتصالًا بالإنترنت.',
-                        'A one-time download of about 500 MB. Wi-Fi recommended. Product data requires internet.',
+                        'تنزيل لمرة واحدة بحجم 1.28 جيجابايت. يمكنك مغادرة التطبيق أثناء التنزيل. يُفضّل استخدام Wi-Fi. البحث عن المنتجات يحتاج الإنترنت.',
+                        'One-time 1.28 GB download. You can leave the app while it downloads. Wi-Fi recommended. Product search needs internet.',
                       ),
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(

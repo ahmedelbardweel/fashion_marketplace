@@ -21,6 +21,7 @@ import '../widgets/curved_bar_surface.dart';
 import '../widgets/loading_fixtures.dart';
 import '../widgets/product_grid_card.dart';
 import 'assistant_controller.dart';
+import 'assistant_cloud.dart';
 import 'assistant_reply.dart';
 import 'assistant_session.dart';
 
@@ -134,7 +135,8 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
   void _onChanged() {
     if (!mounted) return;
     setState(() {});
-    if (_messageCount != _controller.messages.length) {
+    if (_messageCount != _controller.messages.length ||
+        _controller.partialReply.isNotEmpty) {
       _messageCount = _controller.messages.length;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _scroll.hasClients) {
@@ -333,6 +335,10 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
 
                 for (final message in _controller.messages)
                   _ChatBubble(message: message),
+                if (_controller.partialReply.isNotEmpty)
+                  _ChatBubble(
+                    message: ConversationMessage(_controller.partialReply),
+                  ),
 
                 if (isBusy) ...[
                   Padding(
@@ -343,36 +349,38 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          Flexible(
-                            child: AppSkeleton(
-                              enabled: true,
-                              child: Container(
-                                constraints: const BoxConstraints(
-                                  maxWidth: 240,
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 12,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppColors.surfaceAlt,
-                                  borderRadius: BorderRadius.circular(
-                                    AppRadii.card,
+                          if (_controller.partialReply.isEmpty)
+                            Flexible(
+                              child: AppSkeleton(
+                                enabled: true,
+                                child: Container(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 240,
                                   ),
-                                  border: Border.all(color: AppColors.border),
-                                ),
-                                child: const Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Bone.text(words: 4),
-                                    SizedBox(height: 6),
-                                    Bone.text(words: 2),
-                                  ],
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 12,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.surfaceAlt,
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadii.card,
+                                    ),
+                                    border: Border.all(color: AppColors.border),
+                                  ),
+                                  child: const Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Bone.text(words: 4),
+                                      SizedBox(height: 6),
+                                      Bone.text(words: 2),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
                           const SizedBox(width: 8),
                           InkWell(
                             borderRadius: BorderRadius.circular(AppRadii.pill),
@@ -390,9 +398,8 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
                       ),
                     ),
                   ),
-                  if (state == ConversationState.searching ||
-                      (state == ConversationState.thinking &&
-                          _controller.products.isEmpty)) ...[
+                  if (state == ConversationState.searching &&
+                      _controller.partialReply.isEmpty) ...[
                     const SizedBox(height: AppSpacing.xs),
                     AppSkeleton(
                       enabled: true,
@@ -443,6 +450,7 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
                       final product = _controller.products[index];
                       final isCustomer = widget.user.role == UserRole.customer;
                       return ProductGridCard(
+                        productId: product.id,
                         imageUrl: product.coverImage,
                         meta: AppFormat.price(product.price),
                         originalMeta: product.hasOffer
@@ -451,6 +459,11 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
                         discountPercent: product.hasOffer
                             ? product.discountPercent
                             : null,
+                        offerEndsAt: product.hasOffer
+                            ? product.offerEndsAt
+                            : null,
+                        isTrending: product.isTrending,
+                        trendSignal: ProductTrendSignal.fromProduct(product),
                         inStock: product.totalStock > 0,
                         isFavorite: product.isFavorite,
                         showFavorite: isCustomer,
@@ -735,6 +748,17 @@ class _DeepEmptyWelcome extends StatelessWidget {
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodyMedium,
           ),
+          if (!assistantCloudEnabled) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              _t(
+                'علّمني كلماتك بقولك «لما أحكي كندرة قصدي حذاء». بحفظها على هالجهاز. للحذف احكي «امسح كلماتي».',
+                'Teach me with “When I say kicks I mean shoes”. Words are saved on this device. Say “Forget my words” to clear them.',
+              ),
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
           const SizedBox(height: AppSpacing.lg),
           Wrap(
             alignment: WrapAlignment.center,

@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import 'app.dart';
+import 'core/ai/assistant_button.dart';
 import 'config/supabase_config.dart';
 import 'core/network/network_guard.dart';
 import 'core/notifications/push_notification_service.dart';
@@ -90,6 +91,7 @@ Future<void> main() async {
   // Defer all heavy local/network/push services until after frame #1 is queued
   // so nothing can ever block or stall the splash screen.
   unawaited(_bootstrapBackgroundServices());
+  unawaited(AssistantLauncher.downloadController.check());
 }
 
 Future<void> _bootstrapBackgroundServices() async {

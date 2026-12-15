@@ -1,118 +1,57 @@
 import 'dart:convert';
 import 'dart:io';
-
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
-import 'package:fashion_marketplace/core/ai/model_store_native.dart' as store;
+import 'package:fashion_marketplace/core/ai/model_store_native.dart';
 
 void main() {
   late Directory directory;
+  late ModelInstallation model;
   final bytes = utf8.encode('GGUF-model-fixture');
-  final digest = sha256.convert(bytes).toString();
-  const filename = 'Qwen_Qwen3-0.6B-Q4_K_M.gguf';
-
   setUp(() async {
-    directory = await Directory.systemTemp.createTemp(
-      'assistant_download_test_',
+    directory = await Directory.systemTemp.createTemp('assistant_model_');
+    model = ModelInstallation(
+      directory,
+      size: bytes.length,
+      digest: sha256.convert(bytes).toString(),
     );
   });
-  tearDown(() async {
-    await directory.delete(recursive: true);
-  });
-
-  MockClient client({bool corrupt = false, bool resume = false}) =>
-      MockClient((request) async {
-        if (request.url.path.startsWith('/api/')) {
-          return http.Response(
-            jsonEncode({
-              'sha': 'a' * 40,
-              'siblings': [
-                {
-                  'rfilename': filename,
-                  'lfs': {'size': bytes.length, 'sha256': digest},
-                },
-              ],
-            }),
-            200,
-          );
-        }
-        expect(request.url.path, contains('/${'a' * 40}/'));
-        if (resume) {
-          expect(request.headers['Range'], 'bytes=5-');
-          return http.Response.bytes(
-            bytes.sublist(5),
-            206,
-            headers: {
-              'content-range': 'bytes 5-${bytes.length - 1}/${bytes.length}',
-            },
-          );
-        }
-        return http.Response.bytes(
-          corrupt ? List.filled(bytes.length, 0) : bytes,
-          200,
-        );
-      });
+  tearDown(() => directory.delete(recursive: true));
 
   test(
-    'completed model is accepted, subsequent corruption is rejected',
+    'completed background file is verified before reuse after restart',
     () async {
-      await store.downloadModel(
-        (_, _) {},
-        () => false,
-        directory: directory,
-        httpClient: client(),
+      await model.file.writeAsBytes(bytes);
+      expect(await model.ready(), isFalse);
+      await model.verify();
+      final restored = ModelInstallation(
+        directory,
+        size: model.size,
+        digest: model.digest,
       );
-      expect(await store.hasModel(directory: directory), isTrue);
-      await File(
-        '${directory.path}/$filename',
-      ).writeAsBytes(List.filled(bytes.length, 0));
-      expect(await store.hasModel(directory: directory), isFalse);
+      expect(await restored.ready(), isTrue);
+      expect(
+        await ModelInstallation(
+          directory,
+          size: model.size,
+          digest: 'different',
+        ).ready(),
+        isFalse,
+      );
     },
   );
-
-  test('resumes a partial file and verifies the complete model', () async {
-    await File(
-      '${directory.path}/$digest.part',
-    ).writeAsBytes(bytes.sublist(0, 5));
-    final counts = <int>[];
-    await store.downloadModel(
-      (count, _) => counts.add(count),
-      () => false,
-      directory: directory,
-      httpClient: client(resume: true),
-    );
-    expect(counts.first, 5);
-    expect(counts.last, bytes.length);
-    expect(await store.hasModel(directory: directory), isTrue);
+  test('truncated or corrupt transfers never become ready', () async {
+    for (final invalid in [bytes.sublist(1), List.filled(bytes.length, 0)]) {
+      await model.file.writeAsBytes(invalid);
+      await expectLater(model.verify(), throwsA(isA<FileSystemException>()));
+      expect(await model.ready(), isFalse);
+      expect(await model.file.exists(), isFalse);
+    }
   });
-
-  test('bad checksum never marks a model as downloaded', () async {
-    await expectLater(
-      store.downloadModel(
-        (_, _) {},
-        () => false,
-        directory: directory,
-        httpClient: client(corrupt: true),
-      ),
-      throwsA(isA<HttpException>()),
-    );
-    expect(await store.hasModel(directory: directory), isFalse);
-    expect(await File('${directory.path}/$digest.part').exists(), isFalse);
-  });
-
-  test('cancellation preserves partial bytes without marking ready', () async {
-    await File(
-      '${directory.path}/$digest.part',
-    ).writeAsBytes(bytes.sublist(0, 5));
-    await store.downloadModel(
-      (_, _) {},
-      () => true,
-      directory: directory,
-      httpClient: client(),
-    );
-    expect(await File('${directory.path}/$digest.part').length(), 5);
-    expect(await store.hasModel(directory: directory), isFalse);
+  test('cannot reuse a stale receipt after replacement', () async {
+    await model.file.writeAsBytes(bytes);
+    await model.verify();
+    await model.file.setLastModified(DateTime(2020));
+    expect(await model.ready(), isFalse);
   });
 }

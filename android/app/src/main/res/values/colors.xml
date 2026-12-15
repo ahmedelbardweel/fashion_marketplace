@@ -1,4 +1,15 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#FFFFFF</color>
+    <color name="ic_launcher_background">#F2F4F5</color>
+    <color name="ic_launcher_bg_dark">#0F0F11</color>
+    <color name="ic_launcher_bg_ramadan">#17181C</color>
+    <color name="ic_launcher_bg_eid">#EBEDEF</color>
+    <color name="ic_launcher_bg_black_friday">#151616</color>
+    <color name="ic_launcher_bg_white_friday">#F2F2F3</color>
+    <color name="ic_launcher_bg_winter">#16181C</color>
+    <color name="ic_launcher_bg_summer">#E6E6EA</color>
+    <color name="ic_launcher_bg_spring">#F2F3F5</color>
+    <color name="ic_launcher_bg_new_year">#0D0E11</color>
+    <color name="ic_launcher_bg_back_to_school">#F1F3F5</color>
+    <color name="ic_launcher_bg_vip_sale">#151517</color>
 </resources>

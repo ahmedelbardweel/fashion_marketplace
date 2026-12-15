@@ -4,7 +4,10 @@ import 'package:flutter/rendering.dart';
 
 import '../theme/app_design.dart';
 import 'app_skeleton.dart';
+import 'product_card_wave_badges.dart';
 import 'product_spotlight_stage.dart';
+
+export 'product_card_wave_badges.dart' show ProductTrendSignal;
 
 /// Responsive grid delegate driven by [ProductGridDesign] and [ProductCardDesign].
 class ProductGridDelegate extends SliverGridDelegate {
@@ -44,8 +47,12 @@ class ProductGridCard extends StatefulWidget {
   const ProductGridCard({
     super.key,
     required this.meta,
+    this.productId,
     this.originalMeta,
     this.discountPercent,
+    this.offerEndsAt,
+    this.isTrending = false,
+    this.trendSignal,
     this.title = '',
     this.subtitle = '',
     this.imageUrl,
@@ -65,11 +72,25 @@ class ProductGridCard extends StatefulWidget {
   /// Current / discounted price string (e.g. "120.00 ₪").
   final String meta;
 
+  /// Optional product ID used for live trending wave synchronization.
+  final String? productId;
+
   /// Optional original price before discount (rendered smaller with strikethrough).
   final String? originalMeta;
 
-  /// Optional discount percentage (e.g. 20 -> displays "-20%" badge).
+  /// Optional discount percentage (e.g. 20 -> displays animated red discount wave).
   final int? discountPercent;
+
+  /// Optional offer end timestamp rendered inside the red discount wave.
+  final DateTime? offerEndsAt;
+
+  /// Displays the animated electric violet smart-trend wave ribbon (stacked
+  /// above the red discount wave when both are active).
+  final bool isTrending;
+
+  /// Optional live product signals (views, purchases, stock, rating) used by
+  /// the smart trend wave to pick the strongest persuasive reason automatically.
+  final ProductTrendSignal? trendSignal;
   final String? imageUrl;
   final VoidCallback? onTap;
   final VoidCallback? onAddToCart;
@@ -85,6 +106,37 @@ class ProductGridCard extends StatefulWidget {
 class _ProductGridCardState extends State<ProductGridCard> {
   late bool _isFavorite = widget.isFavorite;
   bool _togglingFavorite = false;
+  late ProductTrendSnapshot _trendSnapshot = ProductTrendTracker.instance
+      .snapshotFor(widget.productId);
+  bool _subscribedToTracker = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncTrackerSubscription();
+  }
+
+  void _syncTrackerSubscription() {
+    final shouldSubscribe =
+        widget.productId != null && widget.productId!.trim().isNotEmpty;
+    if (shouldSubscribe && !_subscribedToTracker) {
+      ProductTrendTracker.instance.addListener(_onTrendTrackerChanged);
+      _subscribedToTracker = true;
+    } else if (!shouldSubscribe && _subscribedToTracker) {
+      ProductTrendTracker.instance.removeListener(_onTrendTrackerChanged);
+      _subscribedToTracker = false;
+    }
+  }
+
+  void _onTrendTrackerChanged() {
+    if (!mounted) return;
+    final next = ProductTrendTracker.instance.snapshotFor(widget.productId);
+    // Only rebuild THIS card if THIS product's own trending state/rank/views
+    // actually changed — zero rebuilds on sibling cards!
+    if (next != _trendSnapshot) {
+      setState(() => _trendSnapshot = next);
+    }
+  }
 
   @override
   void didUpdateWidget(covariant ProductGridCard oldWidget) {
@@ -92,6 +144,20 @@ class _ProductGridCardState extends State<ProductGridCard> {
     if (oldWidget.isFavorite != widget.isFavorite && !_togglingFavorite) {
       _isFavorite = widget.isFavorite;
     }
+    if (oldWidget.productId != widget.productId) {
+      _trendSnapshot = ProductTrendTracker.instance.snapshotFor(
+        widget.productId,
+      );
+      _syncTrackerSubscription();
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_subscribedToTracker) {
+      ProductTrendTracker.instance.removeListener(_onTrendTrackerChanged);
+    }
+    super.dispose();
   }
 
   Future<void> _handleFavoriteTap() async {
@@ -119,6 +185,30 @@ class _ProductGridCardState extends State<ProductGridCard> {
     final imageRadius = BorderRadius.circular(ProductCardDesign.imageRadius);
     final canAddToCart = widget.inStock && widget.onAddToCart != null;
     final isSkeleton = AppSkeleton.isActive(context);
+    final wavePhase = (((widget.imageUrl ?? widget.meta).hashCode & 0xFF) /
+            255.0) *
+        6.28318;
+
+    final effectiveTrending = widget.isTrending || _trendSnapshot.isTrending;
+    final mergedTrendSignal = (widget.trendSignal ?? const ProductTrendSignal())
+        .mergeServerMetrics(
+          serverViews: _trendSnapshot.serverViews,
+          serverPurchases: _trendSnapshot.serverPurchases,
+        );
+    final waveBadges = ProductCardWaveBadges(
+      isTrending: effectiveTrending,
+      discountPercent: widget.discountPercent,
+      offerEndsAt: widget.offerEndsAt,
+      trendSignal: mergedTrendSignal,
+      trendRank: _trendSnapshot.rank,
+      sessionViews: _trendSnapshot.sessionViews,
+      phaseOffset: wavePhase,
+    );
+    // Lift the garment upward cleanly above active bottom wave ribbons so the
+    // product is never covered.
+    final effectiveImagePadding = waveBadges.hasAny
+        ? EdgeInsets.fromLTRB(16, 10, 16, waveBadges.totalHeight + 4)
+        : ProductCardDesign.imageInnerPadding;
 
     return RepaintBoundary(
       child: Container(
@@ -168,169 +258,144 @@ class _ProductGridCardState extends State<ProductGridCard> {
                       : Stack(
                           fit: StackFit.expand,
                           children: [
-                            Opacity(
-                              opacity: widget.inStock
-                                  ? 1
-                                  : ProductCardDesign.outOfStockImageOpacity,
-                              child: widget.imageUrl == null ||
-                                      widget.imageUrl!.isEmpty
-                                  ? Center(
-                                      child: Icon(
-                                        AppIcons.garment,
-                                        size: 32,
-                                        color: ProductCardDesign.placeholderIcon,
-                                      ),
-                                    )
-                                  : ProductSpotlightStage(
-                                      imageUrl: widget.imageUrl,
-                                      fixtureScale: 0.88,
-                                      shadowBuilder: (_) => AppNetworkImage(
-                                        widget.imageUrl!,
-                                        fit: ProductCardDesign.imageFit,
-                                        alignment: Alignment.center,
-                                        contentPadding:
-                                            ProductCardDesign.imageInnerPadding,
-                                        width: double.infinity,
-                                        height: double.infinity,
-                                        cacheWidth: 96,
-                                        errorBuilder: (_, _, _) =>
-                                            const SizedBox.shrink(),
-                                      ),
-                                      child: AppNetworkImage(
-                                        widget.imageUrl!,
-                                        fit: ProductCardDesign.imageFit,
-                                        alignment: Alignment.center,
-                                        contentPadding:
-                                            ProductCardDesign.imageInnerPadding,
-                                        width: double.infinity,
-                                        height: double.infinity,
-                                        cacheWidth: 420,
-                                        errorBuilder: (_, _, _) => Center(
+                                Opacity(
+                                  opacity: widget.inStock
+                                      ? 1
+                                      : ProductCardDesign
+                                            .outOfStockImageOpacity,
+                                  child: widget.imageUrl == null ||
+                                          widget.imageUrl!.isEmpty
+                                      ? Center(
                                           child: Icon(
-                                            AppIcons.imageBroken,
-                                            size: 28,
+                                            AppIcons.garment,
+                                            size: 32,
                                             color: ProductCardDesign
                                                 .placeholderIcon,
                                           ),
+                                        )
+                                      : ProductSpotlightStage(
+                                          imageUrl: widget.imageUrl,
+                                          fixtureScale: 0.88,
+                                          shadowBuilder: (_) => AppNetworkImage(
+                                            widget.imageUrl!,
+                                            fit: ProductCardDesign.imageFit,
+                                            alignment: Alignment.center,
+                                            contentPadding:
+                                                effectiveImagePadding,
+                                            width: double.infinity,
+                                            height: double.infinity,
+                                            cacheWidth: 96,
+                                            errorBuilder: (_, _, _) =>
+                                                const SizedBox.shrink(),
+                                          ),
+                                          child: AppNetworkImage(
+                                            widget.imageUrl!,
+                                            fit: ProductCardDesign.imageFit,
+                                            alignment: Alignment.center,
+                                            contentPadding:
+                                                effectiveImagePadding,
+                                            width: double.infinity,
+                                            height: double.infinity,
+                                            cacheWidth: 420,
+                                            errorBuilder: (_, _, _) => Center(
+                                              child: Icon(
+                                                AppIcons.imageBroken,
+                                                size: 28,
+                                                color: ProductCardDesign
+                                                    .placeholderIcon,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                ),
+
+                                if (waveBadges.hasAny)
+                                  Positioned(
+                                    left: 0,
+                                    right: 0,
+                                    bottom: 0,
+                                    child: IgnorePointer(child: waveBadges),
+                                  ),
+
+                                if (!widget.inStock)
+                                  PositionedDirectional(
+                                    bottom: waveBadges.hasAny
+                                        ? waveBadges.totalHeight + 6
+                                        : ProductCardDesign.favoriteInset,
+                                    start: ProductCardDesign.favoriteInset,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: ProductCardDesign
+                                            .outOfStockBadgeBackground,
+                                        borderRadius: BorderRadius.circular(
+                                          AppRadii.pill,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        ProductCardDesign.outOfStockLabel,
+                                        style: const TextStyle(
+                                          color: ProductCardDesign
+                                              .outOfStockBadgeText,
+                                          fontSize: 10,
+                                          fontWeight: AppFont.bold,
                                         ),
                                       ),
                                     ),
+                                  ),
+
+                                // Favorite button in top-right corner
+                                if (widget.showFavorite &&
+                                    widget.onToggleFavorite != null)
+                                  Align(
+                                    alignment:
+                                        ProductCardDesign.favoriteAlignment,
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(
+                                        ProductCardDesign.favoriteInset,
+                                      ),
+                                      child: Material(
+                                        color: Colors.transparent,
+                                        child: InkWell(
+                                          onTap: AppHaptics.action(
+                                            _handleFavoriteTap,
+                                          ),
+                                          customBorder: const CircleBorder(),
+                                          child: Container(
+                                            width:
+                                                ProductCardDesign.favoriteSize,
+                                            height:
+                                                ProductCardDesign.favoriteSize,
+                                            decoration: BoxDecoration(
+                                              color: ProductCardDesign
+                                                  .favoriteBackground,
+                                              shape: BoxShape.circle,
+                                              boxShadow: ProductCardDesign
+                                                  .favoriteShadow,
+                                            ),
+                                            alignment: Alignment.center,
+                                            child: Icon(
+                                              _isFavorite
+                                                  ? AppIcons.heartFilled
+                                                  : AppIcons.heart,
+                                              size: ProductCardDesign
+                                                  .favoriteIconSize,
+                                              color: _isFavorite
+                                                  ? ProductCardDesign
+                                                        .favoriteActiveIcon
+                                                  : ProductCardDesign
+                                                        .favoriteIcon,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ),
-
-                            // Out of stock pill
-                            if (!widget.inStock)
-                              PositionedDirectional(
-                                bottom: ProductCardDesign.favoriteInset,
-                                start: ProductCardDesign.favoriteInset,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: ProductCardDesign
-                                        .outOfStockBadgeBackground,
-                                    borderRadius: BorderRadius.circular(
-                                      AppRadii.pill,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    ProductCardDesign.outOfStockLabel,
-                                    style: const TextStyle(
-                                      color:
-                                          ProductCardDesign.outOfStockBadgeText,
-                                      fontSize: 10,
-                                      fontWeight: AppFont.bold,
-                                    ),
-                                  ),
-                                ),
-                              ),
-
-                            // Favorite button & discount badge directly below it
-                            if ((widget.showFavorite &&
-                                    widget.onToggleFavorite != null) ||
-                                (widget.discountPercent != null &&
-                                    widget.discountPercent! > 0))
-                              Align(
-                                alignment: ProductCardDesign.favoriteAlignment,
-                                child: Padding(
-                                  padding: const EdgeInsets.all(
-                                    ProductCardDesign.favoriteInset,
-                                  ),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment: CrossAxisAlignment.center,
-                                    children: [
-                                      if (widget.showFavorite &&
-                                          widget.onToggleFavorite != null)
-                                        Material(
-                                          color: Colors.transparent,
-                                          child: InkWell(
-                                            onTap: AppHaptics.action(
-                                              _handleFavoriteTap,
-                                            ),
-                                            customBorder: const CircleBorder(),
-                                            child: Container(
-                                              width:
-                                                  ProductCardDesign.favoriteSize,
-                                              height:
-                                                  ProductCardDesign.favoriteSize,
-                                              decoration: BoxDecoration(
-                                                color: ProductCardDesign
-                                                    .favoriteBackground,
-                                                shape: BoxShape.circle,
-                                                boxShadow: ProductCardDesign
-                                                    .favoriteShadow,
-                                              ),
-                                              alignment: Alignment.center,
-                                              child: Icon(
-                                                _isFavorite
-                                                    ? AppIcons.heartFilled
-                                                    : AppIcons.heart,
-                                                size: ProductCardDesign
-                                                    .favoriteIconSize,
-                                                color: _isFavorite
-                                                    ? ProductCardDesign
-                                                          .favoriteActiveIcon
-                                                    : ProductCardDesign
-                                                          .favoriteIcon,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      if (widget.discountPercent != null &&
-                                          widget.discountPercent! > 0) ...[
-                                        if (widget.showFavorite &&
-                                            widget.onToggleFavorite != null)
-                                          const SizedBox(height: 6),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 7,
-                                            vertical: 3,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: AppColors.error,
-                                            borderRadius: BorderRadius.circular(
-                                              AppRadii.pill,
-                                            ),
-                                          ),
-                                          child: Text(
-                                            '-${widget.discountPercent}%',
-                                            style: const TextStyle(
-                                              color: AppPalette.white,
-                                              fontSize: 10.5,
-                                              fontWeight: AppFont.bold,
-                                              height: 1.1,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
                 ),
               ),
             ),

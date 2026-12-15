@@ -1,14 +1,14 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../features/customer/domain/models/customer_product.dart';
 import '../network/network_guard.dart';
 
-/// Cloud is the default. Local mode is an explicit build-time opt-in only.
+/// Mobile defaults to on-device inference. Web has no native model runtime.
 bool get assistantCloudEnabled =>
-    const String.fromEnvironment('ASSISTANT_MODE', defaultValue: 'cloud') !=
-    'local';
+    kIsWeb || const String.fromEnvironment('ASSISTANT_MODE') == 'cloud';
 
 class AssistantCloudException implements Exception {
   const AssistantCloudException(this.code);

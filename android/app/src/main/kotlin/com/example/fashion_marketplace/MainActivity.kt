@@ -166,9 +166,12 @@ class MainActivity : FlutterActivity() {
                     result.notImplemented()
                     return@setMethodCallHandler
                 }
-                val style = call.argument<String>("style") ?: "men"
+                val iconKey =
+                    call.argument<String>("icon")
+                        ?: call.argument<String>("style")
+                        ?: "default"
                 try {
-                    applyLauncherIcon(style)
+                    applyLauncherIcon(iconKey)
                     result.success(true)
                 } catch (_: Throwable) {
                     result.success(false)
@@ -238,37 +241,70 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun applyLauncherIcon(style: String) {
+    private fun applyLauncherIcon(iconKey: String) {
         val pm = applicationContext.packageManager
         val pkg = applicationContext.packageName
         val classPrefix = MainActivity::class.java.`package`?.name ?: pkg
-        val menComponent = ComponentName(pkg, "$classPrefix.MainActivityMen")
-        val womenComponent = ComponentName(pkg, "$classPrefix.MainActivityWomen")
 
-        val enableTarget = if (style == "women") womenComponent else menComponent
-        val disableTarget = if (style == "women") menComponent else womenComponent
-
-        val currentEnableState = pm.getComponentEnabledSetting(enableTarget)
-        val currentDisableState = pm.getComponentEnabledSetting(disableTarget)
-        val alreadyActive =
-            (currentEnableState == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
-                (style != "women" && currentEnableState == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)) &&
-            (currentDisableState == PackageManager.COMPONENT_ENABLED_STATE_DISABLED ||
-                (style != "women" && currentDisableState == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT))
-
-        if (alreadyActive) return
-
-        // Always enable the new launcher alias BEFORE disabling the previous one.
-        pm.setComponentEnabledSetting(
-            enableTarget,
-            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-            PackageManager.DONT_KILL_APP,
+        val aliasMap = mapOf(
+            "default" to "MainActivityMen",
+            "dark" to "MainActivityDark",
+            "ramadan" to "MainActivityRamadan",
+            "eid" to "MainActivityEid",
+            "black_friday" to "MainActivityBlackFriday",
+            "white_friday" to "MainActivityWhiteFriday",
+            "winter" to "MainActivityWinter",
+            "summer" to "MainActivitySummer",
+            "spring" to "MainActivitySpring",
+            "new_year" to "MainActivityNewYear",
+            "back_to_school" to "MainActivityBackToSchool",
+            "vip_sale" to "MainActivityVipSale",
         )
-        pm.setComponentEnabledSetting(
-            disableTarget,
-            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-            PackageManager.DONT_KILL_APP,
+        val allAliases = aliasMap.values.toList() + "MainActivityWomen"
+        val normalizedKey = if (aliasMap.containsKey(iconKey)) iconKey else "default"
+        val targetAlias = aliasMap[normalizedKey] ?: "MainActivityMen"
+        val targetComponent = ComponentName(pkg, "$classPrefix.$targetAlias")
+
+        fun isAliasEnabled(aliasName: String, state: Int): Boolean {
+            return when (state) {
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED -> false
+                else -> aliasName == "MainActivityMen"
+            }
+        }
+
+        val targetEnabled = isAliasEnabled(
+            targetAlias,
+            pm.getComponentEnabledSetting(targetComponent),
         )
+        val othersDisabled = allAliases
+            .filter { it != targetAlias }
+            .all { alias ->
+                val comp = ComponentName(pkg, "$classPrefix.$alias")
+                !isAliasEnabled(alias, pm.getComponentEnabledSetting(comp))
+            }
+
+        if (targetEnabled && othersDisabled) return
+
+        // Always enable the new launcher alias BEFORE disabling previous ones.
+        if (!targetEnabled) {
+            pm.setComponentEnabledSetting(
+                targetComponent,
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                PackageManager.DONT_KILL_APP,
+            )
+        }
+        for (alias in allAliases) {
+            if (alias == targetAlias) continue
+            val comp = ComponentName(pkg, "$classPrefix.$alias")
+            if (isAliasEnabled(alias, pm.getComponentEnabledSetting(comp))) {
+                pm.setComponentEnabledSetting(
+                    comp,
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.DONT_KILL_APP,
+                )
+            }
+        }
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {

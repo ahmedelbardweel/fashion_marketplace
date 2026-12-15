@@ -53,6 +53,7 @@ dependencies:
   speech_to_text: ^7.0.0
   flutter_tts: ^4.2.5
   llamadart: 0.27.0
+  background_downloader: 9.5.9
   llamadart_llama_cpp_flutter: 0.27.0
   translator: ^1.0.4+1
   liquid_glass_widgets: ^1.28.0
@@ -68,6 +69,7 @@ flutter:
   assets:
     - .env
     - assets/images/app_logo.png
+    - assets/images/app_icons/
     - assets/images/tryon_body_model_slim.png
     - assets/images/tryon_body_model.png
     - assets/images/tryon_body_model_plus.png

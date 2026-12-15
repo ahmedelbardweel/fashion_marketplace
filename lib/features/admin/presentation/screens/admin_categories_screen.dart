@@ -47,6 +47,9 @@ class _AdminCategoriesScreenState extends ConsumerState<AdminCategoriesScreen> {
         .toList();
     const iconOptions = <({String key, String label})>[
       (key: '', label: 'افتراضي'),
+      (key: 'women', label: 'نساء'),
+      (key: 'men', label: 'رجال'),
+      (key: 'kids', label: 'أطفال'),
       (key: 'clothing', label: 'ملابس'),
       (key: 'shoes', label: 'أحذية'),
       (key: 'accessories', label: 'إكسسوارات'),

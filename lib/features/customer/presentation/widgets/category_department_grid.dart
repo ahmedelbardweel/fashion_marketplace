@@ -31,9 +31,12 @@ class CategoryDepartmentGrid extends StatelessWidget {
           final computedWidth =
               (availableWidth - ((roots.length - 1) * gap)) / roots.length;
           final needsScroll = computedWidth < HomeDesign.departmentSquareSize;
-          final tileWidth = needsScroll
-              ? HomeDesign.departmentSquareSize
-              : computedWidth;
+          final sixSlotWidth =
+              ((availableWidth - (5 * gap)) / 6).clamp(
+                HomeDesign.departmentSquareSize,
+                68.0,
+              );
+          final tileWidth = needsScroll ? sixSlotWidth : computedWidth;
           const tileHeight = 46.0;
 
           final row = Row(
@@ -178,6 +181,109 @@ class _DepartmentIcon extends CustomPainter {
     );
 
     switch (kind) {
+      case 'women':
+        box(const Rect.fromLTWH(21, 9, 4.2, 10), 2);
+        box(const Rect.fromLTWH(38.8, 9, 4.2, 10), 2);
+        shape(
+          Path()
+            ..moveTo(21, 15)
+            ..quadraticBezierTo(32, 23, 43, 15)
+            ..lineTo(41, 28)
+            ..quadraticBezierTo(48, 41, 52, 54)
+            ..quadraticBezierTo(32, 59, 12, 54)
+            ..quadraticBezierTo(16, 41, 23, 28)
+            ..close(),
+        );
+        canvas.drawLine(
+          const Offset(23.5, 29),
+          const Offset(40.5, 29),
+          detailStroke,
+        );
+        final pleat = Paint()
+          ..color = cutout.withValues(alpha: 0.45)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.0
+          ..strokeCap = StrokeCap.round;
+        canvas.drawLine(const Offset(27, 35), const Offset(24, 51), pleat);
+        canvas.drawLine(const Offset(37, 35), const Offset(40, 51), pleat);
+        break;
+      case 'men':
+        shape(
+          Path()
+            ..moveTo(22, 10)
+            ..lineTo(42, 10)
+            ..lineTo(52, 16)
+            ..quadraticBezierTo(55, 18, 55, 22)
+            ..lineTo(52, 53)
+            ..quadraticBezierTo(52, 56, 48, 56)
+            ..lineTo(16, 56)
+            ..quadraticBezierTo(12, 56, 12, 53)
+            ..lineTo(9, 22)
+            ..quadraticBezierTo(9, 18, 12, 16)
+            ..close(),
+        );
+        canvas.drawPath(
+          Path()
+            ..moveTo(23, 10)
+            ..lineTo(41, 10)
+            ..lineTo(32, 34)
+            ..close(),
+          Paint()..color = cutout.withValues(alpha: 0.94),
+        );
+        shape(
+          Path()
+            ..moveTo(29.5, 11)
+            ..lineTo(34.5, 11)
+            ..lineTo(33.5, 16)
+            ..lineTo(35.5, 28)
+            ..lineTo(32, 33)
+            ..lineTo(28.5, 28)
+            ..lineTo(30.5, 16)
+            ..close(),
+        );
+        canvas.drawLine(
+          const Offset(39, 34),
+          const Offset(47, 34),
+          detailStroke,
+        );
+        final dotPaint = Paint()..color = cutout.withValues(alpha: 0.85);
+        canvas.drawCircle(const Offset(32, 41), 1.9, dotPaint);
+        canvas.drawCircle(const Offset(32, 49), 1.9, dotPaint);
+        break;
+      case 'kids':
+        shape(
+          Path()
+            ..moveTo(23, 10)
+            ..quadraticBezierTo(32, 20, 41, 10)
+            ..lineTo(49, 13)
+            ..lineTo(57, 23)
+            ..lineTo(48, 30)
+            ..lineTo(44, 26)
+            ..lineTo(44, 41)
+            ..quadraticBezierTo(38, 43, 37, 54)
+            ..lineTo(27, 54)
+            ..quadraticBezierTo(26, 43, 20, 41)
+            ..lineTo(20, 26)
+            ..lineTo(16, 30)
+            ..lineTo(7, 23)
+            ..lineTo(15, 13)
+            ..close(),
+        );
+        canvas.drawPath(
+          Path()
+            ..moveTo(32, 26)
+            ..quadraticBezierTo(33.5, 31.5, 39, 33)
+            ..quadraticBezierTo(33.5, 34.5, 32, 40)
+            ..quadraticBezierTo(30.5, 34.5, 25, 33)
+            ..quadraticBezierTo(30.5, 31.5, 32, 26)
+            ..close(),
+          Paint()..color = cutout.withValues(alpha: 0.9),
+        );
+        final snap = Paint()..color = cutout.withValues(alpha: 0.85);
+        canvas.drawCircle(const Offset(29, 50), 1.5, snap);
+        canvas.drawCircle(const Offset(32, 50.5), 1.5, snap);
+        canvas.drawCircle(const Offset(35, 50), 1.5, snap);
+        break;
       case 'clothing':
         shape(
           Path()

@@ -18,6 +18,7 @@ import '../../../core/offline/local_database.dart';
 import '../../../core/offline/network_monitor_service.dart';
 import '../../../core/offline/offline_sync_engine.dart';
 import '../../../core/pagination/paginated_state.dart';
+import '../../../core/theme/app_launcher_icon_service.dart';
 import '../../../core/utils/app_image_compressor.dart';
 import '../../../core/utils/map_utils.dart';
 import '../../auth/domain/models/app_user.dart';
@@ -1521,6 +1522,28 @@ class AdminRepository {
       );
     }
     return setting;
+  }
+
+  Future<SeasonalAppIconConfig> fetchSeasonalAppIconConfig() async {
+    return AppLauncherIconService.instance.syncFromServer(force: true);
+  }
+
+  Future<SeasonalAppIconConfig> saveSeasonalAppIcon({
+    required SeasonalAppIcon icon,
+    DateTime? startsAt,
+    DateTime? endsAt,
+  }) async {
+    final raw = await _client.rpc(
+      'admin_set_app_icon',
+      params: {
+        'p_icon_key': icon.key,
+        'p_starts_at': startsAt?.toUtc().toIso8601String(),
+        'p_ends_at': endsAt?.toUtc().toIso8601String(),
+      },
+    );
+    final config = SeasonalAppIconConfig.fromMap(asStringMap(raw));
+    await AppLauncherIconService.instance.applyConfig(config);
+    return config;
   }
 
   Future<List<PaymentMethod>> fetchPaymentMethods({

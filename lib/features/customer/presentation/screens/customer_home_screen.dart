@@ -278,7 +278,7 @@ class CustomerHomeScreen extends ConsumerWidget {
                               child: _ApprovedShopsStrip(
                                 shops: shops,
                                 referenceSlots: rootCategoriesCount >= 2
-                                    ? rootCategoriesCount
+                                    ? math.min(rootCategoriesCount, 6)
                                     : 6,
                                 onSelected: (shop) => context.push(
                                   AppRoutes.customerShopProfilePath(shop.id),
@@ -350,6 +350,7 @@ class CustomerHomeScreen extends ConsumerWidget {
                 itemBuilder: (context, index) {
                   final product = placeholder[index];
                   return ProductGridCard(
+                    productId: product.id,
                     imageUrl: product.coverImage,
                     meta: AppFormat.price(product.price),
                     originalMeta: product.hasOffer
@@ -358,6 +359,9 @@ class CustomerHomeScreen extends ConsumerWidget {
                     discountPercent: product.hasOffer
                         ? product.discountPercent
                         : null,
+                    offerEndsAt: product.hasOffer ? product.offerEndsAt : null,
+                    isTrending: product.isTrending,
+                    trendSignal: ProductTrendSignal.fromProduct(product),
                     inStock: product.totalStock > 0,
                     isFavorite: product.isFavorite,
                     onToggleFavorite: () => _toggleFavorite(ref, product),
@@ -449,6 +453,7 @@ class CustomerHomeScreen extends ConsumerWidget {
             delegate: SliverChildBuilderDelegate((context, index) {
               final product = products[chunkStart + index];
               return ProductGridCard(
+                productId: product.id,
                 imageUrl: product.coverImage,
                 meta: AppFormat.price(product.price),
                 originalMeta: product.hasOffer
@@ -456,6 +461,9 @@ class CustomerHomeScreen extends ConsumerWidget {
                     : null,
                 discountPercent:
                     product.hasOffer ? product.discountPercent : null,
+                offerEndsAt: product.hasOffer ? product.offerEndsAt : null,
+                isTrending: product.isTrending,
+                trendSignal: ProductTrendSignal.fromProduct(product),
                 inStock: product.totalStock > 0,
                 isFavorite: product.isFavorite,
                 onToggleFavorite: () => _toggleFavorite(ref, product),
@@ -923,6 +931,7 @@ class _HomeHorizontalProductsSection extends StatelessWidget {
           return SizedBox(
             width: cardWidth,
             child: ProductGridCard(
+              productId: product.id,
               imageUrl: product.coverImage,
               meta: AppFormat.price(product.price),
               originalMeta: product.hasOffer
@@ -930,6 +939,9 @@ class _HomeHorizontalProductsSection extends StatelessWidget {
                   : null,
               discountPercent:
                   product.hasOffer ? product.discountPercent : null,
+              offerEndsAt: product.hasOffer ? product.offerEndsAt : null,
+              isTrending: product.isTrending,
+              trendSignal: ProductTrendSignal.fromProduct(product),
               inStock: product.totalStock > 0,
               isFavorite: product.isFavorite,
               onToggleFavorite: () => onToggleFavorite(product),

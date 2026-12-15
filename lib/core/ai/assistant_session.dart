@@ -105,6 +105,11 @@ class AssistantSessionManager with WidgetsBindingObserver {
   }
 
   @override
+  void didHaveMemoryPressure() {
+    _controller?.releaseIdleModel();
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final current = _controller;
     if (current == null || current.isDisposed) return;
