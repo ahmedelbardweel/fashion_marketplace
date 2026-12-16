@@ -639,9 +639,9 @@ class _ShopProfileScreenState extends ConsumerState<ShopProfileScreen> {
 
                   const SizedBox(height: AppSpacing.md),
 
-                  // 2) Shop & App Settings (matching Customer Profile Section 1)
+                  // 2) Store Profile & Identity (3 rows)
                   Text(
-                    'إعدادات المتجر والتطبيق'.tr,
+                    'بيانات المتجر والهوية'.tr,
                     style: TextStyle(
                       fontSize: SectionDesign.titleSize,
                       fontWeight: SectionDesign.titleWeight,
@@ -665,6 +665,41 @@ class _ShopProfileScreenState extends ConsumerState<ShopProfileScreen> {
                         ),
                         const Divider(height: 1),
                         ShopProfileMenuRow(
+                          icon: AppIcons.addPhoto,
+                          title: 'الهوية البصرية والمستندات',
+                          subtitle:
+                              'الشعار، صورة الغلاف، صور المعرض، ومستندات التوثيق',
+                          onTap: _openMediaSheet,
+                        ),
+                        const Divider(height: 1),
+                        ShopProfileMenuRow(
+                          icon: AppIcons.shieldTick,
+                          title: 'حالة طلب الانضمام',
+                          subtitle: shop.visibleStatus.labelAr,
+                          onTap: () => context.push(AppRoutes.shopStatus),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: AppSpacing.md),
+
+                  // 3) Operations & Promotions (2 rows)
+                  Text(
+                    'التشغيل والترويج'.tr,
+                    style: TextStyle(
+                      fontSize: SectionDesign.titleSize,
+                      fontWeight: SectionDesign.titleWeight,
+                      color: AppColors.text,
+                    ),
+                  ),
+                  const SizedBox(height: SectionDesign.spacingBelow),
+
+                  AppCard(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      children: [
+                        ShopProfileMenuRow(
                           icon: IconsaxPlusLinear.truck_fast,
                           title: 'رسوم التوصيل الخاصة بالمحل',
                           subtitle: shop.deliveryFee > 0
@@ -674,21 +709,33 @@ class _ShopProfileScreenState extends ConsumerState<ShopProfileScreen> {
                         ),
                         const Divider(height: 1),
                         ShopProfileMenuRow(
-                          icon: AppIcons.addPhoto,
-                          title: 'الهوية البصرية والمستندات',
-                          subtitle:
-                              'الشعار، صورة الغلاف، صور المعرض، ومستندات التوثيق',
-                          onTap: _openMediaSheet,
-                        ),
-                        const Divider(height: 1),
-                        ShopProfileMenuRow(
                           icon: AppIcons.banners,
                           title: 'بنرات المتجر',
                           subtitle:
                               'التحكم في بنرات العروض والإعلانات الظاهرة للعملاء',
                           onTap: () => context.go(AppRoutes.shopBanners),
                         ),
-                        const Divider(height: 1),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: AppSpacing.md),
+
+                  // 4) App Settings (3 rows)
+                  Text(
+                    'إعدادات التطبيق'.tr,
+                    style: TextStyle(
+                      fontSize: SectionDesign.titleSize,
+                      fontWeight: SectionDesign.titleWeight,
+                      color: AppColors.text,
+                    ),
+                  ),
+                  const SizedBox(height: SectionDesign.spacingBelow),
+
+                  AppCard(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      children: [
                         ShopProfileMenuRow(
                           icon: themeMode == ThemeMode.dark
                               ? IconsaxPlusLinear.moon
@@ -709,13 +756,6 @@ class _ShopProfileScreenState extends ConsumerState<ShopProfileScreen> {
                           onTap: _openLanguageSheet,
                         ),
                         const Divider(height: 1),
-                        ShopProfileMenuRow(
-                          icon: AppIcons.shieldTick,
-                          title: 'حالة طلب الانضمام',
-                          subtitle: shop.visibleStatus.labelAr,
-                          onTap: () => context.push(AppRoutes.shopStatus),
-                        ),
-                        const Divider(height: 1),
                         const PushNotificationSettingsRow(),
                       ],
                     ),
@@ -723,7 +763,7 @@ class _ShopProfileScreenState extends ConsumerState<ShopProfileScreen> {
 
                   const SizedBox(height: AppSpacing.md),
 
-                  // 3) Account Management (matching Customer Profile Section 2)
+                  // 5) Account Management (2 rows)
                   Text(
                     'إدارة الحساب'.tr,
                     style: TextStyle(

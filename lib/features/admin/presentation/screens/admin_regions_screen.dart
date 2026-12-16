@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_design.dart';
 import '../../../../core/utils/snackbar_utils.dart';
 import '../../../../core/utils/validators.dart';
+import '../../../../core/widgets/app_bar_circle_button.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_empty.dart';
@@ -382,6 +383,13 @@ class _AdminRegionsScreenState extends ConsumerState<AdminRegionsScreen> {
       title: 'مناطق قطاع غزة والتوصيل'.tr,
       showBack: true,
       showBottomNav: false,
+      actions: [
+        AppBarCircleButton(
+          tooltip: 'إضافة منطقة أو محافظة'.tr,
+          icon: AppIcons.add,
+          onTap: busy ? null : () => _openRegionSheet(governorates: governorates),
+        ),
+      ],
       appBarBottom: AppFilterToolbar(
         padding: const EdgeInsets.fromLTRB(12, 0, 12, AppSpacing.xs),
         searchValue: _search,
@@ -424,11 +432,6 @@ class _AdminRegionsScreenState extends ConsumerState<AdminRegionsScreen> {
           _search = '';
         }),
         showCountWhenUnfiltered: true,
-      ),
-      bottom: AppButton(
-        label: 'إضافة منطقة أو محافظة'.tr,
-        isLoading: busy,
-        onPressed: () => _openRegionSheet(governorates: governorates),
       ),
       body: regionsAsync.skeletonWhen(
               onRetry: () => ref.invalidate(adminGazaRegionsProvider),

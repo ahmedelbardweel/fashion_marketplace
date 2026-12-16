@@ -1,6 +1,5 @@
 import 'package:fashion_marketplace/core/utils/app_haptics.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -46,10 +45,23 @@ class ShopAppBar extends ConsumerWidget implements PreferredSizeWidget {
     final unreadCount = showNotifications
         ? ref.watch(shopUnreadNotificationsCountProvider)
         : 0;
-    final overlayStyle = AppColors.isDark
-        ? SystemUiOverlayStyle.light
-        : SystemUiOverlayStyle.dark;
 
+    final heroScope = HeroTopBarOverlayScope.maybeOf(context);
+    final isHero = heroScope != null && heroScope.active;
+    final heroSolidness = isHero ? heroScope.solidness : 1.0;
+    final overHero = heroScope?.useHeroForeground ?? false;
+    final onWhiteBar = heroScope?.useLightSurfaceForeground ?? false;
+    final titleColor = overHero
+        ? AppPalette.white
+        : onWhiteBar
+        ? AppPalette.ink
+        : AppBarDesign.titleColor;
+    final baseBg = isHero
+        ? HeroTopBarOverlayScope.scrolledBackground
+        : AppBarDesign.background;
+    final baseBorder = isHero
+        ? HeroTopBarOverlayScope.scrolledBorder
+        : AppBarDesign.borderColor;
     final barHeight = showBottomBorder
         ? AppBarDesign.height
         : AppBarDesign.height - 10;
@@ -57,59 +69,60 @@ class ShopAppBar extends ConsumerWidget implements PreferredSizeWidget {
     return CurvedBarSurface(
       edge: CurvedBarEdge.bottom,
       radius: AppBarDesign.bottomRadius,
-      backgroundColor: SellerDesign.appBarBackground,
-      borderColor: AppBarDesign.borderColor,
-      showBorder: showBottomBorder,
-      child: AppBar(
-        toolbarHeight: barHeight,
-        backgroundColor: Colors.transparent,
-        foregroundColor: AppBarDesign.titleColor,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        surfaceTintColor: Colors.transparent,
-        systemOverlayStyle: overlayStyle,
-        shape: const Border(),
-        automaticallyImplyLeading: false,
-        leading: canPop
-            ? Padding(
-                padding: const EdgeInsetsDirectional.only(start: AppSpacing.sm),
-                child: AppBarCircleButton(
-                  tooltip: 'رجوع'.tr,
-                  icon: AppIcons.back,
-                  onTap: () => Navigator.of(context).maybePop(),
+      backgroundColor: isHero
+          ? baseBg.withValues(alpha: baseBg.a * heroSolidness)
+          : baseBg,
+      borderColor: isHero
+          ? baseBorder.withValues(alpha: baseBorder.a * heroSolidness)
+          : baseBorder,
+      showBorder: showBottomBorder && heroSolidness > 0.05,
+      child: SafeArea(
+        bottom: false,
+        child: SizedBox(
+          height: barHeight,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              children: [
+                if (canPop) ...[
+                  AppBarCircleButton(
+                    tooltip: 'رجوع'.tr,
+                    icon: AppIcons.back,
+                    onTap: () => Navigator.of(context).maybePop(),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                ],
+                Expanded(
+                  child:
+                      titleWidget ??
+                      Text(
+                        AppLang.tr(title),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: AppBarDesign.titleSize,
+                          fontWeight: AppBarDesign.titleWeight,
+                          color: titleColor,
+                        ),
+                      ),
                 ),
-              )
-            : null,
-        leadingWidth: canPop ? 56 : null,
-        titleSpacing: canPop ? AppSpacing.xs : AppSpacing.md,
-        centerTitle: false,
-        title:
-            titleWidget ??
-            Text(
-              AppLang.tr(title),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: AppBarDesign.titleSize,
-                fontWeight: AppBarDesign.titleWeight,
-                color: AppBarDesign.titleColor,
-              ),
+                const SizedBox(width: AppSpacing.xs),
+                if (actions != null)
+                  for (final action in actions!) ...[
+                    action,
+                    const SizedBox(width: 6),
+                  ],
+                if (showNotifications)
+                  AppBarCircleButton(
+                    tooltip: 'الإشعارات'.tr,
+                    icon: AppIcons.bell,
+                    badgeCount: unreadCount,
+                    onTap: () => context.push(AppRoutes.shopNotifications),
+                  ),
+              ],
             ),
-        actions: [
-          if (actions != null)
-            for (final action in actions!) ...[action, const SizedBox(width: 6)],
-          if (showNotifications) ...[
-            AppBarCircleButton(
-              tooltip: 'الإشعارات'.tr,
-              icon: AppIcons.bell,
-              badgeCount: unreadCount,
-              onTap: () => context.push(AppRoutes.shopNotifications),
-            ),
-            const SizedBox(width: 6),
-          ],
-          if (showNotifications || (actions != null && actions!.isNotEmpty))
-            const SizedBox(width: AppSpacing.xs),
-        ],
+          ),
+        ),
       ),
     );
   }
@@ -222,6 +235,8 @@ class ShopScaffold extends StatelessWidget {
     this.showBack = true,
     this.showBottomNav = true,
     this.showNotifications = true,
+    this.extendBodyUnderTopCorners = false,
+    this.extendBodyBehindTopBar = false,
     this.actions,
     this.bottom,
   });
@@ -233,6 +248,8 @@ class ShopScaffold extends StatelessWidget {
   final bool showBack;
   final bool showBottomNav;
   final bool showNotifications;
+  final bool extendBodyUnderTopCorners;
+  final bool extendBodyBehindTopBar;
   final List<Widget>? actions;
   final Widget? bottom;
 
@@ -240,15 +257,37 @@ class ShopScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     final pinnedTopBar = appBarBottom == null
         ? null
-        : CurvedBarSurface(
-            edge: CurvedBarEdge.bottom,
-            radius: AppBarDesign.bottomRadius,
-            backgroundColor: SellerDesign.appBarBackground,
-            borderColor: AppBarDesign.borderColor,
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: appBarBottom!,
-            ),
+        : Builder(
+            builder: (ctx) {
+              final heroScope = HeroTopBarOverlayScope.maybeOf(ctx);
+              final isHero = heroScope != null && heroScope.active;
+              final solidness = isHero ? heroScope.solidness : 1.0;
+              final baseBg = isHero
+                  ? HeroTopBarOverlayScope.scrolledBackground
+                  : AppBarDesign.background;
+              final baseBorder = isHero
+                  ? HeroTopBarOverlayScope.scrolledBorder
+                  : AppBarDesign.borderColor;
+              return CurvedBarSurface(
+                edge: CurvedBarEdge.bottom,
+                radius: AppBarDesign.bottomRadius,
+                backgroundColor: isHero
+                    ? baseBg.withValues(alpha: baseBg.a * solidness)
+                    : baseBg,
+                borderColor: isHero
+                    ? baseBorder.withValues(alpha: baseBorder.a * solidness)
+                    : baseBorder,
+                showBorder: solidness > 0.05,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: _ShopDockedActionsHost(
+                    showNotifications: showNotifications,
+                    extraActions: actions,
+                    child: appBarBottom!,
+                  ),
+                ),
+              );
+            },
           );
 
     final pinnedBottom = bottom == null
@@ -274,8 +313,8 @@ class ShopScaffold extends StatelessWidget {
           );
 
     return AutoHideBarsScaffold(
-      backgroundColor: SellerDesign.pageBackground,
-      topBarBackgroundColor: SellerDesign.appBarBackground,
+      backgroundColor: AppColors.background,
+      topBarBackgroundColor: AppBarDesign.background,
       topBar: ShopAppBar(
         title: title,
         titleWidget: titleWidget,
@@ -288,8 +327,40 @@ class ShopScaffold extends StatelessWidget {
       body: SafeArea(top: false, bottom: false, child: body),
       pinnedBottom: pinnedBottom,
       bottomBar: showBottomNav ? const ShopBottomNav() : null,
+      extendBodyUnderTopCorners: extendBodyUnderTopCorners,
+      extendBodyBehindTopBar: extendBodyBehindTopBar,
       resetKey: title,
     );
+  }
+}
+
+/// Supplies live Shop action & Notifications buttons to pinned search toolbars
+/// when the primary top AppBar collapses on scroll, matching Customer's docked behavior.
+class _ShopDockedActionsHost extends ConsumerWidget {
+  const _ShopDockedActionsHost({
+    required this.showNotifications,
+    this.extraActions,
+    required this.child,
+  });
+
+  final bool showNotifications;
+  final List<Widget>? extraActions;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final docked = <Widget>[
+      ...?extraActions,
+      if (showNotifications)
+        AppBarCircleButton(
+          tooltip: 'الإشعارات'.tr,
+          icon: AppIcons.bell,
+          badgeCount: ref.watch(shopUnreadNotificationsCountProvider),
+          onTap: () => context.push(AppRoutes.shopNotifications),
+        ),
+    ];
+    if (docked.isEmpty) return child;
+    return DockedToolbarActionsScope(actions: docked, child: child);
   }
 }
 
@@ -299,6 +370,7 @@ class ShopFeatureTile extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onTap,
+    this.icon,
     this.badge,
     this.trailingValue,
     this.badgeTone = BadgeTone.primary,
@@ -307,6 +379,7 @@ class ShopFeatureTile extends StatelessWidget {
   final String title;
   final String subtitle;
   final VoidCallback onTap;
+  final IconData? icon;
   final String? badge;
   final String? trailingValue;
   final BadgeTone badgeTone;
@@ -314,33 +387,50 @@ class ShopFeatureTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: SellerDesign.statCardBackground,
-      borderRadius: BorderRadius.circular(CardDesign.radius),
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(AppRadii.card),
       child: InkWell(
         onTap: AppHaptics.action(onTap),
-        borderRadius: BorderRadius.circular(CardDesign.radius),
+        borderRadius: BorderRadius.circular(AppRadii.card),
         child: Container(
           width: double.infinity,
-          padding: const EdgeInsets.all(AppSpacing.md),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
           decoration: BoxDecoration(
-            border: Border.all(color: CardDesign.border),
-            borderRadius: BorderRadius.circular(CardDesign.radius),
+            border: Border.all(color: AppColors.border),
+            borderRadius: BorderRadius.circular(AppRadii.card),
           ),
           child: Row(
             children: [
+              if (icon != null) ...[
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: AppColors.primarySoft,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(icon, size: 19, color: AppColors.text),
+                ),
+                const SizedBox(width: 12),
+              ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       AppLang.tr(title),
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
                         fontWeight: AppFont.bold,
+                        color: AppColors.text,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       AppLang.tr(subtitle),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: AppColors.textMuted,
                       ),
@@ -349,19 +439,32 @@ class ShopFeatureTile extends StatelessWidget {
                 ),
               ),
               if (trailingValue != null) ...[
-                const SizedBox(width: AppSpacing.md),
-                Text(
-                  trailingValue!,
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: SellerDesign.statValueWeight,
-                    color: AppColors.text,
+                const SizedBox(width: AppSpacing.sm),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceAlt,
+                    borderRadius: BorderRadius.circular(AppRadii.pill),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Text(
+                    trailingValue!,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: AppFont.extraBold,
+                      color: AppColors.text,
+                    ),
                   ),
                 ),
               ] else if (badge != null) ...[
                 const SizedBox(width: AppSpacing.sm),
                 AppStatusBadge(label: badge!, tone: badgeTone),
               ],
+              const SizedBox(width: 6),
+              Icon(AppIcons.forward, size: 15, color: AppColors.textMuted),
             ],
           ),
         ),

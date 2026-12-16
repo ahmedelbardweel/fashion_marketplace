@@ -694,16 +694,16 @@ class LightingOnlyChecklist extends StatelessWidget {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  'فحص الإضاءة فقط — لا يتطلب قياسات الجسم أو الوقوف بوضعية محددة.',
+                  'فحص الإضاءة فقط — لا يتطلب قياسات الجسم أو الوقوف بوضعية محددة.'.tr,
                   style: TextStyle(fontSize: 11, color: AppColors.gray700),
                 ),
               ),
               TextButton.icon(
                 onPressed: onSkipLighting,
                 icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                label: const Text(
-                  'البدء فوراً',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+                label: Text(
+                  'البدء فوراً'.tr,
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
                 ),
               ),
             ],

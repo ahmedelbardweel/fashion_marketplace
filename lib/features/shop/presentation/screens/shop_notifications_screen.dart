@@ -230,6 +230,12 @@ class _ShopNotificationsScreenState
               showCountWhenUnfiltered: true,
             ),
       actions: [
+        if (approved)
+          AppBarCircleButton(
+            tooltip: 'إرسال إشعار للعملاء'.tr,
+            icon: AppIcons.add,
+            onTap: busy ? null : () => _send(context, ref),
+          ),
         if (visibleItems.isNotEmpty)
           AppBarCircleButton(
             tooltip: 'تفريغ الإشعارات'.tr,
@@ -357,13 +363,6 @@ class _ShopNotificationsScreenState
           );
         },
       ),
-      bottom: approved
-          ? AppButton(
-              label: 'إرسال إشعار للعملاء'.tr,
-              isLoading: busy,
-              onPressed: () => _send(context, ref),
-            )
-          : null,
     );
   }
 }

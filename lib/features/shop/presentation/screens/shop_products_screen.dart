@@ -9,6 +9,7 @@ import '../../../../core/filtering/filter_models.dart';
 import '../../../../core/performance/app_performance_profile.dart';
 import '../../../../core/theme/app_design.dart';
 import '../../../../core/utils/snackbar_utils.dart';
+import '../../../../core/widgets/app_bar_circle_button.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_empty.dart';
@@ -19,7 +20,8 @@ import '../../../../core/widgets/app_skeleton.dart';
 import '../../../../core/widgets/loading_fixtures.dart';
 import '../../../../router/routes.dart';
 import '../../../admin/domain/models/catalog_models.dart';
-import '../../../customer/domain/models/customer_product.dart' show ProductReview;
+import '../../../customer/domain/models/customer_product.dart'
+    show ProductReview;
 import '../../domain/models/shop.dart';
 import '../../domain/models/shop_product.dart';
 import '../providers/shop_catalog_providers.dart';
@@ -629,6 +631,14 @@ class _ShopProductsScreenState extends ConsumerState<ShopProductsScreen> {
     return ShopScaffold(
       title: 'المنتجات'.tr,
       showBack: false,
+      actions: [
+        if (approved)
+          AppBarCircleButton(
+            tooltip: 'إضافة منتج'.tr,
+            icon: AppIcons.add,
+            onTap: busy ? null : () => context.push(AppRoutes.shopProductForm),
+          ),
+      ],
       appBarBottom: !showProductsToolbar
           ? null
           : AppFilterToolbar(
@@ -868,111 +878,88 @@ class _ShopProductsScreenState extends ConsumerState<ShopProductsScreen> {
                             AppFilterEmptyState(
                               onReset: () =>
                                   ref
-                                          .read(
-                                            shopProductFilterProvider.notifier,
-                                          )
-                                          .state =
-                                      ShopProductFilterState.empty,
+                                      .read(shopProductFilterProvider.notifier)
+                                      .state = ShopProductFilterState
+                                      .empty,
                             ),
                             if (productsState.hasMore)
                               AppLoadMoreFooter(
-                                      isLoadingMore:
-                                          productsState.isLoadingMore,
-                                      hasMore: productsState.hasMore,
-                                      itemsCount: items.length,
-                                      loadMoreError:
-                                          productsState.loadMoreError,
-                                      onLoadMore: ref
-                                          .read(
-                                            shopProductsPaginatedProvider
-                                                .notifier,
-                                          )
-                                          .loadMore,
-                                      useProductGridSkeleton: true,
-                                    ),
-                                ],
-                              ),
-                            )
-                          : AppRefreshIndicator(
-                              onRefresh: ref
-                                  .read(shopProductsPaginatedProvider.notifier)
-                                  .refresh,
-                              child: AppPaginationScrollListener(
-                                hasMore: productsState.hasMore,
-                    loadMoreError: productsState.loadMoreError,
                                 isLoadingMore: productsState.isLoadingMore,
+                                hasMore: productsState.hasMore,
+                                itemsCount: items.length,
+                                loadMoreError: productsState.loadMoreError,
                                 onLoadMore: ref
                                     .read(
                                       shopProductsPaginatedProvider.notifier,
                                     )
                                     .loadMore,
-                                child: CustomScrollView(
-                                  cacheExtent: AppPerformanceProfile
-                                      .instance
-                                      .listCacheExtent,
-                                  physics:
-                                      const AlwaysScrollableScrollPhysics(),
-                                  slivers: [
-                                    SliverPadding(
-                                      padding: AppSpacing.page,
-                                      sliver: SliverGrid(
-                                        gridDelegate:
-                                            ShopProductManageGridDelegate(
-                                              textScale:
-                                                  MediaQuery.textScalerOf(
-                                                    context,
-                                                  ).scale(14) /
-                                                  14,
-                                            ),
-                                        delegate: SliverChildBuilderDelegate((
+                                useProductGridSkeleton: true,
+                              ),
+                          ],
+                        ),
+                      )
+                    : AppRefreshIndicator(
+                        onRefresh: ref
+                            .read(shopProductsPaginatedProvider.notifier)
+                            .refresh,
+                        child: AppPaginationScrollListener(
+                          hasMore: productsState.hasMore,
+                          loadMoreError: productsState.loadMoreError,
+                          isLoadingMore: productsState.isLoadingMore,
+                          onLoadMore: ref
+                              .read(shopProductsPaginatedProvider.notifier)
+                              .loadMore,
+                          child: CustomScrollView(
+                            cacheExtent:
+                                AppPerformanceProfile.instance.listCacheExtent,
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            slivers: [
+                              SliverPadding(
+                                padding: AppSpacing.page,
+                                sliver: SliverGrid(
+                                  gridDelegate: ShopProductManageGridDelegate(
+                                    textScale:
+                                        MediaQuery.textScalerOf(
                                           context,
-                                          index,
-                                        ) {
-                                          final item = items[index];
-                                          return ShopProductManageCard(
-                                            product: item,
-                                            onTap: busy
-                                                ? null
-                                                : () => _manage(
-                                                    context,
-                                                    ref,
-                                                    item,
-                                                  ),
-                                          );
-                                        }, childCount: items.length),
-                                      ),
-                                    ),
-                                    if (!productsState.isInitialLoading)
-                                      SliverToBoxAdapter(
-                                        child: AppLoadMoreFooter(
-                                          isLoadingMore:
-                                              productsState.isLoadingMore,
-                                          hasMore: productsState.hasMore,
-                                          itemsCount: items.length,
-                                          loadMoreError:
-                                              productsState.loadMoreError,
-                                          onLoadMore: ref
-                                              .read(
-                                                shopProductsPaginatedProvider
-                                                    .notifier,
-                                              )
-                                              .loadMore,
-                                          useProductGridSkeleton: true,
-                                        ),
-                                      ),
-                                  ],
+                                        ).scale(14) /
+                                        14,
+                                  ),
+                                  delegate: SliverChildBuilderDelegate((
+                                    context,
+                                    index,
+                                  ) {
+                                    final item = items[index];
+                                    return ShopProductManageCard(
+                                      product: item,
+                                      onTap: busy
+                                          ? null
+                                          : () => _manage(context, ref, item),
+                                    );
+                                  }, childCount: items.length),
                                 ),
                               ),
-                            );
+                              if (!productsState.isInitialLoading)
+                                SliverToBoxAdapter(
+                                  child: AppLoadMoreFooter(
+                                    isLoadingMore: productsState.isLoadingMore,
+                                    hasMore: productsState.hasMore,
+                                    itemsCount: items.length,
+                                    loadMoreError: productsState.loadMoreError,
+                                    onLoadMore: ref
+                                        .read(
+                                          shopProductsPaginatedProvider
+                                              .notifier,
+                                        )
+                                        .loadMore,
+                                    useProductGridSkeleton: true,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      );
               },
             ),
-      bottom: approved
-          ? AppButton(
-              label: 'إضافة منتج'.tr,
-              isLoading: busy,
-              onPressed: () => context.push(AppRoutes.shopProductForm),
-            )
-          : null,
     );
   }
 }
@@ -1292,7 +1279,9 @@ class _ShopCustomerReviewCard extends StatelessWidget {
     final diff = now.difference(local);
     if (diff.inMinutes < 1) return AppLang.isEn ? 'Just now' : 'الآن';
     if (diff.inHours < 1) {
-      return AppLang.isEn ? '${diff.inMinutes}m ago' : 'منذ ${diff.inMinutes} د';
+      return AppLang.isEn
+          ? '${diff.inMinutes}m ago'
+          : 'منذ ${diff.inMinutes} د';
     }
     if (diff.inDays < 1) {
       return AppLang.isEn ? '${diff.inHours}h ago' : 'منذ ${diff.inHours} س';

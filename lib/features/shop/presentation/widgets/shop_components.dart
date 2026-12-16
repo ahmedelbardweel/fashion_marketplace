@@ -89,7 +89,7 @@ String orderActionLabel(String status) {
 }
 
 // =============================================================================
-//  2) حالة فراغ نصية موحدة بدون أيقونات — SHOP EMPTY STATE
+//  2) حالة فراغ موحدة بهوية التطبيق — SHOP EMPTY STATE
 // =============================================================================
 
 class ShopEmptyState extends StatelessWidget {
@@ -97,12 +97,14 @@ class ShopEmptyState extends StatelessWidget {
     super.key,
     required this.title,
     required this.message,
+    this.icon = AppIcons.inbox,
     this.actionLabel,
     this.onAction,
   });
 
   final String title;
   final String message;
+  final IconData icon;
   final String? actionLabel;
   final VoidCallback? onAction;
 
@@ -116,6 +118,18 @@ class ShopEmptyState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              color: AppColors.primarySoft,
+              shape: BoxShape.circle,
+              border: Border.all(color: AppColors.border),
+            ),
+            alignment: Alignment.center,
+            child: Icon(icon, size: 22, color: AppColors.text),
+          ),
+          const SizedBox(height: AppSpacing.md),
           Text(
             AppLang.tr(title),
             textAlign: TextAlign.center,
@@ -327,7 +341,7 @@ class ShopIdentityHeader extends StatelessWidget {
 }
 
 // =============================================================================
-//  4) بطاقة مؤشر الأداء — SHOP KPI CARD (بدون أيقونات)
+//  4) بطاقة مؤشر الأداء — SHOP KPI CARD
 // =============================================================================
 
 class ShopKpiCard extends StatelessWidget {
@@ -335,6 +349,7 @@ class ShopKpiCard extends StatelessWidget {
     super.key,
     required this.label,
     required this.value,
+    this.icon,
     this.caption,
     this.tone = BadgeTone.primary,
     this.onTap,
@@ -342,6 +357,7 @@ class ShopKpiCard extends StatelessWidget {
 
   final String label;
   final String value;
+  final IconData? icon;
   final String? caption;
   final BadgeTone tone;
   final VoidCallback? onTap;
@@ -349,23 +365,37 @@ class ShopKpiCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: SellerDesign.statCardBackground,
-      borderRadius: BorderRadius.circular(SellerDesign.statCardRadius),
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(AppRadii.card),
       child: InkWell(
         onTap: onTap == null ? null : AppHaptics.action(onTap),
-        borderRadius: BorderRadius.circular(SellerDesign.statCardRadius),
+        borderRadius: BorderRadius.circular(AppRadii.card),
         child: Container(
           width: double.infinity,
           padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: 14,
+            horizontal: 14,
+            vertical: 13,
           ),
           decoration: BoxDecoration(
-            border: Border.all(color: SellerDesign.statCardBorder),
-            borderRadius: BorderRadius.circular(SellerDesign.statCardRadius),
+            border: Border.all(color: AppColors.border),
+            borderRadius: BorderRadius.circular(AppRadii.card),
           ),
           child: Row(
             children: [
+              if (icon != null) ...[
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: AppColors.primarySoft,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(icon, size: 18, color: AppColors.text),
+                ),
+                const SizedBox(width: 10),
+              ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -395,15 +425,19 @@ class ShopKpiCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: AppSpacing.md),
+              const SizedBox(width: AppSpacing.sm),
               Text(
                 value,
                 style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: SellerDesign.statValueWeight,
+                  fontSize: 17,
+                  fontWeight: AppFont.extraBold,
                   color: AppColors.text,
                 ),
               ),
+              if (onTap != null) ...[
+                const SizedBox(width: 4),
+                Icon(AppIcons.forward, size: 14, color: AppColors.textMuted),
+              ],
             ],
           ),
         ),
@@ -588,7 +622,7 @@ class ShopNoticeBanner extends StatelessWidget {
 }
 
 // =============================================================================
-//  7) بطاقة طلب موحدة — SHOP ORDER CARD (بدون أيقونات)
+//  7) بطاقة طلب موحدة — SHOP ORDER CARD
 // =============================================================================
 
 class ShopOrderCard extends StatelessWidget {
@@ -618,39 +652,66 @@ class ShopOrderCard extends StatelessWidget {
         children: [
           Row(
             children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: AppColors.primarySoft,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: AppColors.border),
+                ),
+                alignment: Alignment.center,
+                child: Icon(AppIcons.orders, size: 17, color: AppColors.text),
+              ),
+              const SizedBox(width: 10),
               Expanded(
-                child: Text(
-                  '${'طلب'.tr} ${shortOrderCode(order.id)}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleMedium?.copyWith(fontWeight: AppFont.bold),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${'طلب'.tr} ${shortOrderCode(order.id)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: AppFont.bold,
+                        color: AppColors.text,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      formatShopDateTime(order.createdAt),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        fontSize: 11.5,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: AppSpacing.sm),
+              const SizedBox(width: AppSpacing.xs),
               AppStatusBadge(
                 label: order.statusLabel,
                 tone: orderStatusTone(order.status),
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            customer,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: AppColors.textSecondary,
-              fontWeight: AppFont.semiBold,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            formatShopDateTime(order.createdAt),
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: AppColors.textMuted),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Icon(AppIcons.user, size: 14, color: AppColors.textMuted),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  customer,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: AppColors.textSecondary,
+                    fontWeight: AppFont.semiBold,
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: AppSpacing.xs),
           Wrap(
@@ -674,7 +735,7 @@ class ShopOrderCard extends StatelessWidget {
                 ),
             ],
           ),
-          const Divider(height: AppSpacing.lg),
+          Divider(height: AppSpacing.lg, color: AppColors.divider),
           Row(
             children: [
               Text(
@@ -686,19 +747,32 @@ class ShopOrderCard extends StatelessWidget {
               ),
               const Spacer(),
               if (onTap != null)
-                Text(
-                  AppLang.tr(
-                    actionHint ??
-                        (order.requiresPaymentVerification
-                            ? 'مراجعة إشعار الحوالة'
-                            : 'تحديث الحالة'),
-                  ),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: order.requiresPaymentVerification
-                        ? AppColors.warning
-                        : AppColors.primaryDark,
-                    fontWeight: AppFont.bold,
-                  ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      AppLang.tr(
+                        actionHint ??
+                            (order.requiresPaymentVerification
+                                ? 'مراجعة إشعار الحوالة'
+                                : 'تحديث الحالة'),
+                      ),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: order.requiresPaymentVerification
+                            ? AppColors.warning
+                            : AppColors.text,
+                        fontWeight: AppFont.bold,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(
+                      AppIcons.forward,
+                      size: 14,
+                      color: order.requiresPaymentVerification
+                          ? AppColors.warning
+                          : AppColors.textMuted,
+                    ),
+                  ],
                 ),
             ],
           ),

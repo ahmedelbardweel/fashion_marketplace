@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/auto_translate_service.dart';
 import '../theme/app_design.dart';
+import 'banner_studio_models.dart';
 
 enum BannerLayoutStyle {
   classic('classic', 'كلاسيكي'),
@@ -278,6 +279,7 @@ class BannerStyleConfig {
     this.subtitleBold = false,
     this.textColor = BannerTextColorPreset.white,
     this.textShadow = false,
+    this.studioScene,
   });
 
   static const BannerStyleConfig defaults = BannerStyleConfig();
@@ -297,6 +299,7 @@ class BannerStyleConfig {
   final bool subtitleBold;
   final BannerTextColorPreset textColor;
   final bool textShadow;
+  final BannerStudioScene? studioScene;
 
   String? get localizedBadgeText {
     final ar = badgeText?.trim();
@@ -309,6 +312,7 @@ class BannerStyleConfig {
     final map = Map<String, dynamic>.from(raw);
     final rawBadge = (map['badge_text'] as String?)?.trim();
     final rawBadgeEn = (map['badge_text_en'] as String?)?.trim();
+    final rawStudio = map['studio_scene'];
     return BannerStyleConfig(
       layout: BannerLayoutStyle.fromKey(map['layout'] as String?),
       colorPreset: BannerColorPreset.fromKey(map['color_preset'] as String?),
@@ -331,6 +335,9 @@ class BannerStyleConfig {
       subtitleBold: map['subtitle_bold'] as bool? ?? false,
       textColor: BannerTextColorPreset.fromKey(map['text_color'] as String?),
       textShadow: map['text_shadow'] as bool? ?? false,
+      studioScene: rawStudio is Map
+          ? BannerStudioScene.fromMap(rawStudio)
+          : null,
     );
   }
 
@@ -352,6 +359,7 @@ class BannerStyleConfig {
     'subtitle_bold': subtitleBold,
     'text_color': textColor.key,
     'text_shadow': textShadow,
+    if (studioScene != null) 'studio_scene': studioScene!.toMap(),
   };
 
   BannerStyleConfig copyWith({
@@ -372,6 +380,8 @@ class BannerStyleConfig {
     bool? subtitleBold,
     BannerTextColorPreset? textColor,
     bool? textShadow,
+    BannerStudioScene? studioScene,
+    bool clearStudioScene = false,
   }) {
     return BannerStyleConfig(
       layout: layout ?? this.layout,
@@ -391,6 +401,7 @@ class BannerStyleConfig {
       subtitleBold: subtitleBold ?? this.subtitleBold,
       textColor: textColor ?? this.textColor,
       textShadow: textShadow ?? this.textShadow,
+      studioScene: clearStudioScene ? null : (studioScene ?? this.studioScene),
     );
   }
 }

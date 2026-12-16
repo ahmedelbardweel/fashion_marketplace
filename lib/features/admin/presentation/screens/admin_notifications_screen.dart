@@ -311,6 +311,11 @@ class _AdminNotificationsScreenState
               showCountWhenUnfiltered: true,
             ),
       actions: [
+        AppBarCircleButton(
+          tooltip: 'إرسال إشعار جديد'.tr,
+          icon: AppIcons.add,
+          onTap: busy ? null : _openComposer,
+        ),
         if (visibleItems.isNotEmpty)
           AppBarCircleButton(
             tooltip: 'تفريغ الإشعارات'.tr,
@@ -331,11 +336,6 @@ class _AdminNotificationsScreenState
           onTap: () => showNotificationPreferencesSheet(context, ref),
         ),
       ],
-      bottom: AppButton(
-        label: 'إرسال إشعار جديد'.tr,
-        isLoading: busy,
-        onPressed: _openComposer,
-      ),
       body: notifsAsync.skeletonWhen(
               onRetry: () => ref.invalidate(adminNotificationsProvider),
         placeholder: LoadingFixtures.notifications,

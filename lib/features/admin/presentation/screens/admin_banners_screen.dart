@@ -7,6 +7,7 @@ import '../../../../core/banners/banner_management_card.dart';
 import '../../../../core/filtering/filter_models.dart';
 import '../../../../core/theme/app_design.dart';
 import '../../../../core/utils/snackbar_utils.dart';
+import '../../../../core/widgets/app_bar_circle_button.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_empty.dart';
@@ -276,6 +277,14 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
     return AdminScaffold(
       title: 'العروض والبنرات'.tr,
       showBack: false,
+      actions: [
+        if (_tab == _AdminPromoTab.banners)
+          AppBarCircleButton(
+            tooltip: 'إضافة بنر إعلاني'.tr,
+            icon: AppIcons.add,
+            onTap: busy ? null : () => _openBannerForm(),
+          ),
+      ],
       appBarBottom: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -369,14 +378,6 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
             ),
         ],
       ),
-      bottom: _tab == _AdminPromoTab.banners
-          ? AppButton(
-              label: 'إضافة بنر إعلاني'.tr,
-              leading: const Icon(AppIcons.add, size: 18),
-              isLoading: busy,
-              onPressed: () => _openBannerForm(),
-            )
-          : null,
       body: _tab == _AdminPromoTab.banners
           ? _buildBannersTab(bannersAsync, busy)
           : _buildOffersTab(offersAsync, busy),

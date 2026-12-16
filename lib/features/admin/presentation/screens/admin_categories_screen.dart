@@ -6,6 +6,7 @@ import '../../../../core/filtering/filter_models.dart';
 import '../../../../core/theme/app_design.dart';
 import '../../../../core/utils/snackbar_utils.dart';
 import '../../../../core/utils/validators.dart';
+import '../../../../core/widgets/app_bar_circle_button.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_empty.dart';
@@ -244,6 +245,13 @@ class _AdminCategoriesScreenState extends ConsumerState<AdminCategoriesScreen> {
       title: 'التصنيفات الرئيسية والفرعية'.tr,
       showBack: true,
       showBottomNav: false,
+      actions: [
+        AppBarCircleButton(
+          tooltip: 'إضافة تصنيف جديد'.tr,
+          icon: AppIcons.add,
+          onTap: busy ? null : () => _openForm(),
+        ),
+      ],
       appBarBottom: loadedCats.isEmpty
           ? null
           : AppFilterToolbar(
@@ -294,11 +302,6 @@ class _AdminCategoriesScreenState extends ConsumerState<AdminCategoriesScreen> {
                   setState(() => _filter = CatalogListFilterState.empty),
               showCountWhenUnfiltered: true,
             ),
-      bottom: AppButton(
-        label: 'إضافة تصنيف جديد'.tr,
-        isLoading: busy,
-        onPressed: () => _openForm(),
-      ),
       body: categoriesAsync.skeletonWhen(
               onRetry: () => ref.invalidate(adminCategoriesProvider),
         placeholder: LoadingFixtures.categories,

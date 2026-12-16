@@ -1,3 +1,4 @@
+import 'package:fashion_marketplace/core/utils/app_haptics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,13 +7,14 @@ import '../../../../core/banners/banner_editor_screen.dart';
 import '../../../../core/banners/banner_management_card.dart';
 import '../../../../core/theme/app_design.dart';
 import '../../../../core/utils/snackbar_utils.dart';
+import '../../../../core/widgets/app_bar_circle_button.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_empty.dart';
-import '../../../../core/widgets/app_filter_bar.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/app_skeleton.dart';
 import '../../../../core/widgets/loading_fixtures.dart';
+import '../../../../core/widgets/promo_banner_carousel.dart';
 import '../../../../router/routes.dart';
 import '../../../admin/domain/models/catalog_models.dart';
 import '../../domain/models/shop.dart';
@@ -32,12 +34,13 @@ class ShopBannersScreen extends ConsumerStatefulWidget {
 
 class _ShopBannersScreenState extends ConsumerState<ShopBannersScreen> {
   _ShopBannerFilter _filter = _ShopBannerFilter.all;
-  String _search = '';
 
   Future<void> _openBannerSheet({AdminBanner? banner}) async {
     final shop = ref.read(myShopProvider).asData?.value;
     final defaultTitle = (shop != null && shop.name.trim().isNotEmpty)
-        ? 'عروض ${shop.name.trim()}'
+        ? (AppLang.isEn
+              ? '${shop.name.trim()} Offers'
+              : 'عروض ${shop.name.trim()}')
         : '';
 
     final productsState = ref.read(shopProductsPaginatedProvider);
@@ -199,6 +202,67 @@ class _ShopBannersScreenState extends ConsumerState<ShopBannersScreen> {
     );
   }
 
+  Future<void> _openBannerActions(AdminBanner banner) async {
+    if (ref.read(shopCatalogActionProvider).isLoading) return;
+    await showBannerManagementActionsSheet(
+      context: context,
+      banner: banner,
+      originLabel: banner.isAutoOffer ? 'بنر عروض تلقائي' : null,
+      onEdit: () => _openBannerSheet(banner: banner),
+      onToggleActive: (val) => _toggleBannerActive(banner, val),
+      onDelete: () => _confirmDeleteBanner(banner),
+    );
+  }
+
+  Future<void> _openFilterSheet({
+    required int totalCount,
+    required int activeCount,
+    required int pausedCount,
+  }) async {
+    await AppBottomSheet.show<void>(
+      context: context,
+      child: AppBottomSheetScaffold(
+        title: 'فلترة البنرات'.tr,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _BannerFilterOptionRow(
+              label: 'الكل'.tr,
+              count: totalCount,
+              selected: _filter == _ShopBannerFilter.all,
+              onTap: () {
+                setState(() => _filter = _ShopBannerFilter.all);
+                Navigator.of(context).pop();
+              },
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            _BannerFilterOptionRow(
+              label: 'نشط'.tr,
+              count: activeCount,
+              dotColor: AppColors.success,
+              selected: _filter == _ShopBannerFilter.active,
+              onTap: () {
+                setState(() => _filter = _ShopBannerFilter.active);
+                Navigator.of(context).pop();
+              },
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            _BannerFilterOptionRow(
+              label: 'متوقف'.tr,
+              count: pausedCount,
+              dotColor: AppColors.textMuted,
+              selected: _filter == _ShopBannerFilter.paused,
+              onTap: () {
+                setState(() => _filter = _ShopBannerFilter.paused);
+                Navigator.of(context).pop();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final shopState = ref.watch(myShopProvider);
@@ -211,73 +275,42 @@ class _ShopBannersScreenState extends ConsumerState<ShopBannersScreen> {
     final loadedBanners = bannersAsync.valueOrNull ?? const [];
     final loadedActiveCount = loadedBanners.where((b) => b.isActive).length;
     final loadedPausedCount = loadedBanners.length - loadedActiveCount;
-    final loadedQuery = _search.trim().toLowerCase();
     final loadedFilteredBanners = loadedBanners.where((item) {
       if (_filter == _ShopBannerFilter.active && !item.isActive) return false;
       if (_filter == _ShopBannerFilter.paused && item.isActive) return false;
-      if (loadedQuery.isNotEmpty) {
-        final haystack =
-            '${item.title} ${item.subtitle ?? ''} ${item.styleConfig.badgeText ?? ''}'
-                .toLowerCase();
-        if (!haystack.contains(loadedQuery)) return false;
-      }
       return true;
     }).toList();
+
+    final hasHeroBanner = approved && loadedFilteredBanners.isNotEmpty;
+    final heroTopBarHeight =
+        MediaQuery.paddingOf(context).top + AppBarDesign.height;
 
     return ShopScaffold(
       title: 'بنرات المتجر'.tr,
       showBack: false,
       showBottomNav: true,
-      appBarBottom: !approved || loadedBanners.isEmpty
-          ? null
-          : AppFilterToolbar(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, AppSpacing.xs),
-              searchValue: _search,
-              searchHint: 'ابحث في بنرات متجرك...',
-              onSearchChanged: (val) => setState(() => _search = val),
-              quickOptions: [
-                AppQuickFilterOption(
-                  id: 'shop_banner_all',
-                  label: 'الكل',
-                  count: loadedBanners.length,
-                  selected: _filter == _ShopBannerFilter.all,
-                  onTap: () => setState(() => _filter = _ShopBannerFilter.all),
-                ),
-                AppQuickFilterOption(
-                  id: 'shop_banner_active',
-                  label: 'نشط',
-                  count: loadedActiveCount,
-                  selected: _filter == _ShopBannerFilter.active,
-                  onTap: () =>
-                      setState(() => _filter = _ShopBannerFilter.active),
-                ),
-                AppQuickFilterOption(
-                  id: 'shop_banner_paused',
-                  label: 'متوقف',
-                  count: loadedPausedCount,
-                  selected: _filter == _ShopBannerFilter.paused,
-                  onTap: () =>
-                      setState(() => _filter = _ShopBannerFilter.paused),
-                ),
-              ],
+      extendBodyUnderTopCorners: !hasHeroBanner,
+      extendBodyBehindTopBar: hasHeroBanner,
+      actions: [
+        if (approved && loadedBanners.isNotEmpty)
+          AppBarCircleButton(
+            tooltip: 'فلترة البنرات'.tr,
+            icon: AppIcons.filter,
+            isActive: _filter != _ShopBannerFilter.all,
+            badgeCount: _filter == _ShopBannerFilter.all ? 0 : 1,
+            onTap: () => _openFilterSheet(
               totalCount: loadedBanners.length,
-              filteredCount: loadedFilteredBanners.length,
-              hasActiveCustomization:
-                  _filter != _ShopBannerFilter.all || _search.trim().isNotEmpty,
-              onClearAll: () => setState(() {
-                _filter = _ShopBannerFilter.all;
-                _search = '';
-              }),
-              showCountWhenUnfiltered: true,
+              activeCount: loadedActiveCount,
+              pausedCount: loadedPausedCount,
             ),
-      bottom: approved
-          ? AppButton(
-              label: 'إضافة بنر جديد'.tr,
-              leading: const Icon(AppIcons.add, size: 18),
-              isLoading: busy,
-              onPressed: () => _openBannerSheet(),
-            )
-          : null,
+          ),
+        if (approved)
+          AppBarCircleButton(
+            tooltip: 'إضافة بنر جديد'.tr,
+            icon: AppIcons.add,
+            onTap: busy ? null : () => _openBannerSheet(),
+          ),
+      ],
       body: shopState.hasError && !shopState.hasValue
           ? AppEmpty(
               icon: AppIcons.error,
@@ -328,7 +361,6 @@ class _ShopBannersScreenState extends ConsumerState<ShopBannersScreen> {
                   );
                 }
 
-                final q = _search.trim().toLowerCase();
                 final filtered = items.where((item) {
                   if (_filter == _ShopBannerFilter.active && !item.isActive) {
                     return false;
@@ -336,53 +368,140 @@ class _ShopBannersScreenState extends ConsumerState<ShopBannersScreen> {
                   if (_filter == _ShopBannerFilter.paused && item.isActive) {
                     return false;
                   }
-                  if (q.isNotEmpty) {
-                    final haystack =
-                        '${item.title} ${item.subtitle ?? ''} ${item.styleConfig.badgeText ?? ''}'
-                            .toLowerCase();
-                    if (!haystack.contains(q)) return false;
-                  }
                   return true;
                 }).toList();
 
-                return filtered.isEmpty
-                    ? ShopCenteredEmptyView(
-                        onRefresh: () => ref.refresh(shopBannersProvider.future),
-                        title: 'لا توجد نتائج مطابقة',
-                        message: 'جرّب تغيير البحث أو اختيار عرض الكل.',
-                      )
-                    : AppRefreshIndicator(
-                        onRefresh: () => ref.refresh(shopBannersProvider.future),
-                        child: ListView.separated(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: AppSpacing.withBottomClearance(
-                            context,
-                            AppSpacing.page,
+                if (filtered.isEmpty) {
+                  return AppRefreshIndicator(
+                    onRefresh: () => ref.refresh(shopBannersProvider.future),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) => SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: constraints.maxHeight,
                           ),
-                          itemCount: filtered.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: AppSpacing.md),
-                          itemBuilder: (context, index) {
-                            final item = filtered[index];
-                            return BannerManagementCard(
-                              banner: item,
-                              busy: busy,
-                              originLabel: item.isAutoOffer
-                                  ? 'بنر عروض تلقائي'
-                                  : null,
-                              fallbackBadgeLabel: item.isAutoOffer
-                                  ? 'عروض المحل'
-                                  : 'بنر المتجر',
-                              onEdit: () => _openBannerSheet(banner: item),
-                              onToggleActive: (val) =>
-                                  _toggleBannerActive(item, val),
-                              onDelete: () => _confirmDeleteBanner(item),
-                            );
-                          },
+                          child: Center(
+                            child: AppEmpty(
+                              icon: AppIcons.banners,
+                              message: _filter == _ShopBannerFilter.paused
+                                  ? 'لا توجد بنرات متوقفة حالياً'.tr
+                                  : 'لا توجد بنرات نشطة حالياً'.tr,
+                              actionLabel: 'عرض الكل'.tr,
+                              onAction: () => setState(
+                                () => _filter = _ShopBannerFilter.all,
+                              ),
+                            ),
+                          ),
                         ),
-                      );
+                      ),
+                    ),
+                  );
+                }
+
+                return AppRefreshIndicator(
+                  inlineSlot: hasHeroBanner,
+                  edgeOffset: hasHeroBanner ? 0 : AppBarDesign.bottomRadius,
+                  onRefresh: () => ref.refresh(shopBannersProvider.future),
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: AppSpacing.withBottomClearance(context),
+                    children: [
+                      PromoBannerCarousel(
+                        key: ValueKey('shop_banners_hero_${_filter.name}'),
+                        banners: filtered,
+                        topOverlap: hasHeroBanner
+                            ? heroTopBarHeight
+                            : AppBarDesign.bottomRadius,
+                        onBannerTap: _openBannerActions,
+                      ),
+                      if (hasHeroBanner) const AppRefreshInlineSlot(),
+                    ],
+                  ),
+                );
               },
             ),
+    );
+  }
+}
+
+class _BannerFilterOptionRow extends StatelessWidget {
+  const _BannerFilterOptionRow({
+    required this.label,
+    required this.count,
+    required this.selected,
+    required this.onTap,
+    this.dotColor,
+  });
+
+  final String label;
+  final int count;
+  final bool selected;
+  final VoidCallback onTap;
+  final Color? dotColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? AppColors.primary : AppColors.surfaceAlt,
+      borderRadius: BorderRadius.circular(AppRadii.md),
+      child: InkWell(
+        onTap: AppHaptics.action(onTap),
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadii.md),
+            border: Border.all(
+              color: selected ? AppColors.primary : AppColors.border,
+            ),
+          ),
+          child: Row(
+            children: [
+              if (dotColor != null) ...[
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: dotColor,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: AppFont.bold,
+                    color: selected ? AppColors.onPrimary : AppColors.text,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                decoration: BoxDecoration(
+                  color: selected
+                      ? AppColors.onPrimary.withValues(alpha: 0.16)
+                      : AppColors.surface,
+                  borderRadius: BorderRadius.circular(AppRadii.pill),
+                ),
+                child: Text(
+                  '$count',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: AppFont.bold,
+                    color: selected
+                        ? AppColors.onPrimary
+                        : AppColors.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

@@ -4,6 +4,7 @@ import 'package:fashion_marketplace/core/utils/app_haptics.dart';
 import 'package:flutter/material.dart';
 
 import '../../features/admin/domain/models/catalog_models.dart';
+import '../banners/banner_studio_canvas.dart';
 import '../banners/banner_style_config.dart';
 import '../theme/app_design.dart';
 import 'app_skeleton.dart';
@@ -244,6 +245,28 @@ class PromoBannerSlideCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isSkeleton = AppSkeleton.isActive(context);
     final cfg = banner.styleConfig;
+
+    // Studio-designed banner: render the exact pixel-accurate Photoshop scene
+    if (!isSkeleton && cfg.studioScene != null) {
+      Widget studioContent = Material(
+        color: Colors.transparent,
+        borderRadius: borderRadius,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap == null ? null : AppHaptics.action(onTap!),
+          child: BannerStudioCanvasRenderer(
+            scene: cfg.studioScene!,
+            extraTopPadding: extraTopPadding,
+            borderRadius: borderRadius,
+          ),
+        ),
+      );
+      if (height != null) {
+        studioContent = SizedBox(height: height, child: studioContent);
+      }
+      return studioContent;
+    }
+
     final hasImage =
         !isSkeleton &&
         banner.imagePath != null &&
