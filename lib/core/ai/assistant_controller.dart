@@ -10,6 +10,7 @@ import 'assistant_intent.dart';
 import 'assistant_fast_parser.dart';
 import 'assistant_model.dart';
 import 'assistant_reply.dart';
+import 'assistant_role_guard.dart';
 import 'assistant_voice.dart';
 import 'assistant_vocabulary.dart';
 import 'outfit_search.dart';
@@ -240,6 +241,20 @@ class AssistantController extends ChangeNotifier {
       await voice.stopListening();
       await voice.stopSpeaking();
       if (!_active(epoch)) return;
+      // Enforce strict per-role boundaries & anti-jailbreak rules immediately
+      // (independently re-verified server-side in `assistant-chat`).
+      final currentCatalog = catalog;
+      if (currentCatalog is AssistantCatalog) {
+        final blocked = AssistantRoleGuard.evaluate(
+          role: currentCatalog.role,
+          rawMessage: request,
+          english: _replyEnglish,
+        );
+        if (blocked != null) {
+          await _answer(blocked, epoch);
+          return;
+        }
+      }
       if (cloud != null) {
         // 1) Instant 0ms reply for pure greetings/thanks/help (saves quota).
         final quickReply = AssistantFastParser.tryQuickReply(

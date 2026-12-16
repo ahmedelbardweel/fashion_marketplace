@@ -47,16 +47,17 @@ class DeviceAssistantVoice implements AssistantVoice {
   bool _deviceTtsReady = false;
   int _generation = 0;
 
-  // Replay cache so tapping "اسمع الرد" replays in 0ms with 0 extra API quota.
-  String? _cachedKey;
-  List<Uint8List>? _cachedWavs;
+  // Multi-entry LRU replay cache (last 20 spoken replies) so repeated greetings,
+  // role refusals, and "اسمع الرد" replays play in 0ms with 0 extra API quota.
+  static const int _maxCacheEntries = 20;
+  final Map<String, ({Uint8List bytes, String ext})> _audioCache =
+      <String, ({Uint8List bytes, String ext})>{};
 
-  // Pre-synthesized first-chunk staging so the chat reply bubble and voice
-  // playback start on the exact same instant (0ms gap).
+  // Pre-synthesized staging so the chat reply bubble and voice playback start
+  // on the exact same instant (0ms gap) using only 1 single API call per reply.
   String? _preparedKey;
-  Uint8List? _preparedFirstWav;
-  String? _preparedFirstPath;
-  Future<Uint8List?>? _preparedSecondFuture;
+  Uint8List? _preparedBytes;
+  String? _preparedPath;
 
   // Cooldown timestamp after 429 quota / 503 unconfigured so we don't stall
   // subsequent replies waiting on a rate-limited cloud call.
@@ -326,42 +327,15 @@ class DeviceAssistantVoice implements AssistantVoice {
     return !_closed;
   }
 
-  /// Splits longer replies into at most 2 natural chunks:
-  /// - Chunk 1: just the opening sentence (35–135 chars) so Gemini generates
-  ///   and starts speaking 2x–3x faster.
-  /// - Chunk 2: the remainder, pre-fetched in parallel *while* Chunk 1 plays
-  ///   so there is 0ms pause between them while keeping free-tier quota safe.
-  static List<String> _splitForFastStart(String text) {
-    if (text.length <= 135) return [text];
-
-    final boundaryRe = RegExp(r'[.؟?!\n]');
-    int splitAt = -1;
-    for (final m in boundaryRe.allMatches(text)) {
-      if (m.end >= 30 && m.end <= 145) {
-        splitAt = m.end;
-        break;
-      }
-      if (m.end > 145) break;
+  void _rememberAudio(String key, Uint8List bytes, String ext) {
+    _audioCache.remove(key);
+    _audioCache[key] = (bytes: bytes, ext: ext);
+    while (_audioCache.length > _maxCacheEntries) {
+      _audioCache.remove(_audioCache.keys.first);
     }
-
-    // Fallback to Arabic/English comma if the first sentence is very long
-    if (splitAt == -1) {
-      for (final m in RegExp(r'[،,]').allMatches(text)) {
-        if (m.end >= 45 && m.end <= 135) {
-          splitAt = m.end;
-          break;
-        }
-      }
-    }
-
-    if (splitAt == -1) return [text];
-    final first = text.substring(0, splitAt).trim();
-    final rest = text.substring(splitAt).trim();
-    if (first.isEmpty || rest.isEmpty) return [text];
-    return [first, rest];
   }
 
-  Future<Uint8List?> _fetchGeminiWav(
+  Future<({Uint8List bytes, String ext})?> _fetchCloudAudio(
     String text, {
     required bool female,
     required int generation,
@@ -386,12 +360,12 @@ class DeviceAssistantVoice implements AssistantVoice {
               'female': female,
             }),
           )
-          .timeout(const Duration(seconds: 9));
+          .timeout(const Duration(seconds: 15));
 
       if (_closed || generation != _generation) return null;
 
       if (response.statusCode == 429) {
-        _cloudCooldownUntil = DateTime.now().add(const Duration(minutes: 10));
+        _cloudCooldownUntil = DateTime.now().add(const Duration(minutes: 5));
         return null;
       }
       if (response.statusCode == 503) {
@@ -401,22 +375,24 @@ class DeviceAssistantVoice implements AssistantVoice {
       if (response.statusCode != 200 || response.bodyBytes.length < 64) {
         return null;
       }
-      return response.bodyBytes;
+      final ct = (response.headers['content-type'] ?? '').toLowerCase();
+      final ext = (ct.contains('mpeg') || ct.contains('mp3')) ? 'mp3' : 'wav';
+      return (bytes: response.bodyBytes, ext: ext);
     } catch (_) {
       return null;
     }
   }
 
-  Future<bool> _playWavBytes(
-    Uint8List wavBytes, {
-    required String slot,
+  Future<bool> _playAudioBytes(
+    Uint8List bytes, {
+    required String ext,
     required int generation,
   }) async {
     if (_closed || generation != _generation) return true;
     try {
       final dir = await getTemporaryDirectory();
-      final file = File('${dir.path}/inshow_tts_$slot.wav');
-      await file.writeAsBytes(wavBytes, flush: true);
+      final file = File('${dir.path}/inshow_tts_a.$ext');
+      await file.writeAsBytes(bytes, flush: true);
       if (_closed || generation != _generation) return true;
 
       final played = await _audioChannel.invokeMethod<bool>('play', {
@@ -431,14 +407,13 @@ class DeviceAssistantVoice implements AssistantVoice {
 
   void _clearPrepared() {
     _preparedKey = null;
-    _preparedFirstWav = null;
-    _preparedFirstPath = null;
-    _preparedSecondFuture = null;
+    _preparedBytes = null;
+    _preparedPath = null;
   }
 
-  /// Pre-fetches the first WAV chunk (and writes it to disk while kicking off
-  /// chunk 2 in parallel) BEFORE the reply bubble is shown so text + voice
-  /// launch together with 0ms silence.
+  /// Pre-fetches the reply audio (MP3 from Fish Audio or WAV from Gemini) in
+  /// ONE single API call and writes it to disk BEFORE the reply bubble is
+  /// revealed so text + voice launch together with 0ms gap.
   Future<void> prepareSpeech(String text) async {
     if (_closed || !_cloudAvailable) return;
     final clean = _prepareForSpeech(text, english: _english);
@@ -446,139 +421,83 @@ class DeviceAssistantVoice implements AssistantVoice {
 
     final female = AppColors.isWomen;
     final cacheKey = '${_english ? 'en' : 'ar'}:${female ? 'f' : 'm'}:$clean';
-    if (_cachedKey == cacheKey &&
-        _cachedWavs != null &&
-        _cachedWavs!.isNotEmpty) {
-      return;
-    }
+    if (_audioCache.containsKey(cacheKey)) return;
 
     final generation = _generation;
-    final chunks = _splitForFastStart(clean);
-    final firstWav = await _fetchGeminiWav(
-      chunks.first,
+    final fetched = await _fetchCloudAudio(
+      clean,
       female: female,
       generation: generation,
     );
-    if (_closed || generation != _generation || firstWav == null) return;
+    if (_closed || generation != _generation || fetched == null) return;
 
     try {
       final dir = await getTemporaryDirectory();
-      final file = File('${dir.path}/inshow_tts_a.wav');
-      await file.writeAsBytes(firstWav, flush: true);
+      final file = File('${dir.path}/inshow_tts_a.${fetched.ext}');
+      await file.writeAsBytes(fetched.bytes, flush: true);
       if (_closed || generation != _generation) return;
 
       _preparedKey = cacheKey;
-      _preparedFirstWav = firstWav;
-      _preparedFirstPath = file.path;
-      _preparedSecondFuture = chunks.length > 1
-          ? _fetchGeminiWav(chunks[1], female: female, generation: generation)
-          : null;
+      _preparedBytes = fetched.bytes;
+      _preparedPath = file.path;
+      _rememberAudio(cacheKey, fetched.bytes, fetched.ext);
     } catch (_) {
       _clearPrepared();
     }
   }
 
-  /// Attempts high-fidelity Palestinian Arabic / English synthesis via the
-  /// Supabase `assistant-tts` Edge Function (Gemini Flash TTS) with 2-chunk
-  /// parallel pre-fetching so speech begins quickly and flows seamlessly.
+  /// Attempts high-fidelity Arabic / English synthesis via the Supabase
+  /// `assistant-tts` Edge Function (Fish Audio `s3-pro-free` -> Gemini 3.8)
+  /// using 1 single request per reply + 20-entry LRU cache.
   Future<bool> _trySpeakWithGeminiCloud(String clean, int generation) async {
     if (!_cloudAvailable || _closed || generation != _generation) return false;
 
     final female = AppColors.isWomen;
     final cacheKey = '${_english ? 'en' : 'ar'}:${female ? 'f' : 'm'}:$clean';
 
-    // Instant 0ms replay from RAM cache (0 API calls)
-    if (_cachedKey == cacheKey &&
-        _cachedWavs != null &&
-        _cachedWavs!.isNotEmpty) {
-      for (var i = 0; i < _cachedWavs!.length; i++) {
-        if (_closed || generation != _generation) return true;
-        final ok = await _playWavBytes(
-          _cachedWavs![i],
-          slot: i.isEven ? 'a' : 'b',
-          generation: generation,
-        );
-        if (!ok) return false;
-      }
-      return true;
-    }
-
-    final chunks = _splitForFastStart(clean);
-    Uint8List? firstWav;
-    Future<Uint8List?>? secondFuture;
-    bool playedFirst;
-
+    // Zero-latency path: already prepared & written to disk right before bubble reveal!
     if (_preparedKey == cacheKey &&
-        _preparedFirstWav != null &&
-        _preparedFirstPath != null) {
-      // Zero-latency path: chunk 1 is already synthesized & written to disk!
-      firstWav = _preparedFirstWav;
-      final readyPath = _preparedFirstPath!;
-      secondFuture = _preparedSecondFuture;
+        _preparedBytes != null &&
+        _preparedPath != null) {
+      final readyPath = _preparedPath!;
       _clearPrepared();
       try {
         final played = await _audioChannel.invokeMethod<bool>('play', {
           'path': readyPath,
         });
         if (_closed || generation != _generation) return true;
-        playedFirst = played == true;
+        return played == true;
       } catch (_) {
-        playedFirst = false;
+        return false;
       }
-    } else {
+    }
+
+    // Instant 0ms replay from 20-entry RAM LRU cache (0 API calls)
+    final cached = _audioCache[cacheKey];
+    if (cached != null) {
       _clearPrepared();
-      firstWav = await _fetchGeminiWav(
-        chunks.first,
-        female: female,
+      return _playAudioBytes(
+        cached.bytes,
+        ext: cached.ext,
         generation: generation,
       );
-      if (_closed || generation != _generation) return true;
-      if (firstWav == null) return false;
-
-      if (chunks.length > 1) {
-        secondFuture = _fetchGeminiWav(
-          chunks[1],
-          female: female,
-          generation: generation,
-        );
-      }
-
-      playedFirst = await _playWavBytes(
-        firstWav,
-        slot: 'a',
-        generation: generation,
-      );
-      if (_closed || generation != _generation) return true;
     }
 
-    if (!playedFirst || firstWav == null) return false;
-
-    if (secondFuture == null) {
-      _cachedKey = cacheKey;
-      _cachedWavs = [firstWav];
-      return true;
-    }
-
-    final secondWav = await secondFuture;
+    _clearPrepared();
+    final fetched = await _fetchCloudAudio(
+      clean,
+      female: female,
+      generation: generation,
+    );
     if (_closed || generation != _generation) return true;
-    if (secondWav != null) {
-      final playedSecond = await _playWavBytes(
-        secondWav,
-        slot: 'b',
-        generation: generation,
-      );
-      if (_closed || generation != _generation) return true;
-      if (playedSecond) {
-        _cachedKey = cacheKey;
-        _cachedWavs = [firstWav, secondWav];
-        return true;
-      }
-    }
+    if (fetched == null) return false;
 
-    // If Chunk 2 hit quota/timeout mid-reply, seamlessly finish Chunk 2 via
-    // upgraded on-device Neural TTS without repeating Chunk 1.
-    await _speakWithDeviceFallback(chunks[1], generation);
-    return true;
+    _rememberAudio(cacheKey, fetched.bytes, fetched.ext);
+    return _playAudioBytes(
+      fetched.bytes,
+      ext: fetched.ext,
+      generation: generation,
+    );
   }
 
   Future<void> _speakWithDeviceFallback(String clean, int generation) async {
@@ -663,8 +582,8 @@ class DeviceAssistantVoice implements AssistantVoice {
   Future<void> close() async {
     _closed = true;
     _generation++;
-    _cachedKey = null;
-    _cachedWavs = null;
+    _audioCache.clear();
+    _clearPrepared();
     _http.close();
     await stopListening();
     await stopSpeaking();

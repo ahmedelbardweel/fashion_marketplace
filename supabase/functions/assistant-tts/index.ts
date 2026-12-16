@@ -1,7 +1,11 @@
 // @ts-nocheck
-// Self-contained single-file Supabase Edge Function for INSHOW Palestinian
-// Arabic & English Neural Voice via Gemini Flash TTS (free Google AI Studio
-// tier). Zero external imports — ready for direct paste in Supabase Dashboard.
+// Self-contained single-file Supabase Edge Function for INSHOW Arabic & English
+// Neural Voice with 2-Provider Free Cascade:
+//   1) Primary: Fish Audio (`s3-pro-free`) — $0.00 fair-use developer tier,
+//      fast MP3 output, supports custom Palestinian/Levantine voice IDs.
+//   2) Automatic Backup: Gemini Flash TTS (`gemini-3.8-flash-lite-tts` ->
+//      `gemini-3.8-flash-tts` -> `gemini-3.1-flash-tts-preview`).
+// Zero external imports — ready for direct paste in Supabase Dashboard.
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -45,8 +49,8 @@ function wrapPcmAsWav(pcm, sampleRate = 24000, channels = 1, bitsPerSample = 16)
   view.setUint32(4, 36 + dataSize, true);
   writeAscii(8, 'WAVE');
   writeAscii(12, 'fmt ');
-  view.setUint32(16, 16, true); // PCM fmt chunk size
-  view.setUint16(20, 1, true); // AudioFormat = 1 (linear PCM)
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
   view.setUint16(22, channels, true);
   view.setUint32(24, sampleRate, true);
   view.setUint32(28, byteRate, true);
@@ -83,6 +87,111 @@ async function verifyCaller(req, supabaseUrl, anonKey) {
   }
 }
 
+async function tryFishAudio({ text, female, apiKey, model, maleVoiceId, femaleVoiceId, signal }) {
+  if (!apiKey) return null;
+  const referenceId = (female ? (femaleVoiceId || maleVoiceId) : (maleVoiceId || femaleVoiceId)).trim();
+  const payload = {
+    text,
+    format: 'mp3',
+    ...(referenceId ? { reference_id: referenceId } : {}),
+  };
+  try {
+    const res = await fetch('https://api.fish.audio/v1/tts', {
+      method: 'POST',
+      signal,
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        model,
+      },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => {});
+      return { ok: false, status: res.status };
+    }
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    if (bytes.byteLength < 64) {
+      return { ok: false, status: 502 };
+    }
+    return { ok: true, bytes, contentType: 'audio/mpeg', provider: 'fish-audio' };
+  } catch (_) {
+    return { ok: false, status: 502 };
+  }
+}
+
+async function tryGeminiTts({ text, female, apiKey, primaryModel, signal }) {
+  if (!apiKey) return null;
+  const voiceName = female ? 'Aoede' : 'Orus';
+  const candidateModels = [...new Set([
+    primaryModel,
+    'gemini-3.8-flash-lite-tts',
+    'gemini-3.8-flash-tts',
+    'gemini-3.1-flash-tts-preview',
+  ])];
+  const requestBody = JSON.stringify({
+    contents: [{ parts: [{ text }] }],
+    generationConfig: {
+      responseModalities: ['AUDIO'],
+      speechConfig: {
+        voiceConfig: {
+          prebuiltVoiceConfig: { voiceName },
+        },
+      },
+    },
+  });
+
+  let lastStatus = 502;
+  for (const candidateModel of candidateModels) {
+    try {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(candidateModel)}:generateContent`;
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        signal,
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
+        body: requestBody,
+      });
+      if (!res.ok) {
+        lastStatus = res.status;
+        if (res.status === 429 || res.status === 404 || res.status === 503) {
+          await res.body?.cancel().catch(() => {});
+          continue;
+        }
+        await res.body?.cancel().catch(() => {});
+        return { ok: false, status: res.status };
+      }
+
+      const payload = await res.json();
+      const parts = payload?.candidates?.[0]?.content?.parts || [];
+      const audioPart = parts.find((p) => p?.inlineData?.data);
+      const b64 = audioPart?.inlineData?.data;
+      const mimeType = audioPart?.inlineData?.mimeType || 'audio/L16;codec=pcm;rate=24000';
+      if (typeof b64 !== 'string' || !b64) {
+        lastStatus = 502;
+        continue;
+      }
+
+      const rawBytes = decodeBase64(b64);
+      const lowerMime = String(mimeType).toLowerCase();
+      const bytes =
+        lowerMime.includes('wav') || lowerMime.includes('mpeg') || lowerMime.includes('mp3')
+          ? rawBytes
+          : wrapPcmAsWav(rawBytes, extractSampleRate(mimeType));
+      const contentType =
+        lowerMime.includes('mpeg') || lowerMime.includes('mp3')
+          ? 'audio/mpeg'
+          : 'audio/wav';
+      return { ok: true, bytes, contentType, provider: 'gemini' };
+    } catch (_) {
+      lastStatus = 502;
+    }
+  }
+  return { ok: false, status: lastStatus };
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: cors });
@@ -93,10 +202,14 @@ Deno.serve(async (req) => {
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
   const anonKey = Deno.env.get('SUPABASE_ANON_KEY') || '';
+  const fishKey = (Deno.env.get('FISH_AUDIO_API_KEY') || '').trim();
+  const fishModel = (Deno.env.get('FISH_AUDIO_MODEL') || 's3-pro-free').trim();
+  const fishMaleVoiceId = (Deno.env.get('FISH_VOICE_MALE_ID') || '').trim();
+  const fishFemaleVoiceId = (Deno.env.get('FISH_VOICE_FEMALE_ID') || '').trim();
   const geminiKey = (Deno.env.get('GEMINI_API_KEY') || '').trim();
-  const model = (Deno.env.get('GEMINI_TTS_MODEL') || 'gemini-2.5-flash-preview-tts').trim();
+  const geminiModel = (Deno.env.get('GEMINI_TTS_MODEL') || 'gemini-3.8-flash-lite-tts').trim();
 
-  if (!geminiKey) {
+  if (!fishKey && !geminiKey) {
     return jsonResponse({ error: 'tts_unconfigured' }, 503);
   }
 
@@ -119,91 +232,72 @@ Deno.serve(async (req) => {
     return jsonResponse({ error: 'empty_text' }, 400);
   }
 
-  // Keep spoken clips snappy & within free-tier token budget
-  const text = rawText.length > 650 ? rawText.slice(0, 650).trim() : rawText;
-  const english = body?.english === true;
+  // Keep spoken clips snappy & within free-tier character limits (Fish free: ~500 chars)
+  const maxChars = fishKey ? 500 : 650;
+  const text = rawText.length > maxChars ? rawText.slice(0, maxChars).trim() : rawText;
   const female = body?.female === true;
 
-  // Warm natural prebuilt Gemini voices matched to INSHOW Men/Women themes
-  const voiceName = female ? 'Aoede' : 'Orus';
-
-  const prompt = english
-    ? `Read warmly and naturally as a fashion stylist, exact text only:\n${text}`
-    : `اقرأ النص التالي بلهجة فلسطينية طبيعية وودودة بدون أي إضافات:\n${text}`;
-
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 14000);
+  const timer = setTimeout(() => controller.abort(), 16000);
 
   try {
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      signal: controller.signal,
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': geminiKey,
-      },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [{ text: prompt }],
-          },
-        ],
-        generationConfig: {
-          responseModalities: ['AUDIO'],
-          speechConfig: {
-            voiceConfig: {
-              prebuiltVoiceConfig: {
-                voiceName,
-              },
-            },
-          },
-        },
-      }),
-    });
+    let lastStatus = 502;
 
-    if (!res.ok) {
-      const errText = await res.text().catch(() => '');
-      if (res.status === 429 || errText.includes('RESOURCE_EXHAUSTED')) {
-        return jsonResponse({ error: 'tts_quota_exceeded' }, 429);
+    // Tier 1: Fish Audio (`s3-pro-free` — Chinese $0.00 fair-use neural TTS)
+    if (fishKey) {
+      const fishResult = await tryFishAudio({
+        text,
+        female,
+        apiKey: fishKey,
+        model: fishModel,
+        maleVoiceId: fishMaleVoiceId,
+        femaleVoiceId: fishFemaleVoiceId,
+        signal: controller.signal,
+      });
+      if (fishResult?.ok) {
+        return new Response(fishResult.bytes, {
+          status: 200,
+          headers: {
+            ...cors,
+            'Content-Type': fishResult.contentType,
+            'X-TTS-Provider': fishResult.provider,
+            'Cache-Control': 'no-store',
+          },
+        });
       }
-      if (res.status === 401 || res.status === 403) {
-        return jsonResponse({ error: 'tts_auth_failed' }, 502);
-      }
-      return jsonResponse({ error: 'tts_upstream_error', status: res.status }, 502);
+      if (fishResult?.status) lastStatus = fishResult.status;
     }
 
-    const payload = await res.json();
-    const parts = payload?.candidates?.[0]?.content?.parts || [];
-    const audioPart = parts.find((p) => p?.inlineData?.data);
-    const b64 = audioPart?.inlineData?.data;
-    const mimeType = audioPart?.inlineData?.mimeType || 'audio/L16;codec=pcm;rate=24000';
-
-    if (typeof b64 !== 'string' || !b64) {
-      return jsonResponse({ error: 'tts_empty_audio' }, 502);
+    // Tier 2: Automatic fallback to Gemini 3.8 Flash TTS 3-model cascade
+    if (geminiKey) {
+      const geminiResult = await tryGeminiTts({
+        text,
+        female,
+        apiKey: geminiKey,
+        primaryModel: geminiModel,
+        signal: controller.signal,
+      });
+      if (geminiResult?.ok) {
+        return new Response(geminiResult.bytes, {
+          status: 200,
+          headers: {
+            ...cors,
+            'Content-Type': geminiResult.contentType,
+            'X-TTS-Provider': geminiResult.provider,
+            'Cache-Control': 'no-store',
+          },
+        });
+      }
+      if (geminiResult?.status) lastStatus = geminiResult.status;
     }
 
-    const rawBytes = decodeBase64(b64);
-    const lowerMime = String(mimeType).toLowerCase();
-
-    // If Gemini already returned WAV or MP3, pass through; otherwise wrap PCM in WAV header.
-    const audioBytes =
-      lowerMime.includes('wav') || lowerMime.includes('mpeg') || lowerMime.includes('mp3')
-        ? rawBytes
-        : wrapPcmAsWav(rawBytes, extractSampleRate(mimeType));
-    const outContentType =
-      lowerMime.includes('mpeg') || lowerMime.includes('mp3')
-        ? 'audio/mpeg'
-        : 'audio/wav';
-
-    return new Response(audioBytes, {
-      status: 200,
-      headers: {
-        ...cors,
-        'Content-Type': outContentType,
-        'Cache-Control': 'no-store',
-      },
-    });
+    if (lastStatus === 429) {
+      return jsonResponse({ error: 'tts_quota_exceeded' }, 429);
+    }
+    if (lastStatus === 401 || lastStatus === 403) {
+      return jsonResponse({ error: 'tts_auth_failed' }, 502);
+    }
+    return jsonResponse({ error: 'tts_upstream_error', status: lastStatus }, 502);
   } catch (err) {
     const isTimeout = err && err.name === 'AbortError';
     return jsonResponse(
