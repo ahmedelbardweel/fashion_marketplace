@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../features/auth/domain/models/user_role.dart';
 import '../theme/app_design.dart';
 import 'assistant_controller.dart';
 
@@ -15,12 +16,14 @@ class AssistantLiveStatusBubble extends StatefulWidget {
     super.key,
     required this.state,
     required this.english,
+    this.role = UserRole.customer,
     this.onStop,
     this.compact = false,
   });
 
   final ConversationState state;
   final bool english;
+  final UserRole role;
   final VoidCallback? onStop;
   final bool compact;
 
@@ -91,6 +94,51 @@ class _AssistantLiveStatusBubbleState extends State<AssistantLiveStatusBubble>
         label: en ? 'Preparing assistant...' : 'أجهّز المساعد الآن...',
       );
     }
+
+    if (widget.role == UserRole.shop) {
+      if (widget.state == ConversationState.searching && _phaseIndex < 2) {
+        return (
+          icon: Icons.storefront_rounded,
+          label: en ? 'Checking your store data...' : 'أراجع بيانات متجرك...',
+        );
+      }
+      return switch (_phaseIndex) {
+        0 => (
+          icon: Icons.auto_awesome_rounded,
+          label: en ? 'Understanding your request...' : 'أفهم طلبك الآن...',
+        ),
+        1 => (
+          icon: Icons.storefront_rounded,
+          label: en ? 'Checking your store data...' : 'أراجع بيانات متجرك...',
+        ),
+        2 => (
+          icon: Icons.analytics_outlined,
+          label: en ? 'Analyzing numbers & actions...' : 'أجهّز الأرقام والإجراء...',
+        ),
+        _ => (
+          icon: Icons.check_circle_outline_rounded,
+          label: en ? 'Preparing your reply...' : 'أجهّز لك الرد الآن...',
+        ),
+      };
+    }
+
+    if (widget.role == UserRole.admin) {
+      return switch (_phaseIndex) {
+        0 => (
+          icon: Icons.auto_awesome_rounded,
+          label: en ? 'Understanding your request...' : 'أفهم طلبك الآن...',
+        ),
+        1 => (
+          icon: Icons.search_rounded,
+          label: en ? 'Checking platform catalog...' : 'أراجع منتجات المنصة...',
+        ),
+        _ => (
+          icon: Icons.check_circle_outline_rounded,
+          label: en ? 'Preparing summary...' : 'أجهّز لك الملخص...',
+        ),
+      };
+    }
+
     if (widget.state == ConversationState.searching && _phaseIndex < 2) {
       return (
         icon: Icons.search_rounded,

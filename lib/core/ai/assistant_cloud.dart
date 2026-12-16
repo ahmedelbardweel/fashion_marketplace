@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../features/customer/domain/models/customer_product.dart';
 import '../network/network_guard.dart';
+import 'assistant_shop_action.dart';
 
 /// Defaults to free-tier Cloud inference (Groq via Supabase `assistant-chat`)
 /// across Android, iOS, and Web so devices skip the heavy 1.28 GB local model
@@ -25,11 +26,13 @@ class CloudConversationReply {
     this.selected,
     this.selectedChanged = false,
     this.privateFacts = false,
+    this.shopAction,
   });
   final String text;
   final List<CustomerProduct>? products;
   final CustomerProduct? selected;
   final bool selectedChanged, privateFacts;
+  final AssistantShopAction? shopAction;
 }
 
 abstract interface class AssistantCloudConversation {
@@ -88,6 +91,7 @@ class AssistantCloudClient implements AssistantCloudConversation {
         selected: data['selected'] is Map ? _product(data['selected']) : null,
         selectedChanged: data['selectedChanged'] == true,
         privateFacts: data['privateFacts'] == true,
+        shopAction: AssistantShopAction.fromMap(data['shopAction']),
       );
     } on FunctionException catch (e) {
       final details = e.details;

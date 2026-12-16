@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../features/auth/domain/models/app_user.dart';
 import '../../features/auth/domain/models/user_role.dart';
@@ -21,6 +22,7 @@ import 'assistant_controller.dart';
 import 'assistant_live_status.dart';
 import 'assistant_reply.dart';
 import 'assistant_session.dart';
+import 'assistant_shop_action.dart';
 
 /// Full-screen "Deep Chat" (التحدث العميق) interface:
 /// - Pinned collapsible top results strip (isolated from chat rebuilds)
@@ -125,6 +127,11 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
   late final ValueNotifier<_ShelfState> _shelf;
   int _messageCount = 0;
   String _lastProductsSignature = '';
+  bool _runningShopAction = false;
+  bool _actionShelfExpanded = true;
+  AssistantShopAction? _lastShopActionRef;
+  final List<ShopActionPickedPhoto> _actionPhotos = [];
+  final ImagePicker _imagePicker = ImagePicker();
 
   @override
   void initState() {
@@ -165,6 +172,11 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
         products: List<CustomerProduct>.unmodifiable(_controller.products),
         expanded: isNewSet ? true : _shelf.value.expanded,
       );
+    }
+    if (!identical(_controller.pendingShopAction, _lastShopActionRef)) {
+      _lastShopActionRef = _controller.pendingShopAction;
+      _actionPhotos.clear();
+      _actionShelfExpanded = true;
     }
     setState(() {});
     if (_messageCount != _controller.messages.length ||
@@ -244,6 +256,132 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
     );
   }
 
+  Future<void> _pickActionPhotos(ImageSource source) async {
+    if (_runningShopAction) return;
+    final remaining = 6 - _actionPhotos.length;
+    if (remaining <= 0) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(
+            _t('الحد الأقصى 6 صور للمنتج', 'Maximum 6 photos per product'),
+          ),
+        ),
+      );
+      return;
+    }
+    try {
+      final List<XFile> picked;
+      if (source == ImageSource.gallery) {
+        picked = await _imagePicker.pickMultiImage(
+          imageQuality: 90,
+          maxWidth: 1600,
+        );
+      } else {
+        final single = await _imagePicker.pickImage(
+          source: ImageSource.camera,
+          imageQuality: 90,
+          maxWidth: 1600,
+        );
+        picked = single == null ? const [] : [single];
+      }
+      if (!mounted || picked.isEmpty) return;
+      final added = <ShopActionPickedPhoto>[];
+      for (final file in picked.take(remaining)) {
+        final bytes = await file.readAsBytes();
+        if (bytes.isEmpty) continue;
+        final name = file.name.trim().isEmpty ? 'product.jpg' : file.name;
+        final lower = name.toLowerCase();
+        final contentType = lower.endsWith('.png')
+            ? 'image/png'
+            : lower.endsWith('.webp')
+            ? 'image/webp'
+            : 'image/jpeg';
+        added.add(
+          ShopActionPickedPhoto(
+            bytes: bytes,
+            fileName: name,
+            contentType: contentType,
+          ),
+        );
+      }
+      if (mounted && added.isNotEmpty) {
+        AppHaptics.selection();
+        setState(() => _actionPhotos.addAll(added));
+      }
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(
+            _t('تعذّر اختيار الصورة، حاول مرة أخرى.', 'Could not pick image.'),
+          ),
+        ),
+      );
+    }
+  }
+
+  void _removeActionPhoto(int index) {
+    if (_runningShopAction || index < 0 || index >= _actionPhotos.length) {
+      return;
+    }
+    AppHaptics.selection();
+    setState(() => _actionPhotos.removeAt(index));
+  }
+
+  Future<void> _executeShopAction(
+    AssistantShopAction action, {
+    bool publishCreatedProduct = true,
+  }) async {
+    if (_runningShopAction || widget.user.role != UserRole.shop) return;
+    if (action.type == ShopActionType.createProduct && _actionPhotos.isEmpty) {
+      AppHaptics.error();
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      messenger?.hideCurrentSnackBar();
+      messenger?.showSnackBar(
+        SnackBar(
+          content: Text(
+            _t(
+              'لازم ترفع صورة واحدة على الأقل للمنتج قبل الحفظ.',
+              'Please upload at least one product photo first.',
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+    setState(() => _runningShopAction = true);
+    try {
+      final result = await AssistantShopActionExecutor.execute(
+        ref: ref,
+        action: action,
+        english: AppLang.isEn,
+        photos: List<ShopActionPickedPhoto>.unmodifiable(_actionPhotos),
+        publishCreatedProduct: publishCreatedProduct,
+      );
+      if (!mounted) return;
+      AppHaptics.success();
+      _actionPhotos.clear();
+      _controller.completeShopAction(result.message);
+    } catch (err) {
+      if (!mounted) return;
+      AppHaptics.error();
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      messenger?.hideCurrentSnackBar();
+      messenger?.showSnackBar(
+        SnackBar(
+          content: Text(
+            _t(
+              'تعذّر تنفيذ الإجراء. تأكد من الاتصال وحاول مرة أخرى.',
+              'Could not execute action. Check connection and retry.',
+            ),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _runningShopAction = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = _controller.state;
@@ -296,6 +434,7 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
                 ? AssistantLiveStatusBubble(
                     state: state,
                     english: AppLang.isEn,
+                    role: widget.user.role,
                     onStop: () => unawaited(_controller.interrupt()),
                   )
                 : IconButton(
@@ -446,24 +585,59 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
       ),
       body: Column(
         children: [
-          // 1) Isolated Pinned Top Results Shelf (only rebuilds when products
-          //    or expanded state actually change — never on chat streaming!)
-          RepaintBoundary(
-            child: ValueListenableBuilder<_ShelfState>(
-              valueListenable: _shelf,
-              builder: (context, shelf, _) => _PinnedResultsShelf(
-                products: shelf.products,
-                expanded: shelf.expanded,
-                english: AppLang.isEn,
-                isCustomer: widget.user.role == UserRole.customer,
-                onToggleExpanded: _toggleShelfExpanded,
-                onToggleFavorite: _toggleFavorite,
-                onAddToCart: (product) =>
-                    showProductCartSheet(context, product.id),
-                onOpenProduct: _openProductPage,
+          // 1) Top Pinned Area: Shop Action Confirmation Card takes priority
+          //    in the exact top slot where results live; otherwise shows the
+          //    isolated Pinned Top Results Shelf.
+          if (widget.user.role == UserRole.shop &&
+              _controller.pendingShopAction != null)
+            _PinnedShopActionShelf(
+              action: _controller.pendingShopAction!,
+              english: AppLang.isEn,
+              expanded: _actionShelfExpanded,
+              busy: _runningShopAction,
+              photos: _actionPhotos,
+              onToggleExpanded: () => setState(
+                () => _actionShelfExpanded = !_actionShelfExpanded,
+              ),
+              onPickGallery: () =>
+                  unawaited(_pickActionPhotos(ImageSource.gallery)),
+              onPickCamera: () =>
+                  unawaited(_pickActionPhotos(ImageSource.camera)),
+              onRemovePhoto: _removeActionPhoto,
+              onConfirmPrimary: () => unawaited(
+                _executeShopAction(
+                  _controller.pendingShopAction!,
+                  publishCreatedProduct: true,
+                ),
+              ),
+              onSaveDraft: () => unawaited(
+                _executeShopAction(
+                  _controller.pendingShopAction!,
+                  publishCreatedProduct: false,
+                ),
+              ),
+              onCancel: () {
+                _actionPhotos.clear();
+                _controller.dismissShopAction();
+              },
+            )
+          else
+            RepaintBoundary(
+              child: ValueListenableBuilder<_ShelfState>(
+                valueListenable: _shelf,
+                builder: (context, shelf, _) => _PinnedResultsShelf(
+                  products: shelf.products,
+                  expanded: shelf.expanded,
+                  english: AppLang.isEn,
+                  isCustomer: widget.user.role == UserRole.customer,
+                  onToggleExpanded: _toggleShelfExpanded,
+                  onToggleFavorite: _toggleFavorite,
+                  onAddToCart: (product) =>
+                      showProductCartSheet(context, product.id),
+                  onOpenProduct: _openProductPage,
+                ),
               ),
             ),
-          ),
 
           // 2) Lazy Bottom-Anchored Scrolling Chat
           Expanded(
@@ -641,13 +815,29 @@ class _DeepEmptyWelcome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final prompts = [
-      _t('ورجيني أقوى العروض تحت ٢٠٠ شيكل', 'Show top offers under 200 ILS'),
-      _t('بدي هودي كاجوال مقاس ميديم', 'Find a casual medium hoodie'),
-      _t('بدي تيشيرت قطن لارج متوفر', 'Find an in-stock large cotton T-shirt'),
-      if (role != UserRole.customer)
+    final prompts = switch (role) {
+      UserRole.shop => [
+        _t('اعطيني إحصائيات متجري اليوم', 'Show my shop analytics today'),
+        _t(
+          'ضيفلي هودي قطن أسود مقاس M و L كل مقاس 10 قطع بسعر 160 شيكل',
+          'Add a black cotton hoodie sizes M & L, 10 stock each, 160 ILS',
+        ),
         _t('شو المنتجات اللي مخزونها قليل؟', 'Which products have low stock?'),
-    ];
+        _t(
+          'اعمل خصم 20% على أول منتج لمدة 5 أيام',
+          'Apply 20% discount on the first product for 5 days',
+        ),
+      ],
+      UserRole.admin => [
+        _t('شو المنتجات اللي مخزونها قليل؟', 'Which products have low stock?'),
+        _t('ورجيني أحدث المنتجات بالمنصة', 'Show latest platform products'),
+      ],
+      UserRole.customer => [
+        _t('ورجيني أقوى العروض تحت ٢٠٠ شيكل', 'Show top offers under 200 ILS'),
+        _t('بدي هودي كاجوال مقاس ميديم', 'Find a casual medium hoodie'),
+        _t('بدي تيشيرت قطن لارج متوفر', 'Find an in-stock large cotton T-shirt'),
+      ],
+    };
 
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.xl, bottom: AppSpacing.md),
@@ -656,7 +846,9 @@ class _DeepEmptyWelcome extends StatelessWidget {
           Icon(AppIcons.voiceAi, size: 34, color: AppColors.primary),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            _t('كيف بقدر أساعدك اليوم؟', 'How can I help you today?'),
+            role == UserRole.shop
+                ? _t('مساعد متجرك الذكي جاهز', 'Your Shop Co-Pilot is ready')
+                : _t('كيف بقدر أساعدك اليوم؟', 'How can I help you today?'),
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.titleLarge,
           ),
@@ -664,8 +856,8 @@ class _DeepEmptyWelcome extends StatelessWidget {
           Text(
             role == UserRole.shop
                 ? _t(
-                    'اسألني عن منتجات متجرك، أسعارها والمقاسات والمخزون.',
-                    'Ask about your shop products, prices, sizes and stock.',
+                    'أضف منتجات بالصوت أو الكتابة، فعّل العروض، عدّل الأسعار والمخزون، وتابع إحصائيات متجرك.',
+                    'Add products by voice or text, launch offers, update prices/stock, and check shop analytics.',
                   )
                 : role == UserRole.admin
                 ? _t(
@@ -1075,5 +1267,850 @@ class _CompactProductDetailsCard extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// Pinned top monochrome confirmation shelf for Shop AI Co-Pilot actions
+/// styled with INSHOW's native Black & White editorial design system
+/// (Iconsax Plus icons, AppRadii, soft card elevation, and mandatory product
+/// photo slot when creating a new product).
+class _PinnedShopActionShelf extends StatelessWidget {
+  const _PinnedShopActionShelf({
+    required this.action,
+    required this.english,
+    required this.expanded,
+    required this.busy,
+    required this.photos,
+    required this.onToggleExpanded,
+    required this.onPickGallery,
+    required this.onPickCamera,
+    required this.onRemovePhoto,
+    required this.onConfirmPrimary,
+    required this.onSaveDraft,
+    required this.onCancel,
+  });
+
+  final AssistantShopAction action;
+  final bool english;
+  final bool expanded;
+  final bool busy;
+  final List<ShopActionPickedPhoto> photos;
+  final VoidCallback onToggleExpanded;
+  final VoidCallback onPickGallery;
+  final VoidCallback onPickCamera;
+  final ValueChanged<int> onRemovePhoto;
+  final VoidCallback onConfirmPrimary;
+  final VoidCallback onSaveDraft;
+  final VoidCallback onCancel;
+
+  String _t(String ar, String en) => english ? en : ar;
+
+  @override
+  Widget build(BuildContext context) {
+    final isCreate = action.type == ShopActionType.createProduct;
+    final missingPhoto = isCreate && photos.isEmpty;
+
+    final (IconData icon, String badgeTitle, String confirmLabel) =
+        switch (action.type) {
+          ShopActionType.createProduct => (
+            AppIcons.garment,
+            _t('إضافة منتج جديد', 'New Product'),
+            _t('تأكيد ونشر المنتج', 'Confirm & Publish'),
+          ),
+          ShopActionType.setOffer => (
+            AppIcons.offers,
+            _t('تفعيل عرض جديد', 'Apply Offer'),
+            _t('تأكيد العرض', 'Apply Offer'),
+          ),
+          ShopActionType.clearOffer => (
+            AppIcons.offers,
+            _t('إيقاف العرض', 'Remove Offer'),
+            _t('تأكيد الإيقاف', 'Clear Offer'),
+          ),
+          ShopActionType.updatePrice => (
+            AppIcons.wallet,
+            _t('تعديل السعر', 'Update Price'),
+            _t('تأكيد السعر', 'Update Price'),
+          ),
+          ShopActionType.updateStock => (
+            AppIcons.inbox,
+            _t('تعديل المخزون', 'Update Stock'),
+            _t('تأكيد المخزون', 'Update Stock'),
+          ),
+          ShopActionType.setStatus => (
+            action.status == 'published' ? AppIcons.eye : AppIcons.eyeOff,
+            action.status == 'published'
+                ? _t('نشر المنتج', 'Publish Product')
+                : _t('إخفاء كمسودة', 'Hide as Draft'),
+            action.status == 'published'
+                ? _t('تأكيد النشر', 'Publish')
+                : _t('تأكيد الإخفاء', 'Hide'),
+          ),
+        };
+
+    final maxCardBodyHeight = MediaQuery.sizeOf(context).height * 0.44;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+      decoration: BoxDecoration(
+        color: AppColors.background,
+        border: Border(bottom: BorderSide(color: AppColors.divider)),
+      ),
+      child: Container(
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(AppRadii.lg),
+          border: Border.all(color: AppColors.border, width: AppBorders.width),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Header bar matching INSHOW AppBar/Card chrome
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 10, 10),
+              child: Row(
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: AppColors.primarySoft,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(icon, size: 17, color: AppColors.text),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          badgeTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: AppFont.bold,
+                            color: AppColors.text,
+                            height: 1.2,
+                          ),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          missingPhoto
+                              ? _t(
+                                  'أضف صورة للمنتج ثم اضغط تأكيد',
+                                  'Add a product photo then confirm',
+                                )
+                              : _t(
+                                  'راجع التفاصيل واضغط تأكيد',
+                                  'Review details and confirm',
+                                ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: AppFont.medium,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(AppRadii.pill),
+                    onTap: AppHaptics.action(onToggleExpanded),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceAlt,
+                        borderRadius: BorderRadius.circular(AppRadii.pill),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            expanded
+                                ? _t('إخفاء', 'Hide')
+                                : _t('عرض', 'Show'),
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: AppFont.semiBold,
+                              color: AppColors.text,
+                            ),
+                          ),
+                          const SizedBox(width: 3),
+                          Icon(
+                            expanded
+                                ? Icons.keyboard_arrow_up_rounded
+                                : Icons.keyboard_arrow_down_rounded,
+                            size: 15,
+                            color: AppColors.textSecondary,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(AppRadii.pill),
+                    onTap: busy ? null : AppHaptics.action(onCancel),
+                    child: Container(
+                      width: 30,
+                      height: 30,
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceAlt,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(
+                        Icons.close_rounded,
+                        size: 16,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            AnimatedSize(
+              duration: AppMotion.fast,
+              curve: AppMotion.curve,
+              alignment: Alignment.topCenter,
+              child: expanded
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Divider(
+                          height: 1,
+                          thickness: 1,
+                          color: AppColors.divider,
+                        ),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxHeight: maxCardBodyHeight,
+                          ),
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (isCreate)
+                                  _buildCreateProductPreview(missingPhoto)
+                                else
+                                  _buildCompactSummaryCard(),
+                                const SizedBox(height: 12),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: SizedBox(
+                                        height: 44,
+                                        child: ElevatedButton(
+                                          onPressed: busy
+                                              ? null
+                                              : AppHaptics.action(
+                                                  onConfirmPrimary,
+                                                ),
+                                          style: ElevatedButton.styleFrom(
+                                            elevation: 0,
+                                            backgroundColor: missingPhoto
+                                                ? AppColors.primary.withValues(
+                                                    alpha: 0.42,
+                                                  )
+                                                : AppColors.primary,
+                                            foregroundColor:
+                                                AppColors.onPrimary,
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                    AppRadii.button,
+                                                  ),
+                                            ),
+                                          ),
+                                          child: busy
+                                              ? Row(
+                                                  mainAxisAlignment:
+                                                      MainAxisAlignment.center,
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    SizedBox.square(
+                                                      dimension: 15,
+                                                      child:
+                                                          CircularProgressIndicator(
+                                                            strokeWidth: 2,
+                                                            color: AppColors
+                                                                .onPrimary,
+                                                          ),
+                                                    ),
+                                                    const SizedBox(width: 8),
+                                                    Text(
+                                                      isCreate
+                                                          ? _t(
+                                                              'جارٍ رفع الصور والحفظ...',
+                                                              'Uploading & saving...',
+                                                            )
+                                                          : _t(
+                                                              'جارٍ التنفيذ...',
+                                                              'Applying...',
+                                                            ),
+                                                      style: const TextStyle(
+                                                        fontSize: 12.5,
+                                                        fontWeight:
+                                                            AppFont.bold,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                )
+                                              : Row(
+                                                  mainAxisAlignment:
+                                                      MainAxisAlignment.center,
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    Icon(
+                                                      AppIcons.checkCircle,
+                                                      size: 16,
+                                                      color:
+                                                          AppColors.onPrimary,
+                                                    ),
+                                                    const SizedBox(width: 6),
+                                                    Flexible(
+                                                      child: Text(
+                                                        confirmLabel,
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: const TextStyle(
+                                                          fontSize: 13,
+                                                          fontWeight:
+                                                              AppFont.bold,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                        ),
+                                      ),
+                                    ),
+                                    if (isCreate) ...[
+                                      const SizedBox(width: 8),
+                                      SizedBox(
+                                        height: 44,
+                                        child: OutlinedButton(
+                                          onPressed: busy
+                                              ? null
+                                              : AppHaptics.action(onSaveDraft),
+                                          style: OutlinedButton.styleFrom(
+                                            foregroundColor: AppColors.text,
+                                            backgroundColor: AppColors.surface,
+                                            side: BorderSide(
+                                              color: AppColors.border,
+                                              width: AppBorders.width,
+                                            ),
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 14,
+                                            ),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                    AppRadii.button,
+                                                  ),
+                                            ),
+                                          ),
+                                          child: Text(
+                                            _t('مسودة', 'Draft'),
+                                            style: const TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: AppFont.semiBold,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  : const SizedBox.shrink(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCreateProductPreview(bool missingPhoto) {
+    final hasCover = photos.isNotEmpty;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // Editorial Product Preview Header (Cover Photo Slot + Title/Price/Tags)
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            GestureDetector(
+              onTap: busy ? null : AppHaptics.action(onPickGallery),
+              child: Container(
+                width: 78,
+                height: 78,
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceAlt,
+                  borderRadius: BorderRadius.circular(AppRadii.image),
+                  border: Border.all(
+                    color: missingPhoto
+                        ? AppColors.borderStrong
+                        : AppColors.border,
+                    width: missingPhoto
+                        ? AppBorders.widthStrong
+                        : AppBorders.width,
+                  ),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: hasCover
+                    ? Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Image.memory(photos.first.bytes, fit: BoxFit.cover),
+                          Positioned(
+                            bottom: 4,
+                            left: 4,
+                            right: 4,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.68),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                '${photos.length}/6',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: AppFont.bold,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    : Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            AppIcons.addPhoto,
+                            size: 22,
+                            color: AppColors.text,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            _t('صورة *', 'Photo *'),
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: AppFont.bold,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (action.name != null)
+                    Text(
+                      action.name!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: AppFont.bold,
+                        color: AppColors.text,
+                        height: 1.25,
+                      ),
+                    ),
+                  if (action.price != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      AppFormat.price(action.price!),
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: AppFont.extraBold,
+                        color: AppColors.text,
+                      ),
+                    ),
+                  ],
+                  if (action.material != null ||
+                      action.categoryName != null ||
+                      action.brand != null) ...[
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 5,
+                      children: [
+                        if (action.categoryName != null)
+                          _metaChip(action.categoryName!),
+                        if (action.material != null)
+                          _metaChip(action.material!),
+                        if (action.brand != null) _metaChip(action.brand!),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+
+        // Variant pills
+        if (action.variants.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final v in action.variants.take(10))
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceAlt,
+                    borderRadius: BorderRadius.circular(AppRadii.pill),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Text(
+                    '${v.color}  ·  ${v.size}  ·  ${v.stock} ${_t('قطعة', 'pcs')}',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: AppFont.semiBold,
+                      color: AppColors.text,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+
+        // Sleek monochrome photo upload bar
+        const SizedBox(height: 10),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: AppColors.surfaceAlt,
+            borderRadius: BorderRadius.circular(AppRadii.md),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    AppIcons.banners,
+                    size: 16,
+                    color: AppColors.text,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      missingPhoto
+                          ? _t('صور المنتج (مطلوب صورة واحدة على الأقل)', 'Product photos (min 1 required)')
+                          : _t(
+                              'صور المنتج (${photos.length}/6)',
+                              'Product photos (${photos.length}/6)',
+                            ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: AppFont.semiBold,
+                        color: missingPhoto
+                            ? AppColors.text
+                            : AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  _photoActionPill(
+                    icon: AppIcons.addPhoto,
+                    label: _t('المعرض', 'Gallery'),
+                    onTap: busy ? null : onPickGallery,
+                  ),
+                  const SizedBox(width: 6),
+                  _photoActionPill(
+                    icon: AppIcons.camera,
+                    label: _t('كاميرا', 'Camera'),
+                    onTap: busy ? null : onPickCamera,
+                  ),
+                ],
+              ),
+              if (photos.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                SizedBox(
+                  height: 56,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: photos.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
+                    itemBuilder: (context, index) => Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Container(
+                          width: 56,
+                          height: 56,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(AppRadii.sm),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: Image.memory(
+                            photos[index].bytes,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                        Positioned(
+                          top: 3,
+                          right: 3,
+                          child: GestureDetector(
+                            onTap: busy ? null : () => onRemovePhoto(index),
+                            child: Container(
+                              width: 19,
+                              height: 19,
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.76),
+                                shape: BoxShape.circle,
+                              ),
+                              alignment: Alignment.center,
+                              child: const Icon(
+                                Icons.close_rounded,
+                                size: 12,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _metaChip(String label) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(
+      color: AppColors.primarySoft,
+      borderRadius: BorderRadius.circular(AppRadii.xs),
+    ),
+    child: Text(
+      label,
+      style: TextStyle(
+        fontSize: 11,
+        fontWeight: AppFont.semiBold,
+        color: AppColors.textSecondary,
+      ),
+    ),
+  );
+
+  Widget _photoActionPill({
+    required IconData icon,
+    required String label,
+    required VoidCallback? onTap,
+  }) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(AppRadii.pill),
+      onTap: onTap == null ? null : AppHaptics.action(onTap),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(AppRadii.pill),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14, color: AppColors.text),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: AppFont.semiBold,
+                color: AppColors.text,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCompactSummaryCard() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceAlt,
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: _buildSummaryLines(),
+      ),
+    );
+  }
+
+  List<Widget> _buildSummaryLines() {
+    Widget row(String label, String value) => Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '$label: ',
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: AppFont.semiBold,
+              color: AppColors.textSecondary,
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: AppFont.bold,
+                color: AppColors.text,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return switch (action.type) {
+      ShopActionType.createProduct => [
+        if (action.name != null) row(_t('الاسم', 'Name'), action.name!),
+        if (action.price != null)
+          row(_t('السعر', 'Price'), AppFormat.price(action.price!)),
+        if (action.material != null)
+          row(_t('الخامة', 'Material'), action.material!),
+        if (action.brand != null) row(_t('الماركة', 'Brand'), action.brand!),
+        if (action.categoryName != null)
+          row(_t('التصنيف', 'Category'), action.categoryName!),
+        if (action.variants.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final v in action.variants.take(10))
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceAlt,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Text(
+                    '${v.color} · ${v.size} (${v.stock})',
+                    style: TextStyle(fontSize: 11.5, color: AppColors.text),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ],
+      ShopActionType.setOffer => [
+        if (action.productName != null)
+          row(_t('المنتج', 'Product'), action.productName!),
+        if (action.discountPercent != null)
+          row(_t('الخصم', 'Discount'), '${action.discountPercent}%'),
+        if (action.originalPrice != null && action.finalPrice != null)
+          row(
+            _t('السعر', 'Price'),
+            '${AppFormat.price(action.originalPrice!)} ← ${AppFormat.price(action.finalPrice!)}',
+          ),
+        if (action.offerTitle != null)
+          row(_t('عنوان العرض', 'Title'), action.offerTitle!),
+        if (action.durationDays != null)
+          row(
+            _t('المدة', 'Duration'),
+            _t('${action.durationDays} أيام', '${action.durationDays} days'),
+          ),
+      ],
+      ShopActionType.clearOffer => [
+        if (action.productName != null)
+          row(_t('المنتج', 'Product'), action.productName!),
+        if (action.restoredPrice != null)
+          row(
+            _t('السعر بعد الإيقاف', 'Restored price'),
+            AppFormat.price(action.restoredPrice!),
+          ),
+      ],
+      ShopActionType.updatePrice => [
+        if (action.productName != null)
+          row(_t('المنتج', 'Product'), action.productName!),
+        if (action.currentPrice != null && action.newPrice != null)
+          row(
+            _t('السعر', 'Price'),
+            '${AppFormat.price(action.currentPrice!)} ← ${AppFormat.price(action.newPrice!)}',
+          ),
+      ],
+      ShopActionType.updateStock => [
+        if (action.productName != null)
+          row(_t('المنتج', 'Product'), action.productName!),
+        for (final v in action.variants.take(8))
+          row('${v.color} · ${v.size}', '${v.stock} ${_t('قطعة', 'pcs')}'),
+      ],
+      ShopActionType.setStatus => [
+        if (action.productName != null)
+          row(_t('المنتج', 'Product'), action.productName!),
+        row(
+          _t('الحالة الجديدة', 'New status'),
+          action.status == 'published'
+              ? _t('منشور للعملاء', 'Published')
+              : _t('مسودة (مخفي)', 'Draft (Hidden)'),
+        ),
+      ],
+    };
   }
 }

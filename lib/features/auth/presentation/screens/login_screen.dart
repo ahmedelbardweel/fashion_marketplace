@@ -9,6 +9,7 @@ import '../../../../core/utils/validators.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_text_field.dart';
 import '../../../../router/routes.dart';
+import '../../../../router/session_gate.dart';
 import '../providers/auth_provider.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -78,6 +79,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authControllerProvider);
+    final awaitingShop = ref.watch(
+      sessionGateProvider.select((g) => g.awaitingShop && g.shopError == null),
+    );
+    final isSubmitting = auth.isBusy || awaitingShop;
 
     return Scaffold(
       backgroundColor: AuthDesign.pageBackground,
@@ -153,7 +158,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     const SizedBox(height: AppSpacing.lg),
                     AppButton(
                       label: 'دخول'.tr,
-                      isLoading: auth.isBusy,
+                      isLoading: isSubmitting,
                       onPressed: auth.isGoogleBusy ? null : _submit,
                     ),
                     const SizedBox(height: AppSpacing.md),
@@ -189,13 +194,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     const SizedBox(height: AppSpacing.md),
                     AppGoogleAuthButton(
                       isLoading: auth.isGoogleBusy,
-                      onPressed: auth.isBusy ? null : _submitGoogle,
+                      onPressed: isSubmitting ? null : _submitGoogle,
                     ),
                     const SizedBox(height: AppSpacing.md),
                     AppButton(
                       label: 'إنشاء حساب جديد'.tr,
                       variant: AppButtonVariant.secondary,
-                      onPressed: (auth.isBusy || auth.isGoogleBusy)
+                      onPressed: (isSubmitting || auth.isGoogleBusy)
                           ? null
                           : () => context.push(AppRoutes.register),
                     ),

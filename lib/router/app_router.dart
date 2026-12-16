@@ -438,9 +438,11 @@ String? sessionRedirect({
   required bool onboardingDone,
 }) {
   if (location.contains('login-callback')) {
-    return isSplashDone
-        ? gate.destination() ?? AppRoutes.login
-        : AppRoutes.splash;
+    if (!isSplashDone) return AppRoutes.splash;
+    if (auth.isAuthenticated) {
+      return gate.destination() ?? AppRoutes.splash;
+    }
+    return AppRoutes.login;
   }
 
   final isSplash = location == AppRoutes.splash;
@@ -477,9 +479,10 @@ String? sessionRedirect({
 
   final destination = gate.destination();
   if (destination == null) {
-    // Finish resolving the shop on the current authentication screen.
-    // Loading/error is not evidence that the shop needs a profile.
-    return isAuthRoute ? null : AppRoutes.login;
+    // Keep Splash in place on cold start (never flash Login for signed-in
+    // shop owners), and keep auth routes in place during active sign-in.
+    if (isSplash || isAuthRoute) return null;
+    return AppRoutes.splash;
   }
 
   if (isSplash || isAuthRoute) return destination;

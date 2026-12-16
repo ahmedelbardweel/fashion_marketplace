@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../features/auth/domain/models/user_role.dart';
 import '../../features/customer/domain/models/customer_product.dart';
 import 'assistant_catalog.dart';
 import 'assistant_cloud.dart';
@@ -11,6 +12,7 @@ import 'assistant_fast_parser.dart';
 import 'assistant_model.dart';
 import 'assistant_reply.dart';
 import 'assistant_role_guard.dart';
+import 'assistant_shop_action.dart';
 import 'assistant_voice.dart';
 import 'assistant_vocabulary.dart';
 import 'outfit_search.dart';
@@ -57,6 +59,7 @@ class AssistantController extends ChangeNotifier {
   final List<ConversationMessage> messages = [];
   List<CustomerProduct> products = [];
   CustomerProduct? selected;
+  AssistantShopAction? pendingShopAction;
   AssistantIntent? lastSearch;
   String transcript = '';
   String partialReply = '';
@@ -277,6 +280,9 @@ class AssistantController extends ChangeNotifier {
           products = List<CustomerProduct>.of(reply.products!);
         }
         if (reply.selectedChanged) selected = reply.selected;
+        if (reply.shopAction != null) {
+          pendingShopAction = reply.shopAction;
+        }
         if (selected != null) {
           products = products
               .map((p) => p.id == selected!.id ? selected! : p)
@@ -479,6 +485,10 @@ class AssistantController extends ChangeNotifier {
       partialReply = '';
       if (e is AssistantCloudException) {
         debugPrint('[AssistantCloud] failed with code: ${e.code}');
+        final isShop =
+            catalog is AssistantCatalog &&
+            (catalog as AssistantCatalog).role == UserRole.shop;
+        final isShopAction = isShop && _isShopManagementPrompt(request);
         const fallbackCodes = {
           'quota_exceeded',
           'daily_limit',
@@ -486,7 +496,7 @@ class AssistantController extends ChangeNotifier {
           'temporarily_unavailable',
           'provider_unavailable',
         };
-        if (fallbackCodes.contains(e.code)) {
+        if (!isShopAction && fallbackCodes.contains(e.code)) {
           final handled = await _runFallbackSearch(request, epoch);
           if (handled || !_active(epoch)) return;
         }
@@ -845,6 +855,19 @@ class AssistantController extends ChangeNotifier {
     }
   }
 
+  void dismissShopAction() {
+    if (pendingShopAction == null) return;
+    pendingShopAction = null;
+    _notify();
+  }
+
+  void completeShopAction(String confirmationText) {
+    pendingShopAction = null;
+    _add(ConversationMessage(confirmationText));
+    _cloudHistory.add({'role': 'model', 'text': confirmationText});
+    _notify();
+  }
+
   Future<void> toggleVoice() async {
     voiceEnabled = !voiceEnabled;
     if (!voiceEnabled && state == ConversationState.speaking) await interrupt();
@@ -859,6 +882,7 @@ class AssistantController extends ChangeNotifier {
     vocabulary?.reset();
     products = [];
     selected = null;
+    pendingShopAction = null;
     lastSearch = null;
     transcript = '';
     error = null;
@@ -893,6 +917,14 @@ class AssistantController extends ChangeNotifier {
     selected = null;
     super.dispose();
   }
+
+  static final RegExp _shopManagementPattern = RegExp(
+    r'(?:ضيف|اضف|أضف|اضيف|أضيف|إضافة|اضافة|انشئ|أنشئ|انشر|اخفي|أخفي|احذف|مسودة|خصم|عرض|عدّل|عدل|غيّر|غير|احصائي|إحصائي|مبيعات|طلبات|ارباح|أرباح|مخزون|add\s+product|create\s+product|discount|offer|analytics|stats|sales|orders|update\s+(?:price|stock)|publish|draft)',
+    caseSensitive: false,
+  );
+
+  static bool _isShopManagementPrompt(String text) =>
+      _shopManagementPattern.hasMatch(text);
 
   String _cloudError(String code) => switch (code) {
     'assistant_not_configured' || 'not_configured' => label(

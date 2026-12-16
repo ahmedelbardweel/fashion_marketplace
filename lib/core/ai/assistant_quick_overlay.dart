@@ -270,6 +270,7 @@ class _QuickTalkBodyState extends State<_QuickTalkBody>
                         ? AssistantLiveStatusBubble(
                             state: state,
                             english: AppLang.isEn,
+                            role: widget.user.role,
                             compact: true,
                           )
                         : Text(

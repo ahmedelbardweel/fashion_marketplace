@@ -6,6 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/offline/network_monitor_service.dart';
 import '../../../../core/theme/app_design.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../router/session_gate.dart';
+import '../../../shop/presentation/providers/shop_providers.dart';
+import '../../domain/models/user_role.dart';
 import '../providers/auth_provider.dart';
 import 'onboarding_screen.dart';
 
@@ -82,6 +85,13 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
 
     if (!mounted) return;
     await ref.read(authControllerProvider.notifier).restoreSession();
+    if (!mounted) return;
+    // Pre-warm the shop record while still on Splash so signed-in shop owners
+    // jump straight from Splash to Shop Dashboard with zero Login flash.
+    final restored = ref.read(authControllerProvider);
+    if (restored.isAuthenticated && restored.user?.role == UserRole.shop) {
+      ref.read(myShopProvider);
+    }
   }
 
   void _markSplashDone() {
@@ -114,18 +124,49 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
 
   @override
   Widget build(BuildContext context) {
+    final gate = ref.watch(sessionGateProvider);
+    final showShopRetry = gate.awaitingShop && gate.shopError != null;
+
     return Scaffold(
       backgroundColor: SplashDesign.background,
       body: SafeArea(
         child: Center(
-          child: RepaintBoundary(
-            child: FadeTransition(
-              opacity: _logoOpacity,
-              child: ScaleTransition(
-                scale: _logoScale,
-                child: const AppLogoMark(size: SplashDesign.logoSize),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              RepaintBoundary(
+                child: FadeTransition(
+                  opacity: _logoOpacity,
+                  child: ScaleTransition(
+                    scale: _logoScale,
+                    child: const AppLogoMark(size: SplashDesign.logoSize),
+                  ),
+                ),
               ),
-            ),
+              if (showShopRetry) ...[
+                const SizedBox(height: 24),
+                Text(
+                  'تعذر تحميل بيانات المحل'.tr,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: AppFont.semiBold,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  onPressed: () => ref.invalidate(myShopProvider),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.text,
+                    side: BorderSide(color: AppColors.border),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadii.button),
+                    ),
+                  ),
+                  child: Text('إعادة المحاولة'.tr),
+                ),
+              ],
+            ],
           ),
         ),
       ),

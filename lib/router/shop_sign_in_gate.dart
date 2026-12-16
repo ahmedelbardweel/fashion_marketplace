@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../features/shop/presentation/providers/shop_providers.dart';
 import '../core/theme/app_design.dart';
+import '../features/shop/presentation/providers/shop_providers.dart';
 import 'session_gate.dart';
 
-/// Keep the sign-in screen in place until the shop's destination is known.
+/// Keeps the sign-in screen in place until the shop's destination is known,
+/// without popping a separate modal spinner over the form (the auth screen's
+/// own button shows inline loading, identical to Customer sign-in).
+/// Only renders a clean retry card if loading the shop fails.
 class ShopSignInGate extends ConsumerWidget {
   const ShopSignInGate({super.key, required this.child});
   final Widget child;
@@ -14,6 +17,12 @@ class ShopSignInGate extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final gate = ref.watch(sessionGateProvider);
     if (!gate.awaitingShop) return child;
+    if (gate.shopError == null) {
+      return PopScope(
+        canPop: false,
+        child: AbsorbPointer(absorbing: true, child: child),
+      );
+    }
     return PopScope(
       canPop: false,
       child: Stack(
@@ -21,27 +30,39 @@ class ShopSignInGate extends ConsumerWidget {
           ExcludeFocus(child: ExcludeSemantics(child: child)),
           const ModalBarrier(dismissible: false, color: Colors.black26),
           Center(
-            child: Card(
+            child: Container(
               margin: const EdgeInsets.all(24),
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (gate.shopError == null) ...[
-                      const CircularProgressIndicator(),
-                      const SizedBox(height: 16),
-                      Text('جارٍ فتح حساب المحل'.tr),
-                    ] else ...[
-                      Text('تعذر تحميل بيانات المحل'.tr),
-                      const SizedBox(height: 12),
-                      FilledButton(
-                        onPressed: () => ref.invalidate(myShopProvider),
-                        child: Text('إعادة المحاولة'.tr),
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(AppRadii.lg),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'تعذر تحميل بيانات المحل'.tr,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: AppFont.semiBold,
+                      color: AppColors.text,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  ElevatedButton(
+                    onPressed: () => ref.invalidate(myShopProvider),
+                    style: ElevatedButton.styleFrom(
+                      elevation: 0,
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: AppColors.onPrimary,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppRadii.button),
                       ),
-                    ],
-                  ],
-                ),
+                    ),
+                    child: Text('إعادة المحاولة'.tr),
+                  ),
+                ],
               ),
             ),
           ),

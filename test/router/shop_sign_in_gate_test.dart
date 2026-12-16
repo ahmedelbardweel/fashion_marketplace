@@ -61,6 +61,7 @@ void main() {
         shopLoading: true,
       );
       for (final route in [
+        AppRoutes.splash,
         AppRoutes.login,
         AppRoutes.verifyEmail,
         AppRoutes.registerShop,
@@ -84,6 +85,7 @@ void main() {
         shopError: Exception('offline'),
       );
       expect(failed.destination(), isNull);
+      expect(redirect(failed, AppRoutes.splash), isNull);
       expect(redirect(failed, AppRoutes.login), isNull);
     },
   );
@@ -127,7 +129,7 @@ void main() {
       );
       addTearDown(container.dispose);
       await container.read(myShopProvider.future);
-      container.listen(sessionGateProvider, (_, __) {});
+      container.listen(sessionGateProvider, (_, _) {});
       auth.login();
       expect(container.read(sessionGateProvider).destination(), isNull);
       repo.result.complete(shop(ShopStatus.approved));
@@ -182,7 +184,7 @@ void main() {
         ),
       ),
     );
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
     await tester.tap(find.text('login'), warnIfMissed: false);
     expect(tapped, false);
     container.read(gate.notifier).state = SessionGate(

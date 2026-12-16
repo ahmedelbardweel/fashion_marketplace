@@ -11,6 +11,7 @@ import '../../../../core/utils/validators.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_text_field.dart';
 import '../../../../router/routes.dart';
+import '../../../../router/session_gate.dart';
 import '../providers/auth_provider.dart';
 
 class RegisterShopScreen extends ConsumerStatefulWidget {
@@ -74,6 +75,9 @@ class _RegisterShopScreenState extends ConsumerState<RegisterShopScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authControllerProvider);
+    final awaitingShop = ref.watch(
+      sessionGateProvider.select((g) => g.awaitingShop && g.shopError == null),
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -179,7 +183,7 @@ class _RegisterShopScreenState extends ConsumerState<RegisterShopScreen> {
                 const SizedBox(height: AppSpacing.lg),
                 AppButton(
                   label: 'إنشاء حساب المحل'.tr,
-                  isLoading: auth.isBusy,
+                  isLoading: auth.isBusy || awaitingShop,
                   onPressed: _submit,
                 ),
               ],

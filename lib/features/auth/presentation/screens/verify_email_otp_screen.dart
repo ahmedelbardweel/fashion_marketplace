@@ -11,6 +11,7 @@ import '../../../../core/theme/app_design.dart';
 import '../../../../core/utils/snackbar_utils.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../router/routes.dart';
+import '../../../../router/session_gate.dart';
 import '../providers/auth_provider.dart';
 
 class VerifyEmailOtpScreen extends ConsumerStatefulWidget {
@@ -216,6 +217,9 @@ class _VerifyEmailOtpScreenState extends ConsumerState<VerifyEmailOtpScreen>
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authControllerProvider);
+    final awaitingShop = ref.watch(
+      sessionGateProvider.select((g) => g.awaitingShop && g.shopError == null),
+    );
     final canResend = _cooldownSeconds == 0 && !_resending && !auth.isBusy;
     final hasError = _inlineError != null;
 
@@ -347,7 +351,7 @@ class _VerifyEmailOtpScreenState extends ConsumerState<VerifyEmailOtpScreen>
                   label: widget.isLogin
                       ? 'تأكيد الرمز وتسجيل الدخول'.tr
                       : 'تأكيد الرمز وإتمام التسجيل'.tr,
-                  isLoading: auth.isBusy,
+                  isLoading: auth.isBusy || awaitingShop,
                   onPressed: _verify,
                 ),
                 const SizedBox(height: AppSpacing.sm),
