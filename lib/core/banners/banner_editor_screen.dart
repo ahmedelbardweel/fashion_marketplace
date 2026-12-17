@@ -2077,7 +2077,7 @@ class _BannerEditorScreenState extends State<BannerEditorScreen> {
                 ),
               ),
             ),
-            Switch.adaptive(
+            Switch(
               value: _isActive,
               activeThumbColor: AppColors.onPrimary,
               activeTrackColor: AppColors.primary,

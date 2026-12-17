@@ -1,3 +1,4 @@
+import 'package:fashion_marketplace/core/utils/app_haptics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -77,6 +78,7 @@ class AdminShopReviewScreen extends ConsumerWidget {
   }
 
   Future<void> _reject(BuildContext context, WidgetRef ref, Shop shop) async {
+    AppHaptics.warning();
     final reasonController = TextEditingController();
     final formKey = GlobalKey<FormState>();
 
@@ -355,7 +357,7 @@ class AdminShopReviewScreen extends ConsumerWidget {
               ),
               const SizedBox(height: AppSpacing.sm),
               imagesAsync.skeletonWhen(
-              onRetry: () => ref.invalidate(adminShopImagesProvider(shopId)),
+                onRetry: () => ref.invalidate(adminShopImagesProvider(shopId)),
                 placeholder: LoadingFixtures.media,
                 error: (error, _) => AppCard(
                   child: Text(
@@ -397,7 +399,8 @@ class AdminShopReviewScreen extends ConsumerWidget {
               ),
               const SizedBox(height: AppSpacing.sm),
               docsAsync.skeletonWhen(
-              onRetry: () => ref.invalidate(adminShopDocumentsProvider(shopId)),
+                onRetry: () =>
+                    ref.invalidate(adminShopDocumentsProvider(shopId)),
                 placeholder: LoadingFixtures.documents,
                 error: (error, _) => AppCard(
                   child: Text(

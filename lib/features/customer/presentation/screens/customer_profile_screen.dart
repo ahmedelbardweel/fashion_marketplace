@@ -1,3 +1,4 @@
+import 'package:fashion_marketplace/core/widgets/haptic_settings_row.dart';
 import 'package:fashion_marketplace/core/utils/app_haptics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -289,6 +290,7 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
   }
 
   void _confirmDeleteAccount() {
+    AppHaptics.warning();
     bool isDeleting = false;
     AppBottomSheet.show(
       context: context,
@@ -544,6 +546,7 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
                     ),
                     const Divider(height: 1),
                     const PushNotificationSettingsRow(),
+                    const HapticSettingsRow(),
                   ],
                 ),
               ),

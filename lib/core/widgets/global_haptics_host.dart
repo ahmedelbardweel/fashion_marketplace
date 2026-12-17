@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -8,12 +6,7 @@ import '../utils/app_haptics.dart';
 
 enum _HapticHitKind { none, tap, selection }
 
-/// App-wide zero-interference haptic layer: detects genuine taps on ANY enabled
-/// interactive control (buttons, custom GestureDetector icons/cards, text
-/// inputs, chips, switches, tabs, tiles, links) and delivers a crisp tactile
-/// pulse if the widget didn't already trigger its own specialized haptic.
-///
-/// Never vibrates on blank space, disabled buttons, or scrolling/swiping.
+/// Fallback for interactive controls without explicit feedback.
 class GlobalHapticsHost extends StatefulWidget {
   const GlobalHapticsHost({super.key, required this.child});
 
@@ -45,13 +38,12 @@ class _GlobalHapticsHostState extends State<GlobalHapticsHost> {
     final result = HitTestResult();
     WidgetsBinding.instance.hitTestInView(result, event.position, event.viewId);
 
-    var passedViewport = false;
     for (final entry in result.path) {
       final target = entry.target;
       if (identical(target, ownRender)) break;
 
       if (target is RenderEditable) {
-        return _HapticHitKind.selection;
+        return _HapticHitKind.none;
       }
 
       if (target is RenderSemanticsAnnotations) {
@@ -59,37 +51,25 @@ class _GlobalHapticsHostState extends State<GlobalHapticsHost> {
         if (props.enabled == false) {
           return _HapticHitKind.none;
         }
-        if (props.textField == true ||
-            props.toggled != null ||
+        if (props.textField == true) return _HapticHitKind.none;
+        if (props.toggled != null ||
             props.checked != null ||
             props.selected != null ||
             props.slider == true) {
           return _HapticHitKind.selection;
         }
-        if (props.button == true ||
-            props.onTap != null ||
-            props.link == true) {
+        if (props.button == true || props.onTap != null || props.link == true) {
           return _HapticHitKind.tap;
         }
       }
 
-      if (target is RenderAbstractViewport || target is RenderSliver) {
-        passedViewport = true;
-      }
-
-      // Catch custom GestureDetector icons, cards, chips, swatches, and pills
-      // that don't emit a RenderSemanticsAnnotations node when screen readers
-      // are off — while ignoring Scrollable and full-screen dismiss listeners.
-      if (!passedViewport &&
-          target is RenderPointerListener &&
-          target.onPointerDown != null) {
-        final isFullScreenBackdrop =
-            target.hasSize &&
-            target.size.width > screenSize.width * 0.92 &&
-            target.size.height > screenSize.height * 0.55;
-        if (!isFullScreenBackdrop) {
-          return _HapticHitKind.tap;
+      if (target is RenderSemanticsGestureHandler && target.onTap != null) {
+        if (target.hasSize &&
+            target.size.width > screenSize.width * .92 &&
+            target.size.height > screenSize.height * .55) {
+          continue;
         }
+        return _HapticHitKind.tap;
       }
     }
     return _HapticHitKind.none;
@@ -126,15 +106,7 @@ class _GlobalHapticsHostState extends State<GlobalHapticsHost> {
 
     if (!shouldFire) return;
 
-    // Defer by a single microtask so any explicit AppHaptics call inside the
-    // widget's own onTap/onPressed runs first and takes priority via throttle.
-    scheduleMicrotask(() {
-      if (kind == _HapticHitKind.selection) {
-        AppHaptics.selection();
-      } else {
-        AppHaptics.tap();
-      }
-    });
+    AppHaptics.automatic(kind == _HapticHitKind.selection);
   }
 
   void _onPointerCancel(PointerCancelEvent event) {
@@ -143,16 +115,36 @@ class _GlobalHapticsHostState extends State<GlobalHapticsHost> {
     }
   }
 
+  // Only tick after a user drag settles on a different page.
+  final _starts = <BuildContext, int>{};
+  bool _pages(ScrollNotification n) {
+    final m = n.metrics;
+    final source = n.context;
+    if (m is! PageMetrics || source == null || m.page == null) return false;
+    if (n is ScrollStartNotification && n.dragDetails != null) {
+      _starts[source] = m.page!.round();
+    } else if (n is ScrollEndNotification) {
+      final start = _starts.remove(source);
+      if (start != null && start != m.page!.round() && source.mounted) {
+        AppHaptics.soft();
+      }
+    }
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Listener(
-      key: _listenerKey,
-      behavior: HitTestBehavior.translucent,
-      onPointerDown: _onPointerDown,
-      onPointerMove: _onPointerMove,
-      onPointerUp: _onPointerUp,
-      onPointerCancel: _onPointerCancel,
-      child: widget.child,
+    return NotificationListener<ScrollNotification>(
+      onNotification: _pages,
+      child: Listener(
+        key: _listenerKey,
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: _onPointerDown,
+        onPointerMove: _onPointerMove,
+        onPointerUp: _onPointerUp,
+        onPointerCancel: _onPointerCancel,
+        child: widget.child,
+      ),
     );
   }
 }

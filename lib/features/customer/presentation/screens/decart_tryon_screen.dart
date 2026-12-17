@@ -1,3 +1,4 @@
+import 'package:fashion_marketplace/core/utils/app_haptics.dart';
 import 'dart:async';
 import 'dart:io' as io;
 
@@ -278,6 +279,9 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
     final total =
         _sessionConfigListenable.value?.sessionDurationSeconds ??
         _quota.sessionDurationSeconds;
+    if (_foreground && ModalRoute.of(context)?.isCurrent == true) {
+      AppHaptics.play(HapticCue.reveal);
+    }
     _remainingSecondsNotifier.value = total;
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) {
@@ -302,11 +306,6 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
   }
 
   void _playCountdownCue({bool finish = false}) {
-    if (finish) {
-      HapticFeedback.mediumImpact();
-    } else {
-      HapticFeedback.selectionClick();
-    }
     unawaited(
       _soundChannel.invokeMethod<void>(finish ? 'go' : 'tick').catchError((_) {
         unawaited(SystemSound.play(SystemSoundType.click));
@@ -377,7 +376,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
   }
 
   void _toggleRingLight() {
-    HapticFeedback.selectionClick();
+    AppHaptics.selection();
     final next = !_ringLightEnabled;
     setState(() => _ringLightEnabled = next);
     unawaited(
@@ -430,7 +429,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
     if (_closing) return;
     final controller = _controller;
     _disableRingLight();
-    HapticFeedback.lightImpact();
+    AppHaptics.tap();
     _warmupTimer?.cancel();
     _warmupTimer = null;
     _warmupSecondsNotifier.value = 0;
@@ -507,6 +506,12 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
     // Only rebuild when generating or poor-connection state actually flips
     // (ignores high-frequency identical WebRTC telemetry ticks).
     if (generating != _lastGenerating || isPoor != _lastQualityPoor) {
+      if (_lastGenerating && !generating && _started && !_warmupActive &&
+          _foreground && !_closing && !_showOriginal &&
+          ModalRoute.of(context)?.isCurrent == true &&
+          ref.read(decartTryonProvider(widget.productId)).isConnected) {
+        AppHaptics.play(HapticCue.reveal);
+      }
       _lastGenerating = generating;
       _lastQualityPoor = isPoor;
       setState(() {});
@@ -515,7 +520,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
 
   Future<void> _switchCamera() async {
     if (_switchingCameraNotifier.value) return;
-    HapticFeedback.selectionClick();
+    AppHaptics.selection();
     _switchingCameraNotifier.value = true;
     _cameraFlipTurnsNotifier.value += 0.5;
     try {
@@ -527,11 +532,13 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
 
   Future<void> _start() async {
     if (!mounted || !_foreground || _closing || _startRequested) return;
+    AppHaptics.medium();
     _startRequested = true;
     try {
       await _teardown;
       if (!mounted || !_foreground || _closing) return;
       if (!_quota.enabled) {
+        AppHaptics.warning();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -542,6 +549,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
         return;
       }
       if (!_quota.hasRemaining) {
+        AppHaptics.warning();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -579,7 +587,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
   void _returnToBodyMap() {
     _performance.stop();
     _disableRingLight();
-    HapticFeedback.lightImpact();
+    AppHaptics.tap();
     _warmupTimer?.cancel();
     _warmupTimer = null;
     _warmupSecondsNotifier.value = 0;
@@ -615,7 +623,9 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
       useSafeArea: true,
       backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(SheetDesign.topRadius)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(SheetDesign.topRadius),
+        ),
       ),
       builder: (sheetContext) => SafeArea(
         top: true,
@@ -673,7 +683,9 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
       useSafeArea: true,
       backgroundColor: const Color(0xFF121212),
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(SheetDesign.topRadius)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(SheetDesign.topRadius),
+        ),
       ),
       builder: (sheetContext) {
         final zoneColor = Color(activeZone.colorHex);
@@ -1570,10 +1582,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
     }
 
     if (raw.contains('محاكي') || lower.contains('arm64')) {
-      return _CameraNotice(
-        message: raw.tr,
-        canRetry: false,
-      );
+      return _CameraNotice(message: raw.tr, canRetry: false);
     }
 
     if (raw.contains('الكاميرا') || lower.contains('camera')) {
@@ -1844,6 +1853,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
               onTap: state.isConnected
                   ? () {
                       final next = !_showOriginal;
+                      AppHaptics.selection();
                       setState(() => _showOriginal = next);
                       if (_isVidu) {
                         unawaited(_viduService!.setShowOriginal(next));
@@ -2297,7 +2307,7 @@ class _CameraFloatingCircleButton extends StatelessWidget {
         child: InkWell(
           customBorder: const CircleBorder(),
           onTap: onTap,
-          onLongPress: onLongPress,
+          onLongPress: AppHaptics.action(onLongPress, cue: HapticCue.medium),
           child: SizedBox(
             width: 40,
             height: 40,

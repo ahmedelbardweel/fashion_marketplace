@@ -34,6 +34,7 @@ class _ShopOrderDetailsScreenState
     extends ConsumerState<ShopOrderDetailsScreen> {
   Future<void> _updateStatus(ShopOrder order, String nextStatus) async {
     if (nextStatus == 'cancelled') {
+      AppHaptics.warning();
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialogCtx) => AlertDialog(

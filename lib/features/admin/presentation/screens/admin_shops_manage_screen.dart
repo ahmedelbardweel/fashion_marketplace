@@ -133,6 +133,7 @@ class _AdminShopsManageScreenState
                 ),
                 onPressed: AppHaptics.action(
                   () => Navigator.of(context).pop('toggle'),
+                  cue: HapticCue.warning,
                 ),
                 child: Text('تعليق المحل'.tr),
               )

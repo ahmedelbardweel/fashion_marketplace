@@ -274,7 +274,7 @@ class _AdminSubscriptionPlansScreenState
                     enabled: !saving,
                   ),
                   const SizedBox(height: AppSpacing.sm),
-                  SwitchListTile.adaptive(
+                  SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(
                       'تفعيل الباقة للمحلات'.tr,
@@ -508,7 +508,7 @@ class _AdminSubscriptionPlansScreenState
                                   ],
                                 ),
                               ),
-                              Switch.adaptive(
+                              Switch(
                                 value: plan.isActive,
                                 onChanged: busy
                                     ? null

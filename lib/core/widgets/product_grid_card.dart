@@ -233,7 +233,7 @@ class _ProductGridCardState extends State<ProductGridCard> {
             // 1) Image + Favorite Corner Button + Out-of-stock Badge
             Expanded(
               child: GestureDetector(
-                onTap: AppHaptics.action(widget.onTap),
+                onTap: AppHaptics.action(widget.onTap, cue: HapticCue.soft),
                 behavior: HitTestBehavior.opaque,
                 child: Container(
                   decoration: BoxDecoration(
@@ -412,7 +412,7 @@ class _ProductGridCardState extends State<ProductGridCard> {
                 children: [
                   Expanded(
                     child: GestureDetector(
-                      onTap: AppHaptics.action(widget.onTap),
+                      onTap: AppHaptics.action(widget.onTap, cue: HapticCue.soft),
                       behavior: HitTestBehavior.opaque,
                       child: Row(
                         children: [

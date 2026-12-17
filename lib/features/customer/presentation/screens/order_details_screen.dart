@@ -176,7 +176,7 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
                   enabled: !sending,
                 ),
                 const SizedBox(height: AppSpacing.xs),
-                SwitchListTile.adaptive(
+                SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   value: escalateAdmin,
                   onChanged: sending

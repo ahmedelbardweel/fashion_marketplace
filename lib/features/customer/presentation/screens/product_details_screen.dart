@@ -214,6 +214,9 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
 
   Future<void> _toggleFavorite(CustomerProduct product) async {
     final nextFav = !product.isFavorite;
+    AppHaptics.play(
+      product.isFavorite ? HapticCue.selection : HapticCue.favorite,
+    );
     syncFavoriteAcrossProductLists(ref, product, nextFav);
     _setRecommendedFavorite(product.id, nextFav);
     try {
@@ -1583,7 +1586,10 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                                   visualDensity: VisualDensity.compact,
                                   onPressed: AppHaptics.action(
                                     _quantity > 1
-                                        ? () => setState(() => _quantity--)
+                                        ? () {
+                                            AppHaptics.selection();
+                                            setState(() => _quantity--);
+                                          }
                                         : null,
                                   ),
                                   icon: Icon(
@@ -1608,7 +1614,10 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                                   visualDensity: VisualDensity.compact,
                                   onPressed: AppHaptics.action(
                                     _quantity < currentStock
-                                        ? () => setState(() => _quantity++)
+                                        ? () {
+                                            AppHaptics.selection();
+                                            setState(() => _quantity++);
+                                          }
                                         : null,
                                   ),
                                   icon: Icon(
@@ -1653,6 +1662,7 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                                                 quantity: _quantity,
                                                 maxStock: currentStock,
                                               );
+                                          AppHaptics.play(HapticCue.cart);
                                           showAppSnackBar(
                                             context,
                                             'تمت إضافة القطعة إلى سلة المشتريات'

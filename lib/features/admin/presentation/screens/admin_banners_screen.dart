@@ -15,6 +15,7 @@ import '../../../../core/widgets/app_filter_bar.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/app_skeleton.dart';
 import '../../../../core/widgets/loading_fixtures.dart';
+import '../../../../core/widgets/promo_banner_carousel.dart';
 import '../../domain/models/catalog_models.dart';
 import '../providers/admin_providers.dart';
 import '../widgets/admin_app_bar.dart';
@@ -125,6 +126,7 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
   }
 
   Future<void> _confirmDeleteBanner(AdminBanner banner) async {
+    AppHaptics.warning();
     final confirmed = await AppBottomSheet.show<bool>(
       context: context,
       child: AppBottomSheetScaffold(
@@ -203,6 +205,7 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
   }
 
   Future<void> _confirmCancelOffer(AdminProduct offer) async {
+    AppHaptics.warning();
     final confirmed = await AppBottomSheet.show<bool>(
       context: context,
       child: AppBottomSheetScaffold(
@@ -249,6 +252,83 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
     showAppSnackBar(context, 'تم إلغاء العرض بنجاح'.tr);
   }
 
+  Future<void> _openBannerActions(AdminBanner banner) async {
+    if (ref.read(adminActionProvider).isLoading) return;
+    final originLabel = banner.isShopBanner
+        ? (banner.isAutoOffer ? 'بنر عروض تلقائي' : 'بنر محل')
+        : 'بنر الإدارة';
+    await showBannerManagementActionsSheet(
+      context: context,
+      banner: banner,
+      originLabel: originLabel,
+      showSortOrder: true,
+      onEdit: () => _openBannerForm(banner: banner),
+      onToggleActive: (val) => _toggleBannerActive(banner, val),
+      onDelete: () => _confirmDeleteBanner(banner),
+    );
+  }
+
+  Future<void> _openFilterSheet({
+    required int totalCount,
+    required int activeCount,
+    required int inactiveCount,
+  }) async {
+    await AppBottomSheet.show<void>(
+      context: context,
+      child: AppBottomSheetScaffold(
+        title: 'فلترة البنرات'.tr,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _AdminBannerFilterRow(
+              label: 'الكل'.tr,
+              count: totalCount,
+              selected: _filter.activeFilter == ActiveStateFilter.all,
+              onTap: () {
+                setState(
+                  () => _filter = _filter.copyWith(
+                    activeFilter: ActiveStateFilter.all,
+                  ),
+                );
+                Navigator.of(context).pop();
+              },
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            _AdminBannerFilterRow(
+              label: 'نشط'.tr,
+              count: activeCount,
+              dotColor: AppColors.success,
+              selected: _filter.activeFilter == ActiveStateFilter.active,
+              onTap: () {
+                setState(
+                  () => _filter = _filter.copyWith(
+                    activeFilter: ActiveStateFilter.active,
+                  ),
+                );
+                Navigator.of(context).pop();
+              },
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            _AdminBannerFilterRow(
+              label: 'متوقف'.tr,
+              count: inactiveCount,
+              dotColor: AppColors.textMuted,
+              selected: _filter.activeFilter == ActiveStateFilter.inactive,
+              onTap: () {
+                setState(
+                  () => _filter = _filter.copyWith(
+                    activeFilter: ActiveStateFilter.inactive,
+                  ),
+                );
+                Navigator.of(context).pop();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final bannersAsync = ref.watch(adminBannersProvider);
@@ -274,98 +354,52 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
             return text.contains(offerQ);
           }).toList();
 
+    final isBannersTab = _tab == _AdminPromoTab.banners;
+    final hasHeroBanner = isBannersTab && loadedFilteredBanners.isNotEmpty;
+    final heroTopBarHeight =
+        MediaQuery.paddingOf(context).top + AppBarDesign.height;
+
     return AdminScaffold(
-      title: 'العروض والبنرات'.tr,
+      title: isBannersTab ? 'البنرات'.tr : 'عروض المحلات'.tr,
       showBack: false,
+      extendBodyUnderTopCorners: !hasHeroBanner,
+      extendBodyBehindTopBar: hasHeroBanner,
       actions: [
-        if (_tab == _AdminPromoTab.banners)
+        if (isBannersTab) ...[
+          AppBarCircleButton(
+            tooltip: 'عروض المحلات'.tr,
+            icon: AppIcons.offers,
+            badgeCount: offersCount,
+            onTap: () => setState(() => _tab = _AdminPromoTab.offers),
+          ),
+          if (loadedBanners.isNotEmpty)
+            AppBarCircleButton(
+              tooltip: 'فلترة البنرات'.tr,
+              icon: AppIcons.filter,
+              isActive: _filter.activeFilter != ActiveStateFilter.all,
+              badgeCount:
+                  _filter.activeFilter == ActiveStateFilter.all ? 0 : 1,
+              onTap: () => _openFilterSheet(
+                totalCount: loadedBanners.length,
+                activeCount: loadedActiveBanners,
+                inactiveCount: loadedInactiveBanners,
+              ),
+            ),
           AppBarCircleButton(
             tooltip: 'إضافة بنر إعلاني'.tr,
             icon: AppIcons.add,
             onTap: busy ? null : () => _openBannerForm(),
           ),
-      ],
-      appBarBottom: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, AppSpacing.xs),
-            child: Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceSubtle,
-                borderRadius: BorderRadius.circular(AppRadii.md),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Row(
-                children: [
-                  _AdminSegmentTab(
-                    label: '${'البنرات'.tr} ($bannersCount)',
-                    selected: _tab == _AdminPromoTab.banners,
-                    onTap: () =>
-                        setState(() => _tab = _AdminPromoTab.banners),
-                  ),
-                  _AdminSegmentTab(
-                    label: '${'عروض المحلات'.tr} ($offersCount)',
-                    selected: _tab == _AdminPromoTab.offers,
-                    onTap: () =>
-                        setState(() => _tab = _AdminPromoTab.offers),
-                  ),
-                ],
-              ),
-            ),
+        ] else
+          AppBarCircleButton(
+            tooltip: 'البنرات'.tr,
+            icon: AppIcons.banners,
+            badgeCount: bannersCount,
+            onTap: () => setState(() => _tab = _AdminPromoTab.banners),
           ),
-          if (_tab == _AdminPromoTab.banners && loadedBanners.isNotEmpty)
-            AppFilterToolbar(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, AppSpacing.xs),
-              searchValue: _filter.search,
-              searchHint: 'ابحث في عنوان البنر أو الوصف...',
-              onSearchChanged: (val) =>
-                  setState(() => _filter = _filter.copyWith(search: val)),
-              quickOptions: [
-                AppQuickFilterOption(
-                  id: 'adm_banner_all',
-                  label: 'الكل',
-                  count: loadedBanners.length,
-                  selected: _filter.activeFilter == ActiveStateFilter.all,
-                  onTap: () => setState(
-                    () => _filter = _filter.copyWith(
-                      activeFilter: ActiveStateFilter.all,
-                    ),
-                  ),
-                ),
-                AppQuickFilterOption(
-                  id: 'adm_banner_active',
-                  label: 'نشط',
-                  count: loadedActiveBanners,
-                  selected: _filter.activeFilter == ActiveStateFilter.active,
-                  onTap: () => setState(
-                    () => _filter = _filter.copyWith(
-                      activeFilter: ActiveStateFilter.active,
-                    ),
-                  ),
-                ),
-                AppQuickFilterOption(
-                  id: 'adm_banner_inactive',
-                  label: 'متوقف',
-                  count: loadedInactiveBanners,
-                  selected: _filter.activeFilter == ActiveStateFilter.inactive,
-                  onTap: () => setState(
-                    () => _filter = _filter.copyWith(
-                      activeFilter: ActiveStateFilter.inactive,
-                    ),
-                  ),
-                ),
-              ],
-              totalCount: loadedBanners.length,
-              filteredCount: loadedFilteredBanners.length,
-              hasActiveCustomization: _filter.hasActiveFilters,
-              onClearAll: () =>
-                  setState(() => _filter = CatalogListFilterState.empty),
-              showCountWhenUnfiltered: true,
-            )
-          else if (_tab == _AdminPromoTab.offers && loadedOffers.isNotEmpty)
-            AppFilterToolbar(
+      ],
+      appBarBottom: (!isBannersTab && loadedOffers.isNotEmpty)
+          ? AppFilterToolbar(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, AppSpacing.xs),
               searchValue: _offerSearch,
               searchHint: 'ابحث باسم المنتج أو المحل أو المنطقة...',
@@ -375,19 +409,23 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
               hasActiveCustomization: _offerSearch.trim().isNotEmpty,
               onClearAll: () => setState(() => _offerSearch = ''),
               showCountWhenUnfiltered: true,
-            ),
-        ],
-      ),
-      body: _tab == _AdminPromoTab.banners
-          ? _buildBannersTab(bannersAsync, busy)
+            )
+          : null,
+      body: isBannersTab
+          ? _buildBannersTab(
+              bannersAsync,
+              hasHeroBanner: hasHeroBanner,
+              heroTopBarHeight: heroTopBarHeight,
+            )
           : _buildOffersTab(offersAsync, busy),
     );
   }
 
   Widget _buildBannersTab(
-    AsyncValue<List<AdminBanner>> bannersAsync,
-    bool busy,
-  ) {
+    AsyncValue<List<AdminBanner>> bannersAsync, {
+    required bool hasHeroBanner,
+    required double heroTopBarHeight,
+  }) {
     return bannersAsync.skeletonWhen(
       onRetry: () => ref.invalidate(adminBannersProvider),
       placeholder: LoadingFixtures.banners,
@@ -415,44 +453,52 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
 
         final filtered = filterAdminBanners(items, _filter);
 
-        return filtered.isEmpty
-            ? AdminCenteredEmptyView(
-                      onRefresh: () => ref.refresh(adminBannersProvider.future),
-                      title: 'لا توجد بنرات مطابقة',
-                      message: 'جرّب تغيير البحث أو إزالة الفلتر.',
-                    )
-                  : AppRefreshIndicator(
-                      onRefresh: () => ref.refresh(adminBannersProvider.future),
-                      child: ListView.separated(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: AppSpacing.withBottomClearance(
-                          context,
-                          AppSpacing.page,
-                        ),
-                        itemCount: filtered.length,
-                        separatorBuilder: (_, _) =>
-                            const SizedBox(height: AppSpacing.md),
-                        itemBuilder: (context, index) {
-                          final item = filtered[index];
-                          final originLabel = item.isShopBanner
-                              ? (item.isAutoOffer
-                                    ? 'بنر عروض تلقائي'
-                                    : 'بنر محل')
-                              : 'بنر الإدارة';
-                          return BannerManagementCard(
-                            banner: item,
-                            busy: busy,
-                            originLabel: originLabel,
-                            fallbackBadgeLabel: originLabel,
-                            showSortOrder: true,
-                            onEdit: () => _openBannerForm(banner: item),
-                            onToggleActive: (v) =>
-                                _toggleBannerActive(item, v),
-                            onDelete: () => _confirmDeleteBanner(item),
-                          );
-                        },
+        if (filtered.isEmpty) {
+          return AppRefreshIndicator(
+            onRefresh: () => ref.refresh(adminBannersProvider.future),
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: Center(
+                    child: AppEmpty(
+                      icon: AppIcons.banners,
+                      message: _filter.activeFilter == ActiveStateFilter.inactive
+                          ? 'لا توجد بنرات متوقفة حالياً'.tr
+                          : 'لا توجد بنرات نشطة حالياً'.tr,
+                      actionLabel: 'عرض الكل'.tr,
+                      onAction: () => setState(
+                        () => _filter = CatalogListFilterState.empty,
                       ),
-                    );
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+
+        return AppRefreshIndicator(
+          inlineSlot: hasHeroBanner,
+          edgeOffset: hasHeroBanner ? 0 : AppBarDesign.bottomRadius,
+          onRefresh: () => ref.refresh(adminBannersProvider.future),
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: AppSpacing.withBottomClearance(context),
+            children: [
+              PromoBannerCarousel(
+                key: ValueKey('admin_banners_hero_${_filter.activeFilter.name}'),
+                banners: filtered,
+                topOverlap: hasHeroBanner
+                    ? heroTopBarHeight
+                    : AppBarDesign.bottomRadius,
+                onBannerTap: _openBannerActions,
+              ),
+              if (hasHeroBanner) const AppRefreshInlineSlot(),
+            ],
+          ),
+        );
       },
     );
   }
@@ -646,40 +692,80 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
   }
 }
 
-class _AdminSegmentTab extends StatelessWidget {
-  const _AdminSegmentTab({
+class _AdminBannerFilterRow extends StatelessWidget {
+  const _AdminBannerFilterRow({
     required this.label,
+    required this.count,
     required this.selected,
     required this.onTap,
+    this.dotColor,
   });
 
   final String label;
+  final int count;
   final bool selected;
   final VoidCallback onTap;
+  final Color? dotColor;
 
   @override
   Widget build(BuildContext context) {
-    return Expanded(
-      child: GestureDetector(
+    return Material(
+      color: selected ? AppColors.primary : AppColors.surfaceAlt,
+      borderRadius: BorderRadius.circular(AppRadii.md),
+      child: InkWell(
         onTap: AppHaptics.action(onTap),
-        child: AnimatedContainer(
-          duration: AppMotion.fast,
-          padding: const EdgeInsets.symmetric(vertical: 9),
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
           decoration: BoxDecoration(
-            color: selected ? AppColors.surface : Colors.transparent,
-            borderRadius: BorderRadius.circular(AppRadii.sm),
-            border: selected ? Border.all(color: AppColors.border) : null,
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: selected ? AppFont.bold : AppFont.medium,
-              color: selected ? AppColors.text : AppColors.textMuted,
+            borderRadius: BorderRadius.circular(AppRadii.md),
+            border: Border.all(
+              color: selected ? AppColors.primary : AppColors.border,
             ),
+          ),
+          child: Row(
+            children: [
+              if (dotColor != null) ...[
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: dotColor,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: AppFont.bold,
+                    color: selected ? AppColors.onPrimary : AppColors.text,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                decoration: BoxDecoration(
+                  color: selected
+                      ? AppColors.onPrimary.withValues(alpha: 0.16)
+                      : AppColors.surface,
+                  borderRadius: BorderRadius.circular(AppRadii.pill),
+                ),
+                child: Text(
+                  '$count',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: AppFont.bold,
+                    color: selected
+                        ? AppColors.onPrimary
+                        : AppColors.textSecondary,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

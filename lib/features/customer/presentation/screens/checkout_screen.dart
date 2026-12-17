@@ -346,7 +346,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       ref.invalidate(customerOrdersProvider);
 
       if (!mounted) return;
-      AppHaptics.success();
+      AppHaptics.play(HapticCue.order);
 
       AppBottomSheet.show(
         context: context,

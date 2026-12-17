@@ -25,7 +25,8 @@ class CartScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final cartItems = ref.watch(cartProvider);
     final cartNotifier = ref.read(cartProvider.notifier);
-    final shops = ref.watch(customerShopsProvider).asData?.value ??
+    final shops =
+        ref.watch(customerShopsProvider).asData?.value ??
         const <CustomerShop>[];
     final shopById = <String, CustomerShop>{for (final s in shops) s.id: s};
     final itemsByShop = cartNotifier.itemsByShop;
@@ -45,7 +46,10 @@ class CartScreen extends ConsumerWidget {
           AppBarCircleButton(
             tooltip: 'تفريغ'.tr,
             icon: AppIcons.delete,
-            onTap: () => cartNotifier.clearCart(),
+            onTap: () {
+              AppHaptics.heavy();
+              cartNotifier.clearCart();
+            },
           ),
       ],
       bottomNavigationBar: cartItems.isEmpty
@@ -191,11 +195,26 @@ class CartScreen extends ConsumerWidget {
                     onTap: () => context.push(
                       AppRoutes.customerProductDetailsPath(item.productId),
                     ),
-                    onRemove: () => cartNotifier.removeItem(item.id),
-                    onDecrement: () =>
-                        cartNotifier.updateQuantity(item.id, item.quantity - 1),
-                    onIncrement: () =>
-                        cartNotifier.updateQuantity(item.id, item.quantity + 1),
+                    onRemove: () {
+                      AppHaptics.medium();
+                      cartNotifier.removeItem(item.id);
+                    },
+                    onDecrement: () {
+                      if (item.quantity == 1) {
+                        AppHaptics.medium();
+                      } else {
+                        AppHaptics.selection();
+                      }
+                      cartNotifier.updateQuantity(item.id, item.quantity - 1);
+                    },
+                    onIncrement: () {
+                      if (item.quantity >= item.maxStock) {
+                        AppHaptics.warning();
+                        return;
+                      }
+                      AppHaptics.selection();
+                      cartNotifier.updateQuantity(item.id, item.quantity + 1);
+                    },
                   );
                 },
               ),
@@ -213,9 +232,10 @@ class _CartGridDelegate extends SliverGridDelegate {
     final width = constraints.crossAxisExtent;
     final count = width < 280
         ? 1
-        : (width / ProductGridDesign.minCardWidth)
-              .floor()
-              .clamp(ProductGridDesign.minColumns, ProductGridDesign.maxColumns);
+        : (width / ProductGridDesign.minCardWidth).floor().clamp(
+            ProductGridDesign.minColumns,
+            ProductGridDesign.maxColumns,
+          );
     final cardWidth =
         (width - (count - 1) * ProductGridDesign.crossSpacing) / count;
     final imageHeight = cardWidth / ProductCardDesign.imageAspectRatio;

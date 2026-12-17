@@ -84,7 +84,11 @@ class _DecartSettingsCardState extends ConsumerState<DecartSettingsCard> {
   }
 
   Future<void> _addKey() async {
-    if (_saving || _formKey.currentState?.validate() != true) return;
+    if (_saving) return;
+    if (_formKey.currentState?.validate() != true) {
+      AppHaptics.error();
+      return;
+    }
     setState(() {
       _saving = true;
       _message = null;
@@ -97,6 +101,7 @@ class _DecartSettingsCardState extends ConsumerState<DecartSettingsCard> {
             label: _labelController.text,
           );
       if (!mounted) return;
+      AppHaptics.success();
       _keyController.clear();
       _labelController.clear();
       ref.invalidate(adminDecartStatusProvider);
@@ -109,6 +114,7 @@ class _DecartSettingsCardState extends ConsumerState<DecartSettingsCard> {
       });
     } catch (error) {
       if (!mounted) return;
+      AppHaptics.error();
       setState(() {
         _failed = true;
         _message = _saveErrorMessage(error);
@@ -407,7 +413,7 @@ class _KeyPoolRow extends StatelessWidget {
                 ),
               ),
               if (onToggle != null)
-                Switch.adaptive(
+                Switch(
                   value: entry.isActive,
                   activeTrackColor: AppColors.primary,
                   onChanged: busy ? null : AppHaptics.change(onToggle!),
@@ -415,7 +421,7 @@ class _KeyPoolRow extends StatelessWidget {
               if (onDelete != null)
                 IconButton(
                   tooltip: 'حذف المفتاح'.tr,
-                  onPressed: busy ? null : AppHaptics.action(onDelete!),
+                  onPressed: busy ? null : AppHaptics.action(onDelete!, cue: HapticCue.warning),
                   icon: Icon(AppIcons.delete, size: 18, color: AppColors.error),
                 ),
             ],

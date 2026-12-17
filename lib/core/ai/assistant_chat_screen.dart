@@ -218,6 +218,7 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
   void _send() {
     final text = _input.text;
     if (text.trim().isEmpty || _controller.busy) return;
+    AppHaptics.tap();
     _input.clear();
     unawaited(_controller.send(text));
   }
@@ -234,6 +235,9 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
 
   Future<void> _toggleFavorite(CustomerProduct product) async {
     final nextFav = !product.isFavorite;
+    AppHaptics.play(
+      product.isFavorite ? HapticCue.selection : HapticCue.favorite,
+    );
     syncFavoriteAcrossProductLists(ref, product, nextFav);
     try {
       await ref.read(customerRepositoryProvider).toggleFavorite(product.id);

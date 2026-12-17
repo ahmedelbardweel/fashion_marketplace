@@ -235,7 +235,6 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
 
     _animateSlideTo(targetIndex.toDouble(), velocity: slotVelocity);
     _animateLiftTo(0.0);
-    AppHaptics.tap();
     widget.items[targetIndex].onTap();
   }
 
@@ -254,7 +253,11 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
     _visualIndex.value = index;
     _animateSlideTo(index.toDouble());
     _animateLiftTo(0.0);
-    AppHaptics.tap();
+    if (index == _clampedIndex) {
+      AppHaptics.silenceTap();
+    } else {
+      AppHaptics.tap();
+    }
     widget.items[index].onTap();
   }
 
@@ -674,7 +677,7 @@ class _DetachedGlassAssistantButtonState
 
   void _handleLongPress() {
     _pressed.value = false;
-    AppHaptics.success();
+    AppHaptics.medium();
     final router = GoRouter.maybeOf(context);
     unawaited(AssistantLauncher.triggerQuickTalk(context, router: router));
   }

@@ -83,6 +83,7 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> {
                   options: kOrderSortChoices,
                 );
                 if (selected != null && mounted) {
+                  AppHaptics.selection();
                   setState(() => _filter = _filter.copyWith(sort: selected));
                 }
               },

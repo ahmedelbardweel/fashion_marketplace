@@ -31,6 +31,9 @@ class _CustomerFavoritesScreenState
   ProductFilter _filter = ProductFilter.empty;
 
   Future<void> _toggleFavorite(CustomerProduct product) async {
+    AppHaptics.play(
+      product.isFavorite ? HapticCue.selection : HapticCue.favorite,
+    );
     syncFavoriteAcrossProductLists(ref, product, false);
     try {
       await ref.read(customerRepositoryProvider).toggleFavorite(product.id);

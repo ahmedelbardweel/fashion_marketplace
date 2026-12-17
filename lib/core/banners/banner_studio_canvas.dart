@@ -100,7 +100,10 @@ class BannerStudioBackgroundView extends StatelessWidget {
                 begin: Alignment(-dx, -dy),
                 end: Alignment(dx, dy),
                 colors: [
-                  studioHexToColor(bg.gradientStartHex, fallback: AppPalette.ink),
+                  studioHexToColor(
+                    bg.gradientStartHex,
+                    fallback: AppPalette.ink,
+                  ),
                   studioHexToColor(
                     bg.gradientEndHex,
                     fallback: const Color(0xFF2B2F3A),
@@ -166,13 +169,15 @@ class BannerStudioBackgroundView extends StatelessWidget {
       fallback: Colors.black,
     );
     final hasScrim =
-        bg.scrimDirection != BannerScrimDirection.none && bg.scrimOpacity > 0.01;
+        bg.scrimDirection != BannerScrimDirection.none &&
+        bg.scrimOpacity > 0.01;
 
     return Stack(
       fit: StackFit.expand,
       children: [
         base,
-        if (hasScrim) _buildScrim(scrimColor, bg.scrimOpacity, bg.scrimDirection),
+        if (hasScrim)
+          _buildScrim(scrimColor, bg.scrimOpacity, bg.scrimDirection),
       ],
     );
   }
@@ -284,7 +289,10 @@ class BannerStudioLayerWidget extends StatelessWidget {
         layer.borderColorHex != null &&
         layer.borderColorHex!.isNotEmpty &&
         layer.strokeWidth > 0;
-    final maxW = (stageWidth * layer.widthFactor).clamp(48.0, stageWidth * 0.96);
+    final maxW = (stageWidth * layer.widthFactor).clamp(
+      48.0,
+      stageWidth * 0.96,
+    );
 
     Widget textWidget = ConstrainedBox(
       constraints: BoxConstraints(maxWidth: maxW),
@@ -317,8 +325,9 @@ class BannerStudioLayerWidget extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
           color: hasBg
-              ? studioHexToColor(layer.bgColorHex)
-                  .withValues(alpha: layer.bgOpacity)
+              ? studioHexToColor(
+                  layer.bgColorHex,
+                ).withValues(alpha: layer.bgOpacity)
               : null,
           borderRadius: BorderRadius.circular(layer.borderRadius),
           border: hasBorder
@@ -443,7 +452,10 @@ class BannerStudioLayerWidget extends StatelessWidget {
 
   Widget _buildImageLayer() {
     final w = (stageWidth * layer.widthFactor).clamp(32.0, stageWidth * 0.95);
-    final h = (stageHeight * layer.heightFactor).clamp(32.0, stageHeight * 0.95);
+    final h = (stageHeight * layer.heightFactor).clamp(
+      32.0,
+      stageHeight * 0.95,
+    );
     final hasUrl = layer.imageUrl != null && layer.imageUrl!.trim().isNotEmpty;
     final hasBorder =
         layer.borderColorHex != null &&
@@ -549,7 +561,8 @@ class BannerStudioLayerWidget extends StatelessWidget {
           borderRadius: BorderRadius.circular(999),
         ),
       ),
-      BannerShapeKind.diagonalStripe || BannerShapeKind.roundedRect => Container(
+      BannerShapeKind.diagonalStripe ||
+      BannerShapeKind.roundedRect => Container(
         width: w,
         height: h,
         decoration: BoxDecoration(
@@ -585,7 +598,8 @@ class InteractiveBannerStudioCanvas extends StatefulWidget {
   final bool showSafeAreaGuide;
   final ValueChanged<String?> onSelectLayer;
   final VoidCallback onLayerGestureStart;
-  final void Function(String layerId, BannerCanvasLayer updated) onLayerTransform;
+  final void Function(String layerId, BannerCanvasLayer updated)
+  onLayerTransform;
   final VoidCallback onLayerGestureEnd;
   final ValueChanged<BannerCanvasLayer>? onDoubleTapLayer;
 
@@ -601,20 +615,28 @@ class _InteractiveBannerStudioCanvasState
 
   bool _snappedX = false;
   bool _snappedY = false;
+  final _guides = <String>{};
+
+  void _guide(String key, bool aligned) {
+    if (!aligned) {
+      _guides.remove(key);
+      return;
+    }
+    if (_guides.add(key)) AppHaptics.selection();
+  }
 
   // Gesture baseline for 1-finger drag + 2-finger pinch/rotate
   BannerCanvasLayer? _gestureStartLayer;
   Offset? _gestureStartFocal;
   bool _gestureDidMove = false;
 
-  void _handleScaleStart(
-    BannerCanvasLayer layer,
-    ScaleStartDetails details,
-  ) {
+  void _handleScaleStart(BannerCanvasLayer layer, ScaleStartDetails details) {
     if (widget.selectedLayerId != layer.id) {
       widget.onSelectLayer(layer.id);
     }
     if (layer.locked) return;
+    _guides.clear();
+    AppHaptics.medium();
     _gestureStartLayer = layer;
     _gestureStartFocal = details.focalPoint;
     _gestureDidMove = false;
@@ -661,9 +683,19 @@ class _InteractiveBannerStudioCanvasState
       nextScale = (start.scale * details.scale).clamp(0.4, 2.4);
       final deltaDeg = details.rotation * 180.0 / math.pi;
       nextRotation = (start.rotationDeg + deltaDeg).clamp(-180.0, 180.0);
-      if (nextRotation.abs() < 3.5) nextRotation = 0.0;
+      final angle = (nextRotation / 90).round() * 90.0;
+      final aligned = (nextRotation - angle).abs() < 3.5;
+      if (aligned) nextRotation = angle;
+      _guide('angle', aligned);
     }
 
+    _guide('edgeX', nextX == 0.04 || nextX == 0.96);
+    _guide('edgeY', nextY == 0.05 || nextY == 0.95);
+    for (final layer in widget.scene.layers) {
+      if (layer.id == start.id) continue;
+      _guide('x:${layer.id}', (nextX - layer.x).abs() < .008);
+      _guide('y:${layer.id}', (nextY - layer.y).abs() < .008);
+    }
     _gestureDidMove = true;
     widget.onLayerTransform(
       start.id,
@@ -684,6 +716,7 @@ class _InteractiveBannerStudioCanvasState
       });
     }
     if (_gestureDidMove) {
+      AppHaptics.selection();
       widget.onLayerGestureEnd();
     }
     _gestureStartLayer = null;
@@ -856,11 +889,7 @@ class _SelectableLayerFrame extends StatelessWidget {
                 color: AppColors.warning,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
-                AppIcons.lock,
-                size: 10,
-                color: Colors.black,
-              ),
+              child: const Icon(AppIcons.lock, size: 10, color: Colors.black),
             ),
           ),
       ],

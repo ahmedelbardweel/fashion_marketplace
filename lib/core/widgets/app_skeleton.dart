@@ -100,12 +100,13 @@ extension SkeletonAsyncValue<T> on AsyncValue<T> {
       enabled: false,
       child: Builder(builder: (_) => data(value)),
     ),
-    error: onRetry == null ? error : (failure, stack) => AppEmpty(
-      icon: AppIcons.error,
-      message: AppErrorMapper.message(failure, fallback: 'تعذر تحميل البيانات'.tr),
-      actionLabel: 'إعادة المحاولة'.tr,
-      onAction: onRetry,
-    ),
+    error: onRetry == null
+        ? error
+        : (failure, stack) => AppErrorView.fromError(
+            error: failure,
+            message: AppErrorMapper.message(failure, fallback: ''),
+            onRetry: onRetry,
+          ),
     loading: () => AppSkeleton(
       enabled: true,
       child: Builder(builder: (_) => data(placeholder)),

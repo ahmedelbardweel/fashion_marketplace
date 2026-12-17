@@ -240,7 +240,10 @@ abstract final class FashionColorPalette {
     }
 
     // 3) Deterministic muted fallback swatch for completely custom labels
-    final hash = norm.codeUnits.fold<int>(0, (acc, c) => (acc * 31 + c) & 0xFFFFFF);
+    final hash = norm.codeUnits.fold<int>(
+      0,
+      (acc, c) => (acc * 31 + c) & 0xFFFFFF,
+    );
     final hue = (hash % 360).toDouble();
     return HSLColor.fromAHSL(1.0, hue, 0.42, 0.48).toColor();
   }
@@ -283,7 +286,16 @@ class ColorSwatchCircle extends StatelessWidget {
           color: Colors.transparent,
           shape: const CircleBorder(),
           child: InkWell(
-            onTap: enabled ? AppHaptics.action(onTap) : null,
+            onTap: enabled && onTap != null
+                ? () {
+                    if (selected) {
+                      AppHaptics.silenceTap();
+                    } else {
+                      AppHaptics.selection();
+                    }
+                    onTap!();
+                  }
+                : null,
             customBorder: const CircleBorder(),
             child: AnimatedContainer(
               duration: AppMotion.fast,
@@ -357,7 +369,16 @@ class SizeSwatchCircle extends StatelessWidget {
       color: Colors.transparent,
       borderRadius: BorderRadius.circular(AppRadii.pill),
       child: InkWell(
-        onTap: enabled ? AppHaptics.action(onTap) : null,
+        onTap: enabled && onTap != null
+            ? () {
+                if (selected) {
+                  AppHaptics.silenceTap();
+                } else {
+                  AppHaptics.selection();
+                }
+                onTap!();
+              }
+            : null,
         borderRadius: BorderRadius.circular(AppRadii.pill),
         child: AnimatedContainer(
           duration: AppMotion.fast,

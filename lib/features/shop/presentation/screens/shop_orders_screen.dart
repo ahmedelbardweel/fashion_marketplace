@@ -1,3 +1,4 @@
+import 'package:fashion_marketplace/core/utils/app_haptics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -65,6 +66,7 @@ class _ShopOrdersScreenState extends ConsumerState<ShopOrdersScreen> {
                   options: kOrderSortChoices,
                 );
                 if (selected != null && mounted) {
+                  AppHaptics.selection();
                   setState(() => _filter = _filter.copyWith(sort: selected));
                 }
               },

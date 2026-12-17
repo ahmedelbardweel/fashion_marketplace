@@ -526,6 +526,7 @@ class _ShopProductsScreenState extends ConsumerState<ShopProductsScreen> {
     }
 
     if (action == 'deleted') {
+      AppHaptics.warning();
       final confirmed = await AppBottomSheet.show<bool>(
         context: context,
         child: AppBottomSheetScaffold(

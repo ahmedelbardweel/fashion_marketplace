@@ -50,6 +50,7 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
 
   Future<void> _openUserSheet(AppUser user) async {
     final nextActive = !user.isActive;
+    if (!nextActive) AppHaptics.warning();
     final confirmed = await AppBottomSheet.show<bool>(
       context: context,
       child: AppBottomSheetScaffold(

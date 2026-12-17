@@ -1769,7 +1769,7 @@ class _QuickPillChip extends StatelessWidget {
       borderRadius: BorderRadius.circular(ChipDesign.radius),
       child: InkWell(
         borderRadius: BorderRadius.circular(ChipDesign.radius),
-        onTap: AppHaptics.action(option.onTap),
+        onTap: AppHaptics.action(option.onTap, cue: HapticCue.selection),
         child: Container(
           height: ChipDesign.height,
           padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -1852,7 +1852,7 @@ class _SubQuickPillChip extends StatelessWidget {
       borderRadius: BorderRadius.circular(ChipDesign.radius),
       child: InkWell(
         borderRadius: BorderRadius.circular(ChipDesign.radius),
-        onTap: AppHaptics.action(option.onTap),
+        onTap: AppHaptics.action(option.onTap, cue: HapticCue.selection),
         child: Container(
           height: ChipDesign.height - 4,
           padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -1920,7 +1920,7 @@ class _ActiveFilterChipWidget extends StatelessWidget {
           ),
           const SizedBox(width: 4),
           InkWell(
-            onTap: AppHaptics.action(tag.onRemove),
+            onTap: AppHaptics.action(tag.onRemove, cue: HapticCue.selection),
             borderRadius: BorderRadius.circular(AppRadii.pill),
             child: Icon(
               AppIcons.close,
@@ -2097,7 +2097,7 @@ class AppFilterSheetScaffold extends StatelessWidget {
                 ),
                 child: AppButton(
                   label: applyLabel.tr,
-                  onPressed: onApply,
+                  onPressed: AppHaptics.action(onApply, cue: HapticCue.medium),
                 ),
               ),
             ],

@@ -1,3 +1,4 @@
+import 'package:fashion_marketplace/core/widgets/haptic_settings_row.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -1140,9 +1141,9 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
 
               const SizedBox(height: AppSpacing.md),
 
-              // 2) Platform & AI Configuration (Clean grouped rows opening Bottom Sheets)
+              // 2) AI & Virtual Try-On (Compact 3-row group + live engine switcher)
               Text(
-                'إعدادات المنصة والذكاء الاصطناعي'.tr,
+                'الذكاء الاصطناعي والتجربة الافتراضية'.tr,
                 style: TextStyle(
                   fontSize: SectionDesign.titleSize,
                   fontWeight: SectionDesign.titleWeight,
@@ -1167,7 +1168,7 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
                     ),
                     const Divider(height: 1),
                     AdminProfileMenuRow(
-                      icon: Icons.auto_awesome_rounded,
+                      icon: IconsaxPlusLinear.video_play,
                       title: 'تجربة الملابس — Vidu API',
                       subtitle: viduSubtitle,
                       trailingBadge: viduBadge,
@@ -1180,39 +1181,27 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
                       subtitle: tryonSubtitle,
                       onTap: _openTryonControlsSheet,
                     ),
-                    const Divider(height: 1),
-                    AdminProfileMenuRow(
-                      icon: Icons.translate_rounded,
-                      title: 'الترجمة التلقائية للمحتوى القديم',
-                      subtitle:
-                          'ترجمة المنتجات والتصنيفات والمتاجر والبنرات إلى الإنجليزية وحفظها',
-                      onTap: _openBackfillTranslationsSheet,
-                    ),
-                    const Divider(height: 1),
-                    AdminProfileMenuRow(
-                      icon: AppIcons.settings,
-                      title: 'إعدادات المنصة العامة',
-                      subtitle: settingsCount > 0
-                          ? '${'تعديل الثوابت والقيم العامة'.tr} ($settingsCount)'
-                          : 'تعديل الثوابت والقيم العامة للتطبيق',
-                      onTap: _openPlatformSettingsSheet,
-                    ),
-                    const Divider(height: 1),
-                    ValueListenableBuilder<SeasonalAppIconConfig>(
-                      valueListenable:
-                          AppLauncherIconService.instance.activeConfig,
-                      builder: (context, iconConfig, _) {
-                        return AdminProfileMenuRow(
-                          icon: Icons.apps_rounded,
-                          title: 'أيقونة التطبيق والمواسم',
-                          subtitle:
-                              'تبديل أيقونة التطبيق الخارجية (رمضان، العيد، بلاك فرايدي...) تلقائياً بدون تحديث',
-                          trailingBadge: iconConfig.effectiveIcon.localizedLabel,
-                          onTap: _openSeasonalAppIconSheet,
-                        );
-                      },
-                    ),
-                    const Divider(height: 1),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: AppSpacing.md),
+
+              // 3) Finance & Operations (Compact 4-row group)
+              Text(
+                'المالية والتشغيل'.tr,
+                style: TextStyle(
+                  fontSize: SectionDesign.titleSize,
+                  fontWeight: SectionDesign.titleWeight,
+                  color: AppColors.text,
+                ),
+              ),
+              const SizedBox(height: SectionDesign.spacingBelow),
+
+              AppCard(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  children: [
                     AdminProfileMenuRow(
                       icon: AppIcons.payment,
                       title: 'الاشتراكات والكشف المالي للمحلات',
@@ -1243,22 +1232,15 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
                           'أرقام بنك فلسطين والمحافظ الإلكترونية وتفعيلها وإيقافها',
                       onTap: () => context.push(AppRoutes.adminPaymentMethods),
                     ),
-                    const Divider(height: 1),
-                    AdminProfileMenuRow(
-                      icon: AppIcons.bell,
-                      title: 'الإشعارات الجماعية والموجهة',
-                      subtitle: 'إرسال تنبيهات للعملاء والمحلات ومناطق غزة',
-                      onTap: () => context.push(AppRoutes.adminNotifications),
-                    ),
                   ],
                 ),
               ),
 
               const SizedBox(height: AppSpacing.md),
 
-              // 3) App Preferences (100% matching Shop & Customer Profile)
+              // 4) Platform & Content (Compact 4-row group)
               Text(
-                'إعدادات الحساب والتطبيق'.tr,
+                'المنصة والمحتوى'.tr,
                 style: TextStyle(
                   fontSize: SectionDesign.titleSize,
                   fontWeight: SectionDesign.titleWeight,
@@ -1271,13 +1253,66 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
                 padding: EdgeInsets.zero,
                 child: Column(
                   children: [
-                    AdminProfileMenuRow(
-                      icon: AppIcons.edit,
-                      title: 'تعديل بيانات حساب الإدارة',
-                      subtitle: 'الاسم الكامل، رقم الهاتف، المنطقة، والعنوان',
-                      onTap: _openEditAdminProfileSheet,
+                    ValueListenableBuilder<SeasonalAppIconConfig>(
+                      valueListenable:
+                          AppLauncherIconService.instance.activeConfig,
+                      builder: (context, iconConfig, _) {
+                        return AdminProfileMenuRow(
+                          icon: AppIcons.grid,
+                          title: 'أيقونة التطبيق والمواسم',
+                          subtitle:
+                              'تبديل أيقونة التطبيق الخارجية (رمضان، العيد، بلاك فرايدي...) تلقائياً بدون تحديث',
+                          trailingBadge:
+                              iconConfig.effectiveIcon.localizedLabel,
+                          onTap: _openSeasonalAppIconSheet,
+                        );
+                      },
                     ),
                     const Divider(height: 1),
+                    AdminProfileMenuRow(
+                      icon: AppIcons.bell,
+                      title: 'الإشعارات الجماعية والموجهة',
+                      subtitle: 'إرسال تنبيهات للعملاء والمحلات ومناطق غزة',
+                      onTap: () => context.push(AppRoutes.adminNotifications),
+                    ),
+                    const Divider(height: 1),
+                    AdminProfileMenuRow(
+                      icon: IconsaxPlusLinear.translate,
+                      title: 'الترجمة التلقائية للمحتوى القديم',
+                      subtitle:
+                          'ترجمة المنتجات والتصنيفات والمتاجر والبنرات إلى الإنجليزية وحفظها',
+                      onTap: _openBackfillTranslationsSheet,
+                    ),
+                    const Divider(height: 1),
+                    AdminProfileMenuRow(
+                      icon: AppIcons.settings,
+                      title: 'إعدادات المنصة العامة',
+                      subtitle: settingsCount > 0
+                          ? '${'تعديل الثوابت والقيم العامة'.tr} ($settingsCount)'
+                          : 'تعديل الثوابت والقيم العامة للتطبيق',
+                      onTap: _openPlatformSettingsSheet,
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: AppSpacing.md),
+
+              // 5) App Settings (1:1 parity with Shop Profile)
+              Text(
+                'إعدادات التطبيق'.tr,
+                style: TextStyle(
+                  fontSize: SectionDesign.titleSize,
+                  fontWeight: SectionDesign.titleWeight,
+                  color: AppColors.text,
+                ),
+              ),
+              const SizedBox(height: SectionDesign.spacingBelow),
+
+              AppCard(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  children: [
                     AdminProfileMenuRow(
                       icon: themeMode == ThemeMode.dark
                           ? IconsaxPlusLinear.moon
@@ -1299,13 +1334,15 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
                     ),
                     const Divider(height: 1),
                     const PushNotificationSettingsRow(),
+                    const Divider(height: 1),
+                    const HapticSettingsRow(),
                   ],
                 ),
               ),
 
               const SizedBox(height: AppSpacing.md),
 
-              // 4) Account Management (100% matching Shop & Customer Profile)
+              // 6) Account Management (2 compact rows)
               Text(
                 'إدارة الحساب'.tr,
                 style: TextStyle(
@@ -1320,6 +1357,13 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
                 padding: EdgeInsets.zero,
                 child: Column(
                   children: [
+                    AdminProfileMenuRow(
+                      icon: AppIcons.edit,
+                      title: 'تعديل بيانات حساب الإدارة',
+                      subtitle: 'الاسم الكامل، رقم الهاتف، المنطقة، والعنوان',
+                      onTap: _openEditAdminProfileSheet,
+                    ),
+                    const Divider(height: 1),
                     AdminProfileMenuRow(
                       icon: AppIcons.logout,
                       title: 'تسجيل الخروج',

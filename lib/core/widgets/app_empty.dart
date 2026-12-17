@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_design.dart';
+import 'app_error_view.dart';
 import 'app_skeleton.dart';
 
-/// Empty / info state with an icon, a title and an optional message + action.
+export 'app_error_view.dart';
+
+/// Empty / info / error state with an icon, a title and an optional message + action.
+/// When [icon] is [AppIcons.error] or [error] is provided, automatically renders
+/// the lightweight monochrome editorial [AppErrorView] (Offline vs Server Glitch).
 class AppEmpty extends StatelessWidget {
   const AppEmpty({
     super.key,
@@ -12,6 +17,8 @@ class AppEmpty extends StatelessWidget {
     this.icon = AppIcons.inbox,
     this.actionLabel,
     this.onAction,
+    this.error,
+    this.compact = false,
   });
 
   final String message;
@@ -19,9 +26,22 @@ class AppEmpty extends StatelessWidget {
   final IconData icon;
   final String? actionLabel;
   final VoidCallback? onAction;
+  final Object? error;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
+    if (error != null || icon == AppIcons.error) {
+      return AppErrorView.fromError(
+        error: error,
+        title: title,
+        message: message,
+        actionLabel: actionLabel,
+        onRetry: onAction,
+        compact: compact,
+      );
+    }
+
     final theme = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.symmetric(

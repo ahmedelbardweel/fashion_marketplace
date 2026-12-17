@@ -266,6 +266,9 @@ class NotificationItemCard extends StatelessWidget {
     return Dismissible(
       key: ValueKey('notif_dismiss_${notification.id}'),
       direction: DismissDirection.endToStart,
+      onUpdate: (details) {
+        if (details.reached && !details.previousReached) AppHaptics.medium();
+      },
       onDismissed: (_) => onDismiss!(),
       background: Container(
         alignment: AlignmentDirectional.centerEnd,
@@ -348,6 +351,7 @@ class _NotificationLeading extends StatelessWidget {
 
 /// Confirmation bottom sheet before clearing all notifications.
 Future<bool> confirmClearAllNotificationsSheet(BuildContext context) async {
+  AppHaptics.warning();
   final confirmed = await AppBottomSheet.show<bool>(
     context: context,
     useSafeArea: true,
@@ -368,11 +372,7 @@ Future<bool> confirmClearAllNotificationsSheet(BuildContext context) async {
                   color: AppColors.error.withValues(alpha: 0.28),
                 ),
               ),
-              child: Icon(
-                AppIcons.delete,
-                size: 26,
-                color: AppColors.error,
-              ),
+              child: Icon(AppIcons.delete, size: 26, color: AppColors.error),
             ),
           ),
           const SizedBox(height: AppSpacing.md),

@@ -126,6 +126,7 @@ class _ShopBannersScreenState extends ConsumerState<ShopBannersScreen> {
   }
 
   Future<void> _confirmDeleteBanner(AdminBanner banner) async {
+    AppHaptics.warning();
     final confirmed = await AppBottomSheet.show<bool>(
       context: context,
       child: AppBottomSheetScaffold(
@@ -135,9 +136,9 @@ class _ShopBannersScreenState extends ConsumerState<ShopBannersScreen> {
           children: [
             Text(
               'هل تريد حذف هذا البنر نهائياً؟ لن يظهر للعملاء بعد الحذف.'.tr,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: AppColors.textSecondary,
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary),
             ),
             const SizedBox(height: AppSpacing.lg),
             AppButton(

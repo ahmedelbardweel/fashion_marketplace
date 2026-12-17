@@ -334,6 +334,7 @@ class _ProductCartSheetState extends ConsumerState<_ProductCartSheet> {
                                 size: choice.size,
                                 maxStock: choice.stock,
                               );
+                          AppHaptics.play(HapticCue.cart);
                           Navigator.of(context).pop();
                           showAppSnackBar(
                             context,

@@ -138,7 +138,7 @@ class _CategoryPrefTile extends StatelessWidget {
             height: 1.35,
           ),
         ),
-        trailing: Switch.adaptive(
+        trailing: Switch(
           value: value,
           onChanged: (next) {
             AppHaptics.selection();
@@ -255,7 +255,7 @@ class PushNotificationSettingsRow extends ConsumerWidget {
               child: CircularProgressIndicator(strokeWidth: 2),
             )
           : granted
-          ? Switch.adaptive(
+          ? Switch(
               value: pushState.notificationsEnabled,
               onChanged: (val) => ref
                   .read(pushNotificationControllerProvider.notifier)

@@ -71,6 +71,7 @@ class _CustomerOrdersScreenState extends ConsumerState<CustomerOrdersScreen> {
                   options: kOrderSortChoices,
                 );
                 if (selected != null && mounted) {
+                  AppHaptics.selection();
                   setState(() => _filter = _filter.copyWith(sort: selected));
                 }
               },

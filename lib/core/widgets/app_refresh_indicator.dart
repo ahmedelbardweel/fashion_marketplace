@@ -200,9 +200,8 @@ class _AppRefreshIndicatorState extends State<AppRefreshIndicator>
       from: IndicatorState.dragging,
       to: IndicatorState.armed,
     )) {
-      AppHaptics.selection();
+      AppHaptics.medium();
     } else if (change.didChange(to: IndicatorState.loading)) {
-      AppHaptics.tap();
       if (mounted && !MediaQuery.disableAnimationsOf(context)) {
         unawaited(_shimmerController.repeat());
       }
@@ -211,7 +210,6 @@ class _AppRefreshIndicatorState extends State<AppRefreshIndicator>
           from: IndicatorState.loading,
           to: IndicatorState.finalizing,
         )) {
-      AppHaptics.success();
       _shimmerController.stop();
     } else if (change.didChange(to: IndicatorState.idle) ||
         change.didChange(to: IndicatorState.canceling)) {

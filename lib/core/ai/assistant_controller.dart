@@ -1,3 +1,4 @@
+import 'package:fashion_marketplace/core/utils/app_haptics.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -160,6 +161,7 @@ class AssistantController extends ChangeNotifier {
     if (!_active(epoch)) return;
     transcript = '';
     error = null;
+    AppHaptics.medium();
     state = ConversationState.listening;
     _notify();
     try {
@@ -220,6 +222,7 @@ class AssistantController extends ChangeNotifier {
   Future<void> send(String text) async {
     final request = text.trim();
     if (!_ready || busy || _disposed || request.isEmpty) return;
+    if (state == ConversationState.listening) AppHaptics.tap();
     if (cloud == null) {
       final ar = RegExp(r'[ء-ي]').allMatches(request).length;
       final en = RegExp('[a-zA-Z]').allMatches(request).length;
@@ -891,6 +894,7 @@ class AssistantController extends ChangeNotifier {
 
   Future<void> interrupt() async {
     if (_disposed) return;
+    if (state == ConversationState.listening) AppHaptics.warning();
     ++_epoch;
     partialReply = '';
     _speechEnd?.cancel();

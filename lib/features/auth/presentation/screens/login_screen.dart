@@ -45,10 +45,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
     if (!mounted) return;
     if (outcome == LoginOutcome.needsEmailVerification) {
-      showAppSnackBar(
-        context,
-        'تم إرسال رمز التحقق إلى بريدك الإلكتروني'.tr,
-      );
+      showAppSnackBar(context, 'تم إرسال رمز التحقق إلى بريدك الإلكتروني'.tr);
       context.push(
         AppRoutes.verifyEmailPath(_emailController.text, isLogin: true),
       );
@@ -57,6 +54,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (outcome == LoginOutcome.failed) {
       final error = ref.read(authControllerProvider).errorMessage;
       showAppSnackBar(context, error ?? 'فشل تسجيل الدخول'.tr, isError: true);
+    } else {
+      AppHaptics.success();
     }
   }
 
@@ -66,7 +65,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         .read(authControllerProvider.notifier)
         .signInWithGoogle();
     if (!mounted) return;
-    if (!ok) {
+    if (ok) {
+      AppHaptics.success();
+    } else {
       final error = ref.read(authControllerProvider).errorMessage;
       showAppSnackBar(
         context,
@@ -101,9 +102,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const SizedBox(height: AppSpacing.md),
-                    const Center(
-                      child: AppLogoMark(size: AuthDesign.logoSize),
-                    ),
+                    const Center(child: AppLogoMark(size: AuthDesign.logoSize)),
                     const SizedBox(height: AppSpacing.xl),
                     Text(
                       'تسجيل الدخول'.tr,

@@ -14,9 +14,16 @@ import MediaPipeTasksVision
   private var apnsChannel: FlutterMethodChannel?
   private var apnsToken: String?
   private var savedScreenBrightness: CGFloat?
-  private var tapImpactGenerator: UIImpactFeedbackGenerator?
-  private var selectionImpactGenerator: UIImpactFeedbackGenerator?
-  private var notificationFeedbackGenerator: UINotificationFeedbackGenerator?
+  private var hapticsChannel: FlutterMethodChannel?
+  private let selectionFeedback = UISelectionFeedbackGenerator()
+  private let notificationFeedback = UINotificationFeedbackGenerator()
+  private let impacts: [UIImpactFeedbackGenerator.FeedbackStyle: UIImpactFeedbackGenerator] = [
+    .soft: UIImpactFeedbackGenerator(style: .soft),
+    .light: UIImpactFeedbackGenerator(style: .light),
+    .medium: UIImpactFeedbackGenerator(style: .medium),
+    .heavy: UIImpactFeedbackGenerator(style: .heavy),
+    .rigid: UIImpactFeedbackGenerator(style: .rigid)
+  ]
 
   override func application(
     _ application: UIApplication,
@@ -80,55 +87,51 @@ import MediaPipeTasksVision
     super.application(application, didReceiveRemoteNotification: userInfo, fetchCompletionHandler: completionHandler)
   }
 
-  private func prepareHapticGenerators() {
-    if #available(iOS 13.0, *) {
-      try? AVAudioSession.sharedInstance().setAllowHapticsAndSystemSoundsDuringRecording(true)
-      if tapImpactGenerator == nil {
-        tapImpactGenerator = UIImpactFeedbackGenerator(style: .rigid)
-      }
-      if selectionImpactGenerator == nil {
-        selectionImpactGenerator = UIImpactFeedbackGenerator(style: .light)
-      }
-    } else {
-      if tapImpactGenerator == nil {
-        tapImpactGenerator = UIImpactFeedbackGenerator(style: .medium)
-      }
-      if selectionImpactGenerator == nil {
-        selectionImpactGenerator = UIImpactFeedbackGenerator(style: .light)
-      }
+  private func triggerHaptic(_ type: String, level: String?) -> Bool {
+    guard UIApplication.shared.applicationState == .active else { return true }
+    let session = AVAudioSession.sharedInstance()
+    if session.category == .record || session.category == .playAndRecord {
+      try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
     }
-    if notificationFeedbackGenerator == nil {
-      notificationFeedbackGenerator = UINotificationFeedbackGenerator()
-    }
-    tapImpactGenerator?.prepare()
-    selectionImpactGenerator?.prepare()
-    notificationFeedbackGenerator?.prepare()
-  }
 
-  private func triggerHaptic(_ type: String) {
-    prepareHapticGenerators()
-    switch type {
-    case "selection":
-      if #available(iOS 13.0, *) {
-        selectionImpactGenerator?.impactOccurred(intensity: 0.78)
-      } else {
-        selectionImpactGenerator?.impactOccurred()
+    func impact(_ style: UIImpactFeedbackGenerator.FeedbackStyle) {
+      let adjusted: UIImpactFeedbackGenerator.FeedbackStyle
+      switch level {
+      case "light": adjusted = style == .heavy ? .medium : .light
+      case "strong": adjusted = style == .light || style == .soft ? .medium : .heavy
+      default: adjusted = style
       }
-      selectionImpactGenerator?.prepare()
-    case "success":
-      notificationFeedbackGenerator?.notificationOccurred(.success)
-      notificationFeedbackGenerator?.prepare()
-    case "error":
-      notificationFeedbackGenerator?.notificationOccurred(.error)
-      notificationFeedbackGenerator?.prepare()
-    default:
-      if #available(iOS 13.0, *) {
-        tapImpactGenerator?.impactOccurred(intensity: 0.85)
-      } else {
-        tapImpactGenerator?.impactOccurred()
-      }
-      tapImpactGenerator?.prepare()
+      impacts[adjusted]?.impactOccurred(intensity: level == "light" ? 0.6 : 1.0)
+      impacts[adjusted]?.prepare()
     }
+
+    switch type {
+    case "selection" where level == "balanced":
+      selectionFeedback.selectionChanged()
+      selectionFeedback.prepare()
+    case "selection", "soft": impact(.soft)
+    case "tap": impact(.light)
+    case "medium": impact(.medium)
+    case "heavy": impact(.heavy)
+    case "favorite": impact(.rigid)
+    case "cart", "order", "reveal":
+      impact(type == "order" ? .medium : .soft)
+      let delay = type == "reveal" ? 0.11 : (type == "order" ? 0.08 : 0.055)
+      DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+        guard UIApplication.shared.applicationState == .active else { return }
+        impact(type == "order" ? .heavy : (type == "cart" ? .rigid : .medium))
+      }
+    case "success", "warning", "error":
+      if level == "light" {
+        impact(type == "success" ? .light : .heavy)
+      } else {
+        notificationFeedback.notificationOccurred(
+          type == "success" ? .success : (type == "warning" ? .warning : .error))
+        notificationFeedback.prepare()
+      }
+    default: return false
+    }
+    return true
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
@@ -266,23 +269,15 @@ import MediaPipeTasksVision
     }
 
     if let hapticsRegistrar = engineBridge.pluginRegistry.registrar(forPlugin: "FashionHaptics") {
-      let hapticsChannel = FlutterMethodChannel(
+      hapticsChannel = FlutterMethodChannel(
         name: "fashion/haptics",
         binaryMessenger: hapticsRegistrar.messenger()
       )
-      DispatchQueue.main.async { [weak self] in
-        self?.prepareHapticGenerators()
-      }
-      hapticsChannel.setMethodCallHandler { [weak self] call, result in
-        switch call.method {
-        case "tap", "selection", "success", "error":
-          DispatchQueue.main.async {
-            self?.triggerHaptic(call.method)
-            result(true)
-          }
-        default:
-          result(FlutterMethodNotImplemented)
-        }
+      selectionFeedback.prepare()
+      impacts[.light]?.prepare()
+      hapticsChannel?.setMethodCallHandler { [weak self] call, result in
+        // Flutter's default platform task queue runs on the main thread.
+        result(self?.triggerHaptic(call.method, level: call.arguments as? String) ?? false)
       }
     }
 

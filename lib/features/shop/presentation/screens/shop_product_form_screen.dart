@@ -200,6 +200,7 @@ class _ShopProductFormScreenState extends ConsumerState<ShopProductFormScreen> {
   }
 
   void _go(int step) {
+    if (step != _step) AppHaptics.selection();
     FocusScope.of(context).unfocus();
     setState(() => _step = step);
     if (_scroll.hasClients) _scroll.jumpTo(0);
@@ -1013,6 +1014,7 @@ class _ShopProductFormScreenState extends ConsumerState<ShopProductFormScreen> {
       if (!mounted || picked.isEmpty) return;
       final remaining = (12 - _images.length).clamp(0, 12);
       if (picked.length > remaining) {
+        AppHaptics.warning();
         showAppSnackBar(context, 'يمكن إضافة 12 صورة كحد أقصى'.tr);
       }
       final drafts = picked
@@ -1020,6 +1022,7 @@ class _ShopProductFormScreenState extends ConsumerState<ShopProductFormScreen> {
           .map((v) => _ImageDraft(picked: v)..preview = v.bytes)
           .toList();
       setState(() {
+        AppHaptics.selection();
         _images.addAll(drafts);
         _dirty = true;
         _processing = true;
@@ -1492,6 +1495,7 @@ class _ShopProductFormScreenState extends ConsumerState<ShopProductFormScreen> {
                           onPressed: AppHaptics.action(
                             () => setState(() {
                               _images.remove(item);
+                              AppHaptics.selection();
                               _images.insert(0, item);
                               _dirty = true;
                             }),
@@ -1503,6 +1507,7 @@ class _ShopProductFormScreenState extends ConsumerState<ShopProductFormScreen> {
                           onPressed: AppHaptics.action(
                             () => setState(() {
                               _images.removeAt(index);
+                              AppHaptics.selection();
                               _images.insert(index - 1, item);
                               _dirty = true;
                             }),
@@ -1514,6 +1519,7 @@ class _ShopProductFormScreenState extends ConsumerState<ShopProductFormScreen> {
                           onPressed: AppHaptics.action(
                             () => setState(() {
                               _images.removeAt(index);
+                              AppHaptics.selection();
                               _images.insert(index + 1, item);
                               _dirty = true;
                             }),

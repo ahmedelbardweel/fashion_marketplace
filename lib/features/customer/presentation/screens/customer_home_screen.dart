@@ -135,6 +135,9 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
 
   Future<void> _toggleFavorite(WidgetRef ref, CustomerProduct product) async {
     final nextFav = !product.isFavorite;
+    AppHaptics.play(
+      product.isFavorite ? HapticCue.selection : HapticCue.favorite,
+    );
     syncFavoriteAcrossProductLists(ref, product, nextFav);
     try {
       await ref.read(customerRepositoryProvider).toggleFavorite(product.id);

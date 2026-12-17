@@ -9,6 +9,7 @@ import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_empty.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/app_text_field.dart';
+import '../../../../core/widgets/auto_hide_bars_scaffold.dart';
 import '../../../../core/widgets/receipt_image_viewer.dart';
 import '../../../auth/domain/models/app_user.dart';
 import '../../../shop/domain/models/shop.dart';
@@ -58,7 +59,7 @@ BadgeTone adminProductStatusTone(String status) {
   }
 }
 
-/// Customer/Shop-style greeting header for the Admin AppBar.
+/// Hero-aware Customer/Shop-style greeting header for the Admin AppBar (zero emojis).
 class AdminGreetingHeader extends StatelessWidget {
   const AdminGreetingHeader({super.key, required this.user});
 
@@ -66,6 +67,26 @@ class AdminGreetingHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final heroScope = HeroTopBarOverlayScope.maybeOf(context);
+    final overHero = heroScope?.useHeroForeground ?? false;
+    final onWhiteBar = heroScope?.useLightSurfaceForeground ?? false;
+
+    final titleColor = overHero
+        ? AppPalette.white
+        : onWhiteBar
+        ? AppPalette.ink
+        : AppBarDesign.titleColor;
+    final mutedColor = overHero
+        ? const Color(0xCCFFFFFF)
+        : onWhiteBar
+        ? AppPalette.gray500
+        : AppColors.textMuted;
+    final roleColor = overHero
+        ? AppPalette.white
+        : onWhiteBar
+        ? AppPalette.ink
+        : AppColors.primary;
+
     final fullName = user?.fullName?.trim() ?? '';
     final email = user?.email.trim() ?? '';
     final greetingName = fullName.isNotEmpty
@@ -78,13 +99,13 @@ class AdminGreetingHeader extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Text(
-          '${'مرحباً'.tr}${AppLang.isEn ? ',' : '،'} $greetingName 👋',
+          '${'مرحباً'.tr}${AppLang.isEn ? ',' : '،'} $greetingName',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontSize: 15,
             fontWeight: AppBarDesign.titleWeight,
-            color: AppBarDesign.titleColor,
+            color: titleColor,
             height: 1.15,
           ),
         ),
@@ -93,26 +114,36 @@ class AdminGreetingHeader extends StatelessWidget {
           children: [
             if (email.isNotEmpty) ...[
               Flexible(
-                child: Text(
-                  email,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: AppFont.medium,
-                    color: AppColors.textMuted,
-                    height: 1.2,
-                  ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(AppIcons.mail, size: 11.5, color: mutedColor),
+                    const SizedBox(width: 3),
+                    Flexible(
+                      child: Text(
+                        email,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: AppFont.medium,
+                          color: mutedColor,
+                          height: 1.15,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 5),
                 child: Text(
-                  '•',
+                  '·',
                   style: TextStyle(
                     fontSize: 11,
-                    color: AppColors.textMuted,
-                    height: 1.2,
+                    color: mutedColor,
+                    fontWeight: AppFont.bold,
+                    height: 1.15,
                   ),
                 ),
               ),
@@ -122,8 +153,8 @@ class AdminGreetingHeader extends StatelessWidget {
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: AppFont.bold,
-                color: AppColors.primary,
-                height: 1.2,
+                color: roleColor,
+                height: 1.15,
               ),
             ),
           ],
@@ -139,12 +170,14 @@ class AdminKpiCard extends StatelessWidget {
     super.key,
     required this.label,
     required this.value,
+    this.icon,
     this.subtitle,
     this.onTap,
   });
 
   final String label;
   final String value;
+  final IconData? icon;
   final String? subtitle;
   final VoidCallback? onTap;
 
@@ -154,14 +187,35 @@ class AdminKpiCard extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: 108),
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: SellerDesign.statCardBackground,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(CardDesign.radius),
-        border: Border.all(color: SellerDesign.statCardBorder),
+        border: Border.all(color: AppColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
+          if (icon != null) ...[
+            Row(
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceAlt,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(icon, size: 17, color: AppColors.text),
+                ),
+                const Spacer(),
+                if (onTap != null)
+                  Icon(AppIcons.forward, size: 14, color: AppColors.textMuted),
+              ],
+            ),
+            const SizedBox(height: 10),
+          ],
           Text(
             label.tr,
             maxLines: 1,
@@ -170,7 +224,7 @@ class AdminKpiCard extends StatelessWidget {
               context,
             ).textTheme.bodySmall?.copyWith(color: AppColors.textMuted),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Text(
             value,
             maxLines: 1,
@@ -284,10 +338,12 @@ class AdminEmptyState extends StatelessWidget {
     super.key,
     required this.title,
     required this.message,
+    this.icon,
   });
 
   final String title;
   final String message;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -298,13 +354,27 @@ class AdminEmptyState extends StatelessWidget {
         vertical: AppSpacing.xl,
       ),
       decoration: BoxDecoration(
-        color: SellerDesign.statCardBackground,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(CardDesign.radius),
-        border: Border.all(color: SellerDesign.statCardBorder),
+        border: Border.all(color: AppColors.border),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (icon != null) ...[
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: AppColors.surfaceAlt,
+                shape: BoxShape.circle,
+                border: Border.all(color: AppColors.border),
+              ),
+              alignment: Alignment.center,
+              child: Icon(icon, size: 22, color: AppColors.textMuted),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
           Text(
             title.tr,
             textAlign: TextAlign.center,

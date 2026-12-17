@@ -3485,7 +3485,21 @@ class AppLang {
     'بيانات المتجر والهوية': 'Store Profile & Identity',
     'التشغيل والترويج': 'Operations & Promotions',
     'إعدادات التطبيق': 'App Settings',
+    'طلبات المحلات': 'Shop Requests',
+    'الباقات': 'Plans',
+    'المناطق': 'Regions',
+    'طرق الدفع': 'Payments',
+    'الذكاء الاصطناعي والتجربة الافتراضية': 'AI & Virtual Try-On',
+    'المالية والتشغيل': 'Finance & Operations',
+    'المنصة والمحتوى': 'Platform & Content',
     'تقييمات وإعجابات المتجر': 'Store Ratings & Likes',
+    // Editorial Offline & Server Error View
+    'عذراً!': 'OOPS!',
+    'تحقق من اتصالك بشبكة الواي فاي أو بيانات الهاتف وحاول مرة أخرى.':
+        'Check your Wi-Fi or mobile data connection and try again.',
+    'حدث خلل مؤقت في الخادم، نعمل على إصلاحه. يرجى المحاولة لاحقاً.':
+        'Something went wrong with our server. We are working to fix it. Please try again later.',
+    'حاول مجدداً': 'Try Again',
     'طلبات معلّقة': 'Pending Orders',
     'طلبات مكتملة': 'Completed Orders',
     'قطع المخزون': 'Stock Units',

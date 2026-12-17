@@ -10,6 +10,7 @@ import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_empty.dart';
 import '../../../../core/widgets/app_skeleton.dart';
+import '../../../../core/widgets/auto_hide_bars_scaffold.dart';
 import '../../domain/models/decart_settings_status.dart';
 import '../providers/admin_providers.dart';
 import 'decart_settings_card.dart';
@@ -121,10 +122,30 @@ class _ChipContainer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final heroScope = HeroTopBarOverlayScope.maybeOf(context);
+    final overHero = heroScope?.useHeroForeground ?? false;
+    final onWhiteBar = heroScope?.useLightSurfaceForeground ?? false;
+
+    final resolvedBg = overHero
+        ? const Color(0x45000000)
+        : onWhiteBar
+        ? AppPalette.gray100
+        : bg;
+    final resolvedBorder = overHero
+        ? const Color(0x40FFFFFF)
+        : onWhiteBar
+        ? AppPalette.gray200
+        : border;
+    final resolvedFg = overHero
+        ? AppPalette.white
+        : onWhiteBar
+        ? AppPalette.ink
+        : fg;
+
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: bg,
+        color: resolvedBg,
         borderRadius: BorderRadius.circular(AppRadii.pill),
         child: InkWell(
           borderRadius: BorderRadius.circular(AppRadii.pill),
@@ -133,19 +154,19 @@ class _ChipContainer extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(AppRadii.pill),
-              border: Border.all(color: border),
+              border: Border.all(color: resolvedBorder),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(AppIcons.sparkles, size: 14, color: fg),
+                Icon(AppIcons.sparkles, size: 14, color: resolvedFg),
                 const SizedBox(width: 4),
                 Text(
                   label,
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: AppFont.bold,
-                    color: fg,
+                    color: resolvedFg,
                   ),
                 ),
               ],

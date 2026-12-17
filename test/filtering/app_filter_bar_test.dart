@@ -1,3 +1,5 @@
+import 'package:fashion_marketplace/core/utils/app_haptics.dart';
+import 'package:flutter/services.dart';
 import 'package:fashion_marketplace/core/filtering/filter_models.dart';
 import 'package:fashion_marketplace/core/theme/app_design.dart';
 import 'package:fashion_marketplace/core/widgets/app_filter_bar.dart';
@@ -96,9 +98,20 @@ void main() {
       expect(search, 'بليزر');
 
       // Tap quick chip, sort pill, filter trigger, tag close icon, clear all
-      await tester.tap(find.text('متوفر فقط (6)'));
+      // The count is a separate badge. One tap should emit one selection.
+      const channel = MethodChannel('fashion/haptics');
+      final calls = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        return true;
+      });
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+      AppHaptics.resetThrottle();
+      expect(find.text('6'), findsOneWidget);
+      await tester.tap(find.text('متوفر فقط'));
       await tester.pump();
       expect(quickTapped, isTrue);
+      expect(calls, ['selection']);
 
       await tester.tap(find.text('الأحدث'));
       await tester.pump();
@@ -145,7 +158,7 @@ void main() {
       );
 
       expect(find.text('Showing 3 of 12'), findsOneWidget);
-      expect(find.text('Clear all'), findsOneWidget);
+      expect(find.text('Clear All'), findsOneWidget);
       expect(find.text('Newest'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

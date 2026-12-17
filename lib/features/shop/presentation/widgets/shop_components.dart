@@ -1259,6 +1259,7 @@ Future<void> showShopOrderStatusSheet(
 
   final status = action;
   if (status == 'cancelled') {
+    AppHaptics.warning();
     final confirmed = await AppBottomSheet.show<bool>(
       context: context,
       child: AppBottomSheetScaffold(

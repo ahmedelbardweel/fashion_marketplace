@@ -488,7 +488,7 @@ class _MagneticAssistantPillLayerState
     if (widget.tuckedNotifier.value) {
       widget.tuckedNotifier.value = false;
     }
-    AppHaptics.success();
+    AppHaptics.medium();
     unawaited(
       AssistantLauncher.triggerQuickTalk(navContext, router: widget.router),
     );

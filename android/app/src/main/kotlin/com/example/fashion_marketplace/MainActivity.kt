@@ -207,7 +207,17 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fashion/haptics")
             .setMethodCallHandler { call, result ->
                 val handled = when (call.method) {
-                    "tap", "selection", "success", "error" -> triggerHaptic(call.method)
+                    "testVibration" -> {
+                        result.success(testVibration(call.arguments as? String))
+                        return@setMethodCallHandler
+                    }
+                    "openSoundSettings" -> try {
+                        startActivity(android.content.Intent(android.provider.Settings.ACTION_SOUND_SETTINGS))
+                        true
+                    } catch (_: Exception) {
+                        false
+                    }
+                    "tap", "selection", "soft", "medium", "heavy", "favorite", "success", "cart", "order", "reveal", "warning", "error" -> triggerHaptic(call.method, call.arguments as? String)
                     else -> {
                         result.notImplemented()
                         return@setMethodCallHandler
@@ -271,41 +281,88 @@ class MainActivity : FlutterActivity() {
         return if (vibrator != null && vibrator.hasVibrator()) vibrator else null
     }
 
-    private fun triggerHaptic(type: String): Boolean {
-        val vibrator = getDeviceVibrator() ?: return false
+    @Suppress("DEPRECATION")
+    private fun legacyTouchDisabled(): Boolean = android.provider.Settings.System.getInt(
+        contentResolver, android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED, 1
+    ) == 0
+
+    // Android can acknowledge a request without moving the motor. Report
+    // observable conditions only, and never promise that the pulse was felt.
+    private fun testVibration(level: String?): String = try {
+        when {
+            getDeviceVibrator() == null -> "noMotor"
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && legacyTouchDisabled() -> "disabled"
+            !triggerHaptic("preview", level) -> "failed"
+            legacyTouchDisabled() -> "checkSettings"
+            else -> "requested"
+        }
+    } catch (_: Exception) {
+        "failed"
+    }
+
+    private fun triggerHaptic(type: String, level: String?): Boolean {
         return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val effect = when (type) {
-                    "selection" -> VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK)
-                    "success" -> VibrationEffect.createPredefined(VibrationEffect.EFFECT_DOUBLE_CLICK)
-                    "error" -> VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK)
-                    else -> VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)
+            // On Android 13+ let USAGE_TOUCH apply the device's actual touch
+            // intensity. The legacy on/off flag can disagree with it.
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && legacyTouchDisabled()) {
+                return false
+            }
+
+            val vibrator = getDeviceVibrator() ?: return false
+            // Full-power starts help slower motors reach perceptible speed.
+            // Only scale the active portions, never the gaps between pulses.
+            val durationScale = when (level) {
+                "light" -> 0.65
+                "strong" -> 1.45
+                else -> 1.0
+            }
+            val amplitude = when (level) {
+                "light" -> 165
+                "strong" -> 255
+                else -> 225
+            }
+            val pattern = when (type) {
+                "preview" -> intArrayOf(70, 140, 90)
+                "soft" -> intArrayOf(22)
+                "selection" -> intArrayOf(26)
+                "medium" -> intArrayOf(40)
+                "heavy" -> intArrayOf(52)
+                "favorite" -> intArrayOf(34, 62, 25)
+                "cart" -> intArrayOf(25, 55, 38)
+                "order" -> intArrayOf(35, 85, 56)
+                "reveal" -> intArrayOf(26, 105, 48)
+                "success" -> intArrayOf(28, 72, 38)
+                "warning" -> intArrayOf(44, 85, 44)
+                "error" -> intArrayOf(36, 58, 36, 58, 36)
+                else -> intArrayOf(32)
+            }
+            val timings = LongArray(pattern.size + 1)
+            val amplitudes = IntArray(timings.size)
+            for ((i, ms) in pattern.withIndex()) {
+                if (i % 2 == 0) {
+                    timings[i + 1] = (ms * durationScale).toLong()
+                    amplitudes[i + 1] = amplitude
+                } else timings[i + 1] = ms.toLong()
+            }
+            @Suppress("DEPRECATION")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val effect = if (pattern.size == 1) {
+                    VibrationEffect.createOneShot(timings[1], amplitude)
+                } else {
+                    VibrationEffect.createWaveform(timings, amplitudes, -1)
                 }
-                vibrator.vibrate(effect)
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val effect = when (type) {
-                    "selection" -> VibrationEffect.createOneShot(10L, 110)
-                    "success" -> VibrationEffect.createWaveform(
-                        longArrayOf(0L, 14L, 42L, 18L),
-                        intArrayOf(0, 150, 0, 210),
-                        -1,
-                    )
-                    "error" -> VibrationEffect.createOneShot(26L, 220)
-                    else -> VibrationEffect.createOneShot(15L, 150)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    vibrator.vibrate(effect, android.os.VibrationAttributes.createForUsage(
+                        android.os.VibrationAttributes.USAGE_TOUCH))
+                } else {
+                    vibrator.vibrate(effect, AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).build())
                 }
-                vibrator.vibrate(effect)
             } else {
-                val duration = when (type) {
-                    "selection" -> 10L
-                    "success" -> 20L
-                    "error" -> 28L
-                    else -> 15L
-                }
-                @Suppress("DEPRECATION")
-                vibrator.vibrate(duration)
+                vibrator.vibrate(timings, -1)
             }
             true
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             false
         }
     }

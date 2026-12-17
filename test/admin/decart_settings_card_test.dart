@@ -17,7 +17,7 @@ class _Repository extends Fake implements AdminRepository {
   Completer<void>? pending;
 
   @override
-  Future<void> setDecartApiKey(String apiKey) async {
+  Future<void> addDecartApiKey({required String apiKey, String? label}) async {
     writes++;
     submittedKey = apiKey;
     if (failure != null) throw failure!;
@@ -25,7 +25,11 @@ class _Repository extends Fake implements AdminRepository {
   }
 }
 
+Finder get _keyField => find.byType(TextField).last;
+
 Future<void> _mount(WidgetTester tester, _Repository repo) async {
+  await tester.binding.setSurfaceSize(const Size(800, 1100));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -52,14 +56,14 @@ void main() {
       final repo = _Repository();
       await _mount(tester, repo);
       final key = '${prefix}12345678901234567890';
-      await tester.enterText(find.byType(TextFormField), key);
-      await tester.tap(find.text('حفظ المفتاح'));
+      await tester.enterText(_keyField, key);
+      await tester.tap(find.text('إضافة المفتاح للقائمة'));
       await tester.pumpAndSettle();
       expect(repo.writes, 1);
       expect(repo.submittedKey, key);
-      expect(find.textContaining('تم حفظ المفتاح.'), findsOneWidget);
+      expect(find.textContaining('تمت إضافة المفتاح بنجاح'), findsOneWidget);
       expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        tester.widget<TextField>(_keyField).controller!.text,
         isEmpty,
       );
     });
@@ -78,8 +82,8 @@ void main() {
       (tester) async {
         final repo = _Repository();
         await _mount(tester, repo);
-        await tester.enterText(find.byType(TextFormField), key);
-        await tester.tap(find.text('حفظ المفتاح'));
+        await tester.enterText(_keyField, key);
+        await tester.tap(find.text('إضافة المفتاح للقائمة'));
         await tester.pumpAndSettle();
         expect(repo.writes, 0);
         expect(find.textContaining('أدخل مفتاح Decart صالحاً'), findsOneWidget);
@@ -93,14 +97,14 @@ void main() {
       final repo = _Repository()..pending = Completer<void>();
       await _mount(tester, repo);
       expect(
-        tester.widget<TextField>(find.byType(TextField)).obscureText,
+        tester.widget<TextField>(_keyField).obscureText,
         isTrue,
       );
       await tester.enterText(
-        find.byType(TextFormField),
+        _keyField,
         'dct_app_12345678901234567890',
       );
-      await tester.tap(find.text('حفظ المفتاح'));
+      await tester.tap(find.text('إضافة المفتاح للقائمة'));
       await tester.pump();
       expect(repo.writes, 1);
       expect(
@@ -110,18 +114,18 @@ void main() {
       repo.pending!.complete();
       await tester.pumpAndSettle();
       expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        tester.widget<TextField>(_keyField).controller!.text,
         isEmpty,
       );
-      expect(find.textContaining('تم حفظ المفتاح.'), findsOneWidget);
+      expect(find.textContaining('تمت إضافة المفتاح بنجاح'), findsOneWidget);
     },
   );
 
   testWidgets('invalid key is not submitted', (tester) async {
     final repo = _Repository();
     await _mount(tester, repo);
-    await tester.enterText(find.byType(TextFormField), 'invalid');
-    await tester.tap(find.text('حفظ المفتاح'));
+    await tester.enterText(_keyField, 'invalid');
+    await tester.tap(find.text('إضافة المفتاح للقائمة'));
     await tester.pumpAndSettle();
     expect(repo.writes, 0);
     expect(find.textContaining('أدخل مفتاح Decart صالحاً'), findsOneWidget);
@@ -137,13 +141,13 @@ void main() {
       );
     await _mount(tester, repo);
     await tester.enterText(
-      find.byType(TextFormField),
+      _keyField,
       'dct_app_12345678901234567890',
     );
-    await tester.tap(find.text('حفظ المفتاح'));
+    await tester.tap(find.text('إضافة المفتاح للقائمة'));
     await tester.pumpAndSettle();
     expect(find.textContaining('private-server-details'), findsNothing);
-    expect(find.textContaining('تم حفظ المفتاح.'), findsNothing);
+    expect(find.textContaining('تمت إضافة المفتاح بنجاح'), findsNothing);
     expect(
       find.textContaining('هذا الإعداد متاح للأدمن النشط فقط.'),
       findsOneWidget,
@@ -152,7 +156,7 @@ void main() {
   });
 
   for (final entry in <String, String>{
-    '22023': 'تحديث قاعدة البيانات 011',
+    '22023': 'رفض السيرفر صيغة المفتاح',
     '2201B': 'خطأ في قاعدة التحقق من المفتاح على السيرفر',
     'PGRST202': 'خدمة حفظ المفتاح غير مكتملة',
     '42883': 'خدمة حفظ المفتاح غير مكتملة',
@@ -173,15 +177,15 @@ void main() {
         );
       await _mount(tester, repo);
       await tester.enterText(
-        find.byType(TextFormField),
+        _keyField,
         'dct_new-app_12345678901234567890',
       );
-      await tester.tap(find.text('حفظ المفتاح'));
+      await tester.tap(find.text('إضافة المفتاح للقائمة'));
       await tester.pumpAndSettle();
       expect(find.textContaining(entry.value), findsOneWidget);
       expect(find.textContaining('رمز الخطأ: ${entry.key}'), findsOneWidget);
       expect(find.textContaining('private-'), findsNothing);
-      expect(find.textContaining('تم حفظ المفتاح.'), findsNothing);
+      expect(find.textContaining('تمت إضافة المفتاح بنجاح'), findsNothing);
       expect(
         tester.widget<ElevatedButton>(find.byType(ElevatedButton)).onPressed,
         isNotNull,
@@ -193,8 +197,8 @@ void main() {
     const PostgrestException(message: 'private-message', code: 'private-code'):
         'رفض السيرفر حفظ المفتاح',
     const AuthException('private-auth'): 'تعذر التحقق من جلسة الدخول',
-    TimeoutException('private-timeout'): 'انتهت مهلة الحفظ',
-    http.ClientException('private-url'): 'تعذر الاتصال بالسيرفر',
+    TimeoutException('private-timeout'): 'الاتصال بطيء',
+    http.ClientException('private-url'): 'انقطع الاتصال بالإنترنت',
     StateError('private-state'): 'خطأ غير متوقع في التطبيق',
   }.entries) {
     testWidgets('${entry.key.runtimeType} does not expose error details', (
@@ -203,14 +207,14 @@ void main() {
       final repo = _Repository()..failure = entry.key;
       await _mount(tester, repo);
       await tester.enterText(
-        find.byType(TextFormField),
+        _keyField,
         'dct_new-app_12345678901234567890',
       );
-      await tester.tap(find.text('حفظ المفتاح'));
+      await tester.tap(find.text('إضافة المفتاح للقائمة'));
       await tester.pumpAndSettle();
       expect(find.textContaining(entry.value), findsOneWidget);
       expect(find.textContaining('private-'), findsNothing);
-      expect(find.textContaining('تم حفظ المفتاح.'), findsNothing);
+      expect(find.textContaining('تمت إضافة المفتاح بنجاح'), findsNothing);
     });
   }
 }

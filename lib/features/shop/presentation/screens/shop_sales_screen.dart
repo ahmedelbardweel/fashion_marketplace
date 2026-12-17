@@ -1,3 +1,4 @@
+import 'package:fashion_marketplace/core/utils/app_haptics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -399,14 +400,28 @@ class _ShopSalesScreenState extends ConsumerState<ShopSalesScreen> {
                         child: _TabPill(
                           label: '${'الطلبات'.tr} (${stmt.orders.length})',
                           selected: _selectedTab == 0,
-                          onTap: () => setState(() => _selectedTab = 0),
+                          onTap: () {
+                            if (_selectedTab == 0) {
+                              AppHaptics.silenceTap();
+                              return;
+                            }
+                            AppHaptics.selection();
+                            setState(() => _selectedTab = 0);
+                          },
                         ),
                       ),
                       Expanded(
                         child: _TabPill(
                           label: '${'التحويلات'.tr} (${stmt.payouts.length})',
                           selected: _selectedTab == 1,
-                          onTap: () => setState(() => _selectedTab = 1),
+                          onTap: () {
+                            if (_selectedTab == 1) {
+                              AppHaptics.silenceTap();
+                              return;
+                            }
+                            AppHaptics.selection();
+                            setState(() => _selectedTab = 1);
+                          },
                         ),
                       ),
                       Expanded(
@@ -414,7 +429,14 @@ class _ShopSalesScreenState extends ConsumerState<ShopSalesScreen> {
                           label:
                               '${'الاشتراكات'.tr} (${stmt.subscriptions.length})',
                           selected: _selectedTab == 2,
-                          onTap: () => setState(() => _selectedTab = 2),
+                          onTap: () {
+                            if (_selectedTab == 2) {
+                              AppHaptics.silenceTap();
+                              return;
+                            }
+                            AppHaptics.selection();
+                            setState(() => _selectedTab = 2);
+                          },
                         ),
                       ),
                     ],

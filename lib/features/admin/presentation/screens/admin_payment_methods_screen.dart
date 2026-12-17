@@ -249,7 +249,7 @@ class _AdminPaymentMethodsScreenState
                     enabled: !saving,
                   ),
                   const SizedBox(height: AppSpacing.sm),
-                  SwitchListTile.adaptive(
+                  SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(
                       'تفعيل وسيلة الدفع للعملاء'.tr,
@@ -539,7 +539,7 @@ class _AdminPaymentMethodsScreenState
                                     ],
                                   ),
                                 ),
-                                Switch.adaptive(
+                                Switch(
                                   value: method.isActive,
                                   onChanged: busy
                                       ? null

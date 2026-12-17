@@ -380,6 +380,7 @@ class _ProductArTryonScreenState extends ConsumerState<ProductArTryonScreen>
   //  Capture Snapshot & Purchase
   // ──────────────────────────────────────────────────────
   Future<void> _captureSnapshot(CustomerProduct product) async {
+    AppHaptics.medium();
     final suggestedSize = _transform.isDetected
         ? _transform.estimatedSize
         : 'M';
@@ -501,6 +502,7 @@ class _ProductArTryonScreenState extends ConsumerState<ProductArTryonScreen>
                       size: matchingVariant.size,
                       maxStock: matchingVariant.stock,
                     );
+                AppHaptics.play(HapticCue.cart);
                 showAppSnackBar(
                   context,
                   'تمت إضافة مقاس ($suggestedSize) بنجاح إلى سلتك!'.tr,

@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../theme/app_design.dart';
-import '../utils/app_haptics.dart';
 import 'notification_models.dart';
 import 'push_notification_service.dart';
 
@@ -41,7 +40,6 @@ class _InAppNotificationOverlayState extends State<InAppNotificationOverlay> {
     if (!mounted) return;
     _dismissTimer?.cancel();
     _clearTimer?.cancel();
-    AppHaptics.selection();
     setState(() {
       _activeAlert = alert;
       _visible = true;

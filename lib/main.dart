@@ -19,6 +19,7 @@ import 'core/offline/offline_sync_engine.dart';
 import 'core/performance/app_performance_profile.dart';
 import 'core/theme/app_design.dart';
 import 'core/theme/app_theme.dart';
+import 'core/utils/app_haptics.dart';
 import 'features/auth/presentation/screens/config_error_screen.dart';
 
 Future<void> main() async {
@@ -31,6 +32,7 @@ Future<void> main() async {
   // frame #1 immediately on both iOS & Android with zero launch lag.
   await Future.wait([
     AppPreferences.init(),
+    AppHaptics.init(),
     LiquidGlassWidgets.initialize(),
     SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]),
     dotenv.load(fileName: '.env').catchError((_) {}),
