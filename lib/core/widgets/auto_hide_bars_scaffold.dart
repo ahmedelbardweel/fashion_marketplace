@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
+import '../offline/network_monitor_service.dart';
 import '../theme/app_design.dart';
+import 'app_error_view.dart';
 import 'app_ui_scale.dart';
 
 enum _BarSlot { body, topBar, bottomBar }
@@ -180,10 +182,23 @@ class _AutoHideBarsScaffoldState extends State<AutoHideBarsScaffold>
   late final Listenable _layoutRepaint;
 
   bool _barsVisible = true;
+  bool _retryingService = false;
   double _downAccum = 0.0;
   double _upAccum = 0.0;
   bool _pendingOverlapFrame = false;
   ({double top, double bottom})? _queuedOverlap;
+
+  Future<void> _handleServiceRetry() async {
+    if (_retryingService) return;
+    setState(() => _retryingService = true);
+    try {
+      await NetworkMonitorService.instance.checkNow(force: true);
+    } finally {
+      if (mounted) {
+        setState(() => _retryingService = false);
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -448,167 +463,216 @@ class _AutoHideBarsScaffoldState extends State<AutoHideBarsScaffold>
           )
         : theme;
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: overlayStyle.copyWith(statusBarColor: Colors.transparent),
-      child: Theme(
-        data: effectiveTheme,
-        child: Scaffold(
-        backgroundColor: widget.backgroundColor,
-        floatingActionButton: widget.floatingActionButton,
-        bottomSheet: widget.bottomSheet,
-        body: AnimatedBuilder(
-          animation: _layoutRepaint,
-          child: bodyHost,
-          builder: (context, cachedBody) {
-            final t = _curve.value;
-            final overlap = _overlapNotifier.value;
-            final isHero = widget.extendBodyBehindTopBar;
-            final heroSolidness = isHero
-                ? (overlap.top > 1.0 ? 1.0 : 0.0)
-                : 1.0;
+    return ValueListenableBuilder<NetworkServiceState>(
+      valueListenable: NetworkMonitorService.instance.stateNotifier,
+      builder: (context, serviceState, _) {
+        final isDisconnected = serviceState != NetworkServiceState.online;
+        final activeBottomBar = widget.bottomBar;
+        final activePinnedBottom = isDisconnected ? null : widget.pinnedBottom;
+        final activeHasAnyBottom =
+            activePinnedBottom != null || activeBottomBar != null;
+        final activeIsFloatingBottom =
+            widget.floatingBottomBar &&
+            activeBottomBar != null &&
+            activePinnedBottom == null;
 
-            final heroScrolledBg = HeroTopBarOverlayScope.scrolledBackground;
-            final effectiveTopBg = isHero
-                ? heroScrolledBg.withValues(
-                    alpha: heroScrolledBg.a * heroSolidness,
-                  )
-                : widget.topBarBackgroundColor;
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: overlayStyle.copyWith(statusBarColor: Colors.transparent),
+          child: Theme(
+            data: effectiveTheme,
+            child: Scaffold(
+              backgroundColor: widget.backgroundColor,
+              floatingActionButton: isDisconnected
+                  ? null
+                  : widget.floatingActionButton,
+              bottomSheet: isDisconnected ? null : widget.bottomSheet,
+              body: AnimatedBuilder(
+                animation: _layoutRepaint,
+                child: bodyHost,
+                builder: (context, cachedBody) {
+                  final t = isDisconnected ? 1.0 : _curve.value;
+                  final overlap = _overlapNotifier.value;
+                  final isHero =
+                      !isDisconnected && widget.extendBodyBehindTopBar;
+                  final heroSolidness = isHero
+                      ? (overlap.top > 1.0 ? 1.0 : 0.0)
+                      : 1.0;
 
-            final statusBarColor = isHero
-                ? effectiveTopBg
-                : (widget.pinnedTopBar != null
-                      ? widget.topBarBackgroundColor
-                      : (Color.lerp(
-                              widget.backgroundColor,
-                              widget.topBarBackgroundColor,
-                              t,
-                            ) ??
-                            widget.backgroundColor));
-
-            Widget topOverlay = Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (topInset > 0)
-                  ColoredBox(
-                    color: statusBarColor,
-                    child: SizedBox(width: double.infinity, height: topInset),
-                  ),
-                ClipRect(
-                  child: Align(
-                    alignment: Alignment.bottomCenter,
-                    heightFactor: t,
-                    child: IgnorePointer(
-                      ignoring: t < 0.05,
-                      child: topBarWithoutStatusPadding,
-                    ),
-                  ),
-                ),
-                if (widget.pinnedTopBar != null && t < 1.0)
-                  ColoredBox(
-                    color: effectiveTopBg,
-                    child: SizedBox(
-                      width: double.infinity,
-                      height: (1.0 - t) * 6.0,
-                    ),
-                  ),
-                if (widget.pinnedTopBar != null)
-                  TopBarScrollCollapseScope(
-                    collapse: (1.0 - t).clamp(0.0, 1.0),
-                    child: widget.pinnedTopBar!,
-                  ),
-              ],
-            );
-
-            if (isHero) {
-              final scrimAlpha = 0.34 * (1.0 - heroSolidness);
-              topOverlay = HeroTopBarOverlayScope(
-                solidness: heroSolidness,
-                active: true,
-                child: DecoratedBox(
-                  decoration: scrimAlpha > 0.01
-                      ? BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              Colors.black.withValues(alpha: scrimAlpha),
-                              Colors.black.withValues(alpha: scrimAlpha * 0.45),
-                              Colors.transparent,
-                            ],
-                            stops: const [0.0, 0.62, 1.0],
-                          ),
+                  final heroScrolledBg =
+                      HeroTopBarOverlayScope.scrolledBackground;
+                  final effectiveTopBg = isHero
+                      ? heroScrolledBg.withValues(
+                          alpha: heroScrolledBg.a * heroSolidness,
                         )
-                      : const BoxDecoration(),
-                  child: topOverlay,
-                ),
-              );
-            }
+                      : widget.topBarBackgroundColor;
 
-            final Widget bottomOverlay;
-            if (!hasAnyBottom) {
-              bottomOverlay = const SizedBox.shrink();
-            } else if (isFloatingBottom) {
-              // Keep the floating bottom nav visible while scrolling: smoothly
-              // morphs into a compact icon-only bar docked near the bottom edge
-              // instead of disappearing completely.
-              bottomOverlay = BottomNavScrollCollapseScope(
-                expansion: t,
-                child: widget.bottomBar!,
-              );
-            } else {
-              bottomOverlay = Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (widget.pinnedBottom != null) widget.pinnedBottom!,
-                  if (widget.bottomBar != null)
-                    ClipRect(
-                      child: Align(
-                        alignment: Alignment.topCenter,
-                        heightFactor: t,
-                        child: IgnorePointer(
-                          ignoring: t < 0.05,
-                          child: widget.bottomBar!,
+                  final statusBarColor = isHero
+                      ? effectiveTopBg
+                      : (widget.pinnedTopBar != null
+                            ? widget.topBarBackgroundColor
+                            : (Color.lerp(
+                                    widget.backgroundColor,
+                                    widget.topBarBackgroundColor,
+                                    t,
+                                  ) ??
+                                  widget.backgroundColor));
+
+                  Widget topOverlay = Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (topInset > 0)
+                        ColoredBox(
+                          color: statusBarColor,
+                          child: SizedBox(
+                            width: double.infinity,
+                            height: topInset,
+                          ),
+                        ),
+                      ClipRect(
+                        child: Align(
+                          alignment: Alignment.bottomCenter,
+                          heightFactor: t,
+                          child: IgnorePointer(
+                            ignoring: t < 0.05,
+                            child: topBarWithoutStatusPadding,
+                          ),
                         ),
                       ),
+                      if (widget.pinnedTopBar != null && t < 1.0)
+                        ColoredBox(
+                          color: effectiveTopBg,
+                          child: SizedBox(
+                            width: double.infinity,
+                            height: (1.0 - t) * 6.0,
+                          ),
+                        ),
+                      if (widget.pinnedTopBar != null)
+                        TopBarScrollCollapseScope(
+                          collapse: (1.0 - t).clamp(0.0, 1.0),
+                          child: widget.pinnedTopBar!,
+                        ),
+                    ],
+                  );
+
+                  if (isHero) {
+                    final scrimAlpha = 0.34 * (1.0 - heroSolidness);
+                    topOverlay = HeroTopBarOverlayScope(
+                      solidness: heroSolidness,
+                      active: true,
+                      child: DecoratedBox(
+                        decoration: scrimAlpha > 0.01
+                            ? BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    Colors.black.withValues(alpha: scrimAlpha),
+                                    Colors.black.withValues(
+                                      alpha: scrimAlpha * 0.45,
+                                    ),
+                                    Colors.transparent,
+                                  ],
+                                  stops: const [0.0, 0.62, 1.0],
+                                ),
+                              )
+                            : const BoxDecoration(),
+                        child: topOverlay,
+                      ),
+                    );
+                  }
+
+                  final Widget bottomOverlay;
+                  if (!activeHasAnyBottom) {
+                    bottomOverlay = const SizedBox.shrink();
+                  } else if (activeIsFloatingBottom) {
+                    bottomOverlay = BottomNavScrollCollapseScope(
+                      expansion: t,
+                      child: activeBottomBar,
+                    );
+                  } else {
+                    bottomOverlay = Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ?activePinnedBottom,
+                        if (activeBottomBar != null)
+                          ClipRect(
+                            child: Align(
+                              alignment: Alignment.topCenter,
+                              heightFactor: t,
+                              child: IgnorePointer(
+                                ignoring: t < 0.05,
+                                child: activeBottomBar,
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  }
+
+                  final dynamicOverlayStyle = isHero
+                      ? (heroSolidness < 0.45
+                            ? SystemUiOverlayStyle.light
+                            : overlayStyle)
+                      : overlayStyle;
+
+                  final Widget activeBody = isDisconnected
+                      ? ColoredBox(
+                          color: widget.backgroundColor,
+                          child: Padding(
+                            padding: EdgeInsets.only(
+                              bottom: activeIsFloatingBottom
+                                  ? (bottomInset + floatingNavVirtualHeight)
+                                  : 0,
+                            ),
+                            child: Center(
+                              child: SingleChildScrollView(
+                                physics: const NeverScrollableScrollPhysics(),
+                                child: AppErrorView(
+                                  kind:
+                                      serviceState ==
+                                          NetworkServiceState.serverError
+                                      ? AppErrorKind.server
+                                      : AppErrorKind.offline,
+                                  isRetrying: _retryingService,
+                                  onRetry: _handleServiceRetry,
+                                ),
+                              ),
+                            ),
+                          ),
+                        )
+                      : cachedBody!;
+
+                  return AnnotatedRegion<SystemUiOverlayStyle>(
+                    value: dynamicOverlayStyle.copyWith(
+                      statusBarColor: Colors.transparent,
                     ),
-                ],
-              );
-            }
-
-            final dynamicOverlayStyle = isHero
-                ? (heroSolidness < 0.45
-                      ? SystemUiOverlayStyle.light
-                      : overlayStyle)
-                : overlayStyle;
-
-            return AnnotatedRegion<SystemUiOverlayStyle>(
-              value: dynamicOverlayStyle.copyWith(
-                statusBarColor: Colors.transparent,
+                    child: CustomMultiChildLayout(
+                      delegate: _AutoHideBarsLayoutDelegate(
+                        topInset: topInset,
+                        topOverlap: isDisconnected
+                            ? 0.0
+                            : (widget.extendBodyUnderTopCorners
+                                  ? AppBarDesign.bottomRadius
+                                  : overlap.top),
+                        bottomOverlap: isDisconnected ? 0.0 : overlap.bottom,
+                        topCornerMax: AppBarDesign.bottomRadius,
+                        bottomCornerMax: BottomNavDesign.topRadius,
+                        floatingBottomBar: activeIsFloatingBottom,
+                        extendBodyBehindTopBar: isHero,
+                      ),
+                      children: [
+                        LayoutId(id: _BarSlot.body, child: activeBody),
+                        LayoutId(id: _BarSlot.topBar, child: topOverlay),
+                        LayoutId(id: _BarSlot.bottomBar, child: bottomOverlay),
+                      ],
+                    ),
+                  );
+                },
               ),
-              child: CustomMultiChildLayout(
-                delegate: _AutoHideBarsLayoutDelegate(
-                  topInset: topInset,
-                  topOverlap: widget.extendBodyUnderTopCorners
-                      ? AppBarDesign.bottomRadius
-                      : overlap.top,
-                  bottomOverlap: overlap.bottom,
-                  topCornerMax: AppBarDesign.bottomRadius,
-                  bottomCornerMax: BottomNavDesign.topRadius,
-                  floatingBottomBar: isFloatingBottom,
-                  extendBodyBehindTopBar: isHero,
-                ),
-                children: [
-                  // Painted first (underneath top & bottom bars)
-                  LayoutId(id: _BarSlot.body, child: cachedBody!),
-                  LayoutId(id: _BarSlot.topBar, child: topOverlay),
-                  LayoutId(id: _BarSlot.bottomBar, child: bottomOverlay),
-                ],
-              ),
-            );
-          },
-        ),
-        ),
-      ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

@@ -1,4 +1,3 @@
-import 'package:fashion_marketplace/core/widgets/haptic_settings_row.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -1335,7 +1334,6 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
                     const Divider(height: 1),
                     const PushNotificationSettingsRow(),
                     const Divider(height: 1),
-                    const HapticSettingsRow(),
                   ],
                 ),
               ),

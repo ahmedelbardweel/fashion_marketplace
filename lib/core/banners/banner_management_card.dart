@@ -9,13 +9,16 @@ import '../widgets/promo_banner_carousel.dart';
 import 'banner_style_config.dart';
 
 /// Shared monochrome action sheet for managing a single banner
-/// (customize/edit, pause/activate, or delete).
+/// (approve/reject for Admin, customize/edit, pause/activate, or delete).
 Future<void> showBannerManagementActionsSheet({
   required BuildContext context,
   required AdminBanner banner,
   required VoidCallback onEdit,
   required ValueChanged<bool> onToggleActive,
   VoidCallback? onDelete,
+  VoidCallback? onApprove,
+  VoidCallback? onReject,
+  bool allowToggleActive = true,
   String? originLabel,
   bool showSortOrder = false,
 }) async {
@@ -32,18 +35,28 @@ Future<void> showBannerManagementActionsSheet({
 
   final now = DateTime.now();
   final isScheduledFuture =
+      banner.isApproved &&
       banner.isActive &&
       banner.startsAt != null &&
       now.isBefore(banner.startsAt!);
-  final isExpired = banner.endsAt != null && now.isAfter(banner.endsAt!);
-  final statusLabel = !banner.isActive
+  final isExpired =
+      banner.isApproved && banner.endsAt != null && now.isAfter(banner.endsAt!);
+  final statusLabel = banner.isPendingApproval
+      ? 'قيد مراجعة الإدارة'.tr
+      : banner.isRejected
+      ? 'مرفوض من الإدارة'.tr
+      : !banner.isActive
       ? 'متوقف'.tr
       : isExpired
       ? 'منتهي'.tr
       : isScheduledFuture
       ? 'مجدول'.tr
       : 'نشط'.tr;
-  final statusDotColor = !banner.isActive || isExpired
+  final statusDotColor = banner.isPendingApproval
+      ? AppColors.warning
+      : banner.isRejected
+      ? AppColors.error
+      : !banner.isActive || isExpired
       ? AppColors.textMuted
       : isScheduledFuture
       ? AppColors.warning
@@ -52,6 +65,8 @@ Future<void> showBannerManagementActionsSheet({
   final hasCustomTarget =
       banner.targetType != BannerTargetType.defaultAction;
   final hasAudienceFilter = banner.audienceStyle != BannerAudienceStyle.all;
+  final showToggleRow = allowToggleActive && banner.isApproved;
+  final hasReviewActions = onApprove != null || onReject != null;
 
   await AppBottomSheet.show<void>(
     context: context,
@@ -83,6 +98,54 @@ Future<void> showBannerManagementActionsSheet({
                 _MetaPill(label: '#${banner.sortOrder}'),
             ],
           ),
+          if (banner.isPendingApproval || banner.isRejected) ...[
+            const SizedBox(height: AppSpacing.sm),
+            _ApprovalStatusNote(
+              isRejected: banner.isRejected,
+              isAdminReviewer: onApprove != null,
+              rejectionReason: banner.rejectionReason,
+            ),
+          ],
+          if (hasReviewActions) ...[
+            const SizedBox(height: AppSpacing.md),
+            Container(
+              decoration: BoxDecoration(
+                color: AppColors.surfaceAlt,
+                borderRadius: BorderRadius.circular(AppRadii.lg),
+                border: Border.all(color: AppColors.border),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (onApprove != null)
+                    _BannerActionRow(
+                      icon: AppIcons.checkCircle,
+                      title: 'موافقة ونشر البنر'.tr,
+                      subtitle: 'اعتماد البنر وإظهاره فوراً للعملاء'.tr,
+                      positive: true,
+                      onTap: () {
+                        Navigator.of(context).pop();
+                        onApprove();
+                      },
+                    ),
+                  if (onApprove != null && onReject != null)
+                    Divider(height: 1, thickness: 1, color: AppColors.border),
+                  if (onReject != null)
+                    _BannerActionRow(
+                      icon: IconsaxPlusLinear.close_circle,
+                      title: 'رفض البنر'.tr,
+                      subtitle: 'إيقاف البنر وإبلاغ المتجر بالسبب'.tr,
+                      destructive: true,
+                      onTap: () {
+                        Navigator.of(context).pop();
+                        onReject();
+                      },
+                    ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: AppSpacing.md),
           Container(
             decoration: BoxDecoration(
@@ -103,20 +166,22 @@ Future<void> showBannerManagementActionsSheet({
                     onEdit();
                   },
                 ),
-                Divider(height: 1, thickness: 1, color: AppColors.border),
-                _BannerActionRow(
-                  icon: banner.isActive ? AppIcons.eyeOff : AppIcons.eye,
-                  title: banner.isActive
-                      ? 'إيقاف البنر مؤقتاً'.tr
-                      : 'تفعيل البنر'.tr,
-                  subtitle: banner.isActive
-                      ? 'إخفاء البنر مؤقتاً من واجهة العملاء'.tr
-                      : 'إظهار البنر مجدداً في واجهة العملاء'.tr,
-                  onTap: () {
-                    Navigator.of(context).pop();
-                    onToggleActive(!banner.isActive);
-                  },
-                ),
+                if (showToggleRow) ...[
+                  Divider(height: 1, thickness: 1, color: AppColors.border),
+                  _BannerActionRow(
+                    icon: banner.isActive ? AppIcons.eyeOff : AppIcons.eye,
+                    title: banner.isActive
+                        ? 'إيقاف البنر مؤقتاً'.tr
+                        : 'تفعيل البنر'.tr,
+                    subtitle: banner.isActive
+                        ? 'إخفاء البنر مؤقتاً من واجهة العملاء'.tr
+                        : 'إظهار البنر مجدداً في واجهة العملاء'.tr,
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      onToggleActive(!banner.isActive);
+                    },
+                  ),
+                ],
                 if (onDelete != null) ...[
                   Divider(height: 1, thickness: 1, color: AppColors.border),
                   _BannerActionRow(
@@ -139,6 +204,63 @@ Future<void> showBannerManagementActionsSheet({
   );
 }
 
+class _ApprovalStatusNote extends StatelessWidget {
+  const _ApprovalStatusNote({
+    required this.isRejected,
+    required this.isAdminReviewer,
+    this.rejectionReason,
+  });
+
+  final bool isRejected;
+  final bool isAdminReviewer;
+  final String? rejectionReason;
+
+  @override
+  Widget build(BuildContext context) {
+    final accentColor = isRejected ? AppColors.error : AppColors.warning;
+    final cleanReason = rejectionReason?.trim();
+    final message = isRejected
+        ? (cleanReason != null && cleanReason.isNotEmpty)
+              ? '${'سبب الرفض'.tr}: $cleanReason'
+              : 'لم تتم الموافقة على هذا البنر. يمكنك تعديله وإعادة إرساله للمراجعة.'
+                    .tr
+        : isAdminReviewer
+        ? 'بنر متجر بانتظار موافقة الإدارة قبل ظهوره للعملاء.'.tr
+        : 'هذا البنر قيد المراجعة — سيظهر للعملاء فور موافقة الإدارة.'.tr;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: accentColor.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        border: Border.all(color: accentColor.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            isRejected ? AppIcons.error : AppIcons.shieldTick,
+            size: 16,
+            color: accentColor,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: AppFont.medium,
+                color: AppColors.text,
+                height: 1.35,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _BannerActionRow extends StatelessWidget {
   const _BannerActionRow({
     required this.icon,
@@ -146,6 +268,7 @@ class _BannerActionRow extends StatelessWidget {
     required this.subtitle,
     required this.onTap,
     this.destructive = false,
+    this.positive = false,
   });
 
   final IconData icon;
@@ -153,15 +276,24 @@ class _BannerActionRow extends StatelessWidget {
   final String subtitle;
   final VoidCallback onTap;
   final bool destructive;
+  final bool positive;
 
   @override
   Widget build(BuildContext context) {
-    final fgColor = destructive ? AppColors.error : AppColors.text;
+    final fgColor = destructive
+        ? AppColors.error
+        : positive
+        ? AppColors.success
+        : AppColors.text;
     final badgeBg = destructive
         ? AppColors.error.withValues(alpha: 0.12)
+        : positive
+        ? AppColors.success.withValues(alpha: 0.12)
         : AppColors.surface;
     final badgeBorder = destructive
         ? AppColors.error.withValues(alpha: 0.25)
+        : positive
+        ? AppColors.success.withValues(alpha: 0.25)
         : AppColors.border;
 
     return Material(
@@ -271,7 +403,8 @@ class BannerManagementCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isSkeleton = AppSkeleton.isActive(context);
-    final isInactive = !isSkeleton && !banner.isActive;
+    final isInactive =
+        !isSkeleton && (!banner.isActive || !banner.isApproved);
 
     return Opacity(
       opacity: isInactive ? 0.58 : 1.0,

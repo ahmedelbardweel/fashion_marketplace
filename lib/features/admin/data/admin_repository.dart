@@ -1137,6 +1137,27 @@ class AdminRepository {
     await _localDb.deleteBanner(id);
   }
 
+  Future<AdminBanner> reviewBanner({
+    required String id,
+    required BannerApprovalStatus status,
+    String? rejectionReason,
+  }) async {
+    final cleanReason = rejectionReason?.trim();
+    final data = await _client.rpc(
+      'admin_review_banner',
+      params: {
+        'p_id': id,
+        'p_status': status.key,
+        'p_rejection_reason': (cleanReason == null || cleanReason.isEmpty)
+            ? null
+            : cleanReason,
+      },
+    );
+    final updated = AdminBanner.fromMap(asStringMap(data));
+    await _localDb.saveBanners([updated]);
+    return updated;
+  }
+
   Future<List<AdminNotification>> fetchNotifications() async {
     return retryCatalogRead(() async {
       final readFallback = ReadFallback();

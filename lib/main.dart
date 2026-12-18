@@ -19,7 +19,6 @@ import 'core/offline/offline_sync_engine.dart';
 import 'core/performance/app_performance_profile.dart';
 import 'core/theme/app_design.dart';
 import 'core/theme/app_theme.dart';
-import 'core/utils/app_haptics.dart';
 import 'features/auth/presentation/screens/config_error_screen.dart';
 
 Future<void> main() async {
@@ -28,14 +27,17 @@ Future<void> main() async {
   // adaptive low-end device governor so budget devices stay smooth & OOM-free.
   AppPerformanceProfile.instance.initialize();
 
-  // Run only the tiny local prerequisites in parallel so Flutter renders
+  // Run all local startup prerequisites in parallel so Flutter renders
   // frame #1 immediately on both iOS & Android with zero launch lag.
+  late final bool hasInterface;
   await Future.wait([
     AppPreferences.init(),
-    AppHaptics.init(),
     LiquidGlassWidgets.initialize(),
     SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]),
     dotenv.load(fileName: '.env').catchError((_) {}),
+    NetworkMonitorService.instance.hasNetworkInterface().then(
+      (ok) => hasInterface = ok,
+    ),
   ]);
 
   final isDark = AppColors.isDark;
@@ -56,10 +58,6 @@ Future<void> main() async {
     if (!dotenv.isInitialized) {
       await dotenv.load(fileName: '.env');
     }
-    // Fail fast on cold start if network interfaces are OFF so Supabase auth
-    // initialization never stalls before SplashScreen renders.
-    final hasInterface =
-        await NetworkMonitorService.instance.hasNetworkInterface();
     if (!hasInterface) {
       NetworkMonitorService.instance.reportNetworkFailure();
     }

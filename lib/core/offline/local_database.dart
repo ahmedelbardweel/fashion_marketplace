@@ -60,7 +60,7 @@ class LocalDatabase {
   static final LocalDatabase instance = LocalDatabase._();
 
   static const String _dbFileName = 'shopy_offline_vault_v1.db';
-  static const int _dbVersion = 3;
+  static const int _dbVersion = 4;
 
   /// Hard upper bound for cached published catalog products stored offline so
   /// SQLite size, memory, and disk image cache stay lightweight.
@@ -137,6 +137,8 @@ class LocalDatabase {
         shop_id TEXT,
         is_auto_offer INTEGER NOT NULL DEFAULT 0,
         cta_label TEXT,
+        approval_status TEXT NOT NULL DEFAULT 'approved',
+        rejection_reason TEXT,
         created_at TEXT
       )
     ''');
@@ -428,6 +430,18 @@ class LocalDatabase {
         }
       }
     }
+    if (oldVersion < 4) {
+      for (final sql in const [
+        "ALTER TABLE banners ADD COLUMN approval_status TEXT NOT NULL DEFAULT 'approved'",
+        'ALTER TABLE banners ADD COLUMN rejection_reason TEXT',
+      ]) {
+        try {
+          await db.execute(sql);
+        } catch (_) {
+          // Column already exists
+        }
+      }
+    }
   }
 
   // ===========================================================================
@@ -628,6 +642,8 @@ class LocalDatabase {
             'shop_id': b.shopId,
             'is_auto_offer': b.isAutoOffer ? 1 : 0,
             'cta_label': b.ctaLabel,
+            'approval_status': b.approvalStatus.key,
+            'rejection_reason': b.rejectionReason,
             'created_at': DateTime.now().toIso8601String(),
           },
           conflictAlgorithm: ConflictAlgorithm.replace,
@@ -646,7 +662,9 @@ class LocalDatabase {
 
     final rows = await db.query(
       'banners',
-      where: activeOnly ? 'is_active = 1' : null,
+      where: activeOnly
+          ? "is_active = 1 AND approval_status = 'approved'"
+          : null,
       orderBy: 'sort_order ASC',
     );
     return rows.map(_mapBannerRow).toList();
@@ -676,6 +694,10 @@ class LocalDatabase {
       shopId: r['shop_id']?.toString(),
       isAutoOffer: (r['is_auto_offer'] as int? ?? 0) == 1,
       ctaLabel: r['cta_label']?.toString(),
+      approvalStatus: BannerApprovalStatus.fromKey(
+        r['approval_status']?.toString(),
+      ),
+      rejectionReason: r['rejection_reason']?.toString(),
     );
   }
 

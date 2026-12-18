@@ -13,6 +13,7 @@ import '../../../auth/domain/models/user_role.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../customer/presentation/providers/customer_providers.dart';
 import '../../../shop/domain/models/shop.dart';
+import '../../../shop/presentation/providers/shop_catalog_providers.dart';
 import '../../../shop/presentation/providers/shop_providers.dart';
 import '../../../shop/domain/models/shop_product.dart';
 import '../../data/admin_repository.dart';
@@ -614,6 +615,25 @@ class AdminActionController extends StateNotifier<AsyncValue<void>> {
       await _repo.deleteBanner(id);
       _ref.invalidate(adminBannersProvider);
       _ref.invalidate(customerBannersProvider);
+      _ref.invalidate(shopBannersProvider);
+      _ref.invalidate(adminStatsProvider);
+    });
+  }
+
+  Future<bool> reviewBanner({
+    required String id,
+    required BannerApprovalStatus status,
+    String? rejectionReason,
+  }) {
+    return _run(() async {
+      await _repo.reviewBanner(
+        id: id,
+        status: status,
+        rejectionReason: rejectionReason,
+      );
+      _ref.invalidate(adminBannersProvider);
+      _ref.invalidate(customerBannersProvider);
+      _ref.invalidate(shopBannersProvider);
       _ref.invalidate(adminStatsProvider);
     });
   }

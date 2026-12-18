@@ -7,6 +7,7 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.app.ActivityManager
+import android.app.UiModeManager
 import android.os.PowerManager
 import android.media.ToneGenerator
 import android.os.Build
@@ -14,6 +15,8 @@ import android.os.Bundle
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.view.View
+import android.view.ViewTreeObserver
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -29,6 +32,8 @@ class MainActivity : FlutterActivity() {
     private var soundExecutor: ExecutorService? = null
     private var assistantPlayer: MediaPlayer? = null
     private var assistantPlayResult: MethodChannel.Result? = null
+    @Volatile
+    private var keepNativeSplash = true
 
     private fun stopAssistantAudio(completed: Boolean) {
         val player = assistantPlayer
@@ -80,6 +85,33 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Hold Android 12+ native INSHOW shimmer splash cleanly until Flutter
+        // finishes restoring the session and builds the first real route
+        // (zero second Flutter splash!), with a hard 2.5s safety release.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            splashScreen.setOnExitAnimationListener { splashScreenView ->
+                splashScreenView.remove()
+            }
+            val contentView = findViewById<View>(android.R.id.content)
+            contentView?.viewTreeObserver?.addOnPreDrawListener(
+                object : ViewTreeObserver.OnPreDrawListener {
+                    override fun onPreDraw(): Boolean {
+                        if (!keepNativeSplash) {
+                            contentView.viewTreeObserver.removeOnPreDrawListener(this)
+                            return true
+                        }
+                        return false
+                    }
+                }
+            )
+            contentView?.postDelayed({
+                if (keepNativeSplash) {
+                    keepNativeSplash = false
+                    contentView.invalidate()
+                }
+            }, 2500L)
+        }
 
         // Allow drawing into camera cutout area on devices with notches/hole punch
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -207,17 +239,7 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fashion/haptics")
             .setMethodCallHandler { call, result ->
                 val handled = when (call.method) {
-                    "testVibration" -> {
-                        result.success(testVibration(call.arguments as? String))
-                        return@setMethodCallHandler
-                    }
-                    "openSoundSettings" -> try {
-                        startActivity(android.content.Intent(android.provider.Settings.ACTION_SOUND_SETTINGS))
-                        true
-                    } catch (_: Exception) {
-                        false
-                    }
-                    "tap", "selection", "soft", "medium", "heavy", "favorite", "success", "cart", "order", "reveal", "warning", "error" -> triggerHaptic(call.method, call.arguments as? String)
+                    "tap", "selection", "soft", "medium", "heavy", "favorite", "success", "cart", "order", "reveal", "warning", "error" -> triggerHaptic(call.method)
                     else -> {
                         result.notImplemented()
                         return@setMethodCallHandler
@@ -268,6 +290,34 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fashion/app_theme")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "setNightMode" -> {
+                        val mode = call.argument<String>("mode") ?: "light"
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            try {
+                                val uiModeManager =
+                                    getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+                                val target = when (mode) {
+                                    "dark" -> UiModeManager.MODE_NIGHT_YES
+                                    "system" -> UiModeManager.MODE_NIGHT_AUTO
+                                    else -> UiModeManager.MODE_NIGHT_NO
+                                }
+                                uiModeManager?.setApplicationNightMode(target)
+                            } catch (_: Throwable) {}
+                        }
+                        result.success(true)
+                    }
+                    "releaseSplash" -> {
+                        keepNativeSplash = false
+                        findViewById<View>(android.R.id.content)?.invalidate()
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
     }
 
     private fun getDeviceVibrator(): Vibrator? {
@@ -286,61 +336,38 @@ class MainActivity : FlutterActivity() {
         contentResolver, android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED, 1
     ) == 0
 
-    // Android can acknowledge a request without moving the motor. Report
-    // observable conditions only, and never promise that the pulse was felt.
-    private fun testVibration(level: String?): String = try {
-        when {
-            getDeviceVibrator() == null -> "noMotor"
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && legacyTouchDisabled() -> "disabled"
-            !triggerHaptic("preview", level) -> "failed"
-            legacyTouchDisabled() -> "checkSettings"
-            else -> "requested"
-        }
-    } catch (_: Exception) {
-        "failed"
-    }
-
-    private fun triggerHaptic(type: String, level: String?): Boolean {
+    private fun triggerHaptic(type: String): Boolean {
         return try {
             // On Android 13+ let USAGE_TOUCH apply the device's actual touch
             // intensity. The legacy on/off flag can disagree with it.
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && legacyTouchDisabled()) {
-                return false
+                return true // Respect the system switch without a second request.
             }
 
             val vibrator = getDeviceVibrator() ?: return false
-            // Full-power starts help slower motors reach perceptible speed.
-            // Only scale the active portions, never the gaps between pulses.
-            val durationScale = when (level) {
-                "light" -> 0.65
-                "strong" -> 1.45
-                else -> 1.0
-            }
-            val amplitude = when (level) {
-                "light" -> 165
-                "strong" -> 255
-                else -> 225
-            }
+            // Pulse and pause lengths in milliseconds. Longer pulses let
+            // slower motors reach full strength even without amplitude control.
             val pattern = when (type) {
-                "preview" -> intArrayOf(70, 140, 90)
-                "soft" -> intArrayOf(22)
-                "selection" -> intArrayOf(26)
-                "medium" -> intArrayOf(40)
-                "heavy" -> intArrayOf(52)
-                "favorite" -> intArrayOf(34, 62, 25)
-                "cart" -> intArrayOf(25, 55, 38)
-                "order" -> intArrayOf(35, 85, 56)
-                "reveal" -> intArrayOf(26, 105, 48)
-                "success" -> intArrayOf(28, 72, 38)
-                "warning" -> intArrayOf(44, 85, 44)
-                "error" -> intArrayOf(36, 58, 36, 58, 36)
-                else -> intArrayOf(32)
+                "soft" -> intArrayOf(44)
+                "selection" -> intArrayOf(52)
+                "medium" -> intArrayOf(80)
+                "heavy" -> intArrayOf(100)
+                "favorite" -> intArrayOf(68, 75, 50)
+                "cart" -> intArrayOf(50, 70, 76)
+                "order" -> intArrayOf(70, 95, 105)
+                "reveal" -> intArrayOf(52, 115, 96)
+                "success" -> intArrayOf(56, 78, 76)
+                "warning" -> intArrayOf(88, 95, 88)
+                "error" -> intArrayOf(65, 65, 65, 65, 65)
+                else -> intArrayOf(64)
             }
+            val amplitude = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                vibrator.hasAmplitudeControl()) 255 else -1
             val timings = LongArray(pattern.size + 1)
             val amplitudes = IntArray(timings.size)
             for ((i, ms) in pattern.withIndex()) {
                 if (i % 2 == 0) {
-                    timings[i + 1] = (ms * durationScale).toLong()
+                    timings[i + 1] = ms.toLong()
                     amplitudes[i + 1] = amplitude
                 } else timings[i + 1] = ms.toLong()
             }
@@ -460,6 +487,8 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fashion/haptics")
             .setMethodCallHandler(null)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fashion/assistant_audio")
+            .setMethodCallHandler(null)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fashion/app_theme")
             .setMethodCallHandler(null)
         stopAssistantAudio(false)
         viduLiveRtc?.dispose()

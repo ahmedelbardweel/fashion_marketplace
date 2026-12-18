@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,6 +14,9 @@ class AppPreferences {
   AppPreferences._();
 
   static const _themeKey = 'app_theme_mode';
+  static const MethodChannel _nativeThemeChannel = MethodChannel(
+    'fashion/app_theme',
+  );
   static const _brandStyleKey = 'app_brand_style';
   static const _localeKey = 'app_locale_code';
   static const _readNotificationsKey = 'app_read_notification_ids';
@@ -59,9 +63,19 @@ class AppPreferences {
 
       initialOnboardingCompleted =
           _prefs?.getBool(_onboardingCompletedKey) ?? false;
+      unawaited(_syncNativeSplashTheme(initialThemeMode));
     } catch (_) {
       // Fallback to defaults if storage is unavailable
     }
+  }
+
+  static Future<void> _syncNativeSplashTheme(ThemeMode mode) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _nativeThemeChannel.invokeMethod<void>('setNightMode', {
+        'mode': mode == ThemeMode.dark ? 'dark' : 'light',
+      });
+    } catch (_) {}
   }
 
   static Future<void> setThemeMode(ThemeMode mode) async {
@@ -70,6 +84,7 @@ class AppPreferences {
       _themeKey,
       mode == ThemeMode.dark ? 'dark' : 'light',
     );
+    unawaited(_syncNativeSplashTheme(mode));
   }
 
   static Future<void> setBrandStyle(AppBrandStyle style) async {

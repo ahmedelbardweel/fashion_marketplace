@@ -394,6 +394,28 @@ class AdminOrder {
   }
 }
 
+enum BannerApprovalStatus {
+  pending('pending', 'قيد مراجعة الإدارة'),
+  approved('approved', 'معتمد'),
+  rejected('rejected', 'مرفوض');
+
+  const BannerApprovalStatus(this.key, this.labelAr);
+
+  final String key;
+  final String labelAr;
+
+  static BannerApprovalStatus fromKey(String? raw) {
+    switch (raw?.trim().toLowerCase()) {
+      case 'pending':
+        return BannerApprovalStatus.pending;
+      case 'rejected':
+        return BannerApprovalStatus.rejected;
+      default:
+        return BannerApprovalStatus.approved;
+    }
+  }
+}
+
 class AdminBanner {
   const AdminBanner({
     required this.id,
@@ -414,6 +436,8 @@ class AdminBanner {
     this.audienceStyle = BannerAudienceStyle.all,
     this.startsAt,
     this.endsAt,
+    this.approvalStatus = BannerApprovalStatus.approved,
+    this.rejectionReason,
   });
 
   final String id;
@@ -434,6 +458,8 @@ class AdminBanner {
   final BannerAudienceStyle audienceStyle;
   final DateTime? startsAt;
   final DateTime? endsAt;
+  final BannerApprovalStatus approvalStatus;
+  final String? rejectionReason;
 
   String get localizedTitle =>
       AutoTranslateService.localizedText(ar: title, en: titleEn);
@@ -452,6 +478,10 @@ class AdminBanner {
 
   bool get isShopBanner => shopId != null && shopId!.trim().isNotEmpty;
 
+  bool get isPendingApproval => approvalStatus == BannerApprovalStatus.pending;
+  bool get isApproved => approvalStatus == BannerApprovalStatus.approved;
+  bool get isRejected => approvalStatus == BannerApprovalStatus.rejected;
+
   bool get hasSchedule => startsAt != null || endsAt != null;
 
   bool isWithinSchedule({DateTime? now}) {
@@ -465,7 +495,7 @@ class AdminBanner {
     required AppBrandStyle currentBrandStyle,
     DateTime? now,
   }) {
-    if (!isActive) return false;
+    if (!isActive || !isApproved) return false;
     if (!isWithinSchedule(now: now)) return false;
     return audienceStyle.matches(currentBrandStyle);
   }
@@ -478,6 +508,8 @@ class AdminBanner {
       }
       return null;
     }
+
+    final rawRejection = (map['rejection_reason'] as String?)?.trim();
 
     return AdminBanner(
       id: map['id'] as String,
@@ -502,6 +534,12 @@ class AdminBanner {
       ),
       startsAt: parseDt(map['starts_at']),
       endsAt: parseDt(map['ends_at']),
+      approvalStatus: BannerApprovalStatus.fromKey(
+        map['approval_status'] as String?,
+      ),
+      rejectionReason: (rawRejection == null || rawRejection.isEmpty)
+          ? null
+          : rawRejection,
     );
   }
 }

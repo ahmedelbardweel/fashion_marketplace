@@ -2058,34 +2058,80 @@ class _BannerEditorScreenState extends State<BannerEditorScreen> {
     }
 
     return [
-      Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-        decoration: BoxDecoration(
-          color: AppColors.surfaceAlt,
-          borderRadius: BorderRadius.circular(AppRadii.md),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                'تفعيل البنر للعملاء'.tr,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: AppFont.bold,
-                  color: AppColors.text,
+      if (widget.isShopContext)
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: AppColors.surfaceAlt,
+            borderRadius: BorderRadius.circular(AppRadii.md),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                AppIcons.shieldTick,
+                size: 18,
+                color: AppColors.warning,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'مراجعة الإدارة مطلوبة قبل النشر'.tr,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: AppFont.bold,
+                        color: AppColors.text,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'عند حفظ البنر أو تعديله سيُرسل تلقائياً للإدارة للموافقة عليه قبل ظهوره للعملاء.'
+                          .tr,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: AppColors.textSecondary,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-            Switch(
-              value: _isActive,
-              activeThumbColor: AppColors.onPrimary,
-              activeTrackColor: AppColors.primary,
-              onChanged: (v) => setState(() => _isActive = v),
-            ),
-          ],
+            ],
+          ),
+        )
+      else
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          decoration: BoxDecoration(
+            color: AppColors.surfaceAlt,
+            borderRadius: BorderRadius.circular(AppRadii.md),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'تفعيل البنر للعملاء'.tr,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: AppFont.bold,
+                    color: AppColors.text,
+                  ),
+                ),
+              ),
+              Switch(
+                value: _isActive,
+                activeThumbColor: AppColors.onPrimary,
+                activeTrackColor: AppColors.primary,
+                onChanged: (v) => setState(() => _isActive = v),
+              ),
+            ],
+          ),
         ),
-      ),
       const SizedBox(height: 14),
       _SectionLabel('وجهة الضغط على البنر'.tr),
       Wrap(

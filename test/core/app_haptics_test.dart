@@ -1,8 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:fashion_marketplace/core/widgets/global_haptics_host.dart';
-import 'package:fashion_marketplace/core/widgets/haptic_settings_row.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fashion_marketplace/core/utils/app_haptics.dart';
@@ -32,51 +30,45 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(SystemChannels.platform, null);
   });
-  test('saved settings suppress muted cues including automatic taps', () async {
-    SharedPreferences.setMockInitialValues({});
-    await AppHaptics.init();
-    await AppHaptics.configure(
-      strength: HapticStrength.strong,
-      toggle: HapticGroup.selection,
-    );
-    await AppHaptics.init();
-    expect(AppHaptics.strength, HapticStrength.strong);
-    expect(AppHaptics.active(HapticGroup.selection), isFalse);
-    AppHaptics.automatic(false);
-    AppHaptics.selection();
-    await Future<void>.delayed(Duration.zero);
+  test('every cue requests strong feedback even without preferences', () async {
+    final seen = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.arguments, 'strong');
+      seen.add(call.method);
+      return true;
+    });
+    for (final cue in HapticCue.values) {
+      AppHaptics.resetThrottle();
+      AppHaptics.play(cue);
+      await Future<void>.delayed(Duration.zero);
+    }
+    expect(seen, HapticCue.values.map((cue) => cue.name));
     expect(calls, isEmpty);
-    await AppHaptics.configure(enabled: false);
-    AppHaptics.success();
-    await Future<void>.delayed(Duration.zero);
-    expect(calls, isEmpty);
-    SharedPreferences.setMockInitialValues({});
-    await AppHaptics.init();
   });
-  testWidgets('settings sheet toggles feedback and previews intensity', (
+  testWidgets('custom taps work without semantics, blank space stays silent', (
     tester,
   ) async {
     await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(body: GlobalHapticsHost(child: HapticSettingsRow())),
+      MaterialApp(
+        home: GlobalHapticsHost(
+          child: Scaffold(
+            body: Center(
+              child: GestureDetector(
+                excludeFromSemantics: true,
+                onTap: () {},
+                child: const Text('Custom'),
+              ),
+            ),
+          ),
+        ),
       ),
     );
-    await tester.tap(find.byType(ListTile));
-    await tester.pumpAndSettle();
-    expect(find.byType(SwitchListTile), findsNWidgets(5));
-    calls.clear();
-    AppHaptics.resetThrottle();
-    await tester.tap(find.byType(SwitchListTile).first);
-    await tester.pumpAndSettle();
-    expect(AppHaptics.enabled, isFalse);
+    await tester.tapAt(const Offset(30, 30));
+    await tester.pump();
     expect(calls, isEmpty);
-    await tester.tap(find.byType(SwitchListTile).first);
-    await tester.pumpAndSettle();
-    AppHaptics.resetThrottle();
-    calls.clear();
-    await tester.tap(find.byIcon(Icons.vibration));
-    await tester.pumpAndSettle();
-    expect(calls, ['HapticFeedbackType.mediumImpact']);
+    await tester.tap(find.text('Custom'));
+    await tester.pump();
+    expect(calls, ['HapticFeedbackType.heavyImpact']);
   });
   testWidgets(
     'manual page settling ticks once, automatic movement stays silent',
@@ -98,7 +90,7 @@ void main() {
       expect(calls, isEmpty);
       await tester.drag(find.byType(PageView), const Offset(650, 0));
       await tester.pumpAndSettle();
-      expect(calls, ['HapticFeedbackType.selectionClick']);
+      expect(calls, ['HapticFeedbackType.heavyImpact']);
     },
   );
   test('transient channel errors fall back once and retry next time', () async {
@@ -113,7 +105,7 @@ void main() {
     AppHaptics.tap();
     await Future<void>.delayed(Duration.zero);
     expect(count, 2);
-    expect(calls, ['HapticFeedbackType.lightImpact']);
+    expect(calls, ['HapticFeedbackType.heavyImpact']);
   });
   for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
     test('one native call including first touch on $platform', () async {
@@ -121,7 +113,7 @@ void main() {
       final native = <String>[];
       messenger.setMockMethodCallHandler(channel, (call) async {
         native.add(call.method);
-        expect(call.arguments, 'balanced');
+        expect(call.arguments, 'strong');
         return true;
       });
       AppHaptics.automatic(false);
@@ -142,7 +134,7 @@ void main() {
       AppHaptics.success();
       await Future<void>.delayed(Duration.zero);
       expect(actions, 2);
-      expect(calls, ['HapticFeedbackType.mediumImpact']);
+      expect(calls, ['HapticFeedbackType.heavyImpact']);
       AppHaptics.resetThrottle();
       String? selected;
       AppHaptics.change<String>((v) => selected = v)!('M');
@@ -192,7 +184,7 @@ void main() {
       await tester.tap(find.text('حفظ'));
       await tester.pump();
       expect(actions, 1);
-      expect(calls, ['HapticFeedbackType.lightImpact']);
+      expect(calls, ['HapticFeedbackType.heavyImpact']);
       AppHaptics.resetThrottle();
       calls.clear();
       await tester.pumpWidget(

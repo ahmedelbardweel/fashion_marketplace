@@ -102,7 +102,10 @@ class _ShopBannersScreenState extends ConsumerState<ShopBannersScreen> {
           return err == null ? 'تعذر حفظ البنر'.tr : actions.errorMessage(err);
         }
         if (mounted) {
-          showAppSnackBar(context, 'تم حفظ البنر بنجاح'.tr);
+          showAppSnackBar(
+            context,
+            'تم إرسال البنر لمراجعة الإدارة — سيظهر للعملاء فور الموافقة'.tr,
+          );
         }
         return null;
       },
@@ -209,6 +212,7 @@ class _ShopBannersScreenState extends ConsumerState<ShopBannersScreen> {
       context: context,
       banner: banner,
       originLabel: banner.isAutoOffer ? 'بنر عروض تلقائي' : null,
+      allowToggleActive: banner.isApproved,
       onEdit: () => _openBannerSheet(banner: banner),
       onToggleActive: (val) => _toggleBannerActive(banner, val),
       onDelete: () => _confirmDeleteBanner(banner),

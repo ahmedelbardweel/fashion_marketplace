@@ -33,10 +33,15 @@ class AdminDashboardScreen extends ConsumerWidget {
     final subOverviewAsync = ref.watch(adminSubscriptionPayoutOverviewProvider);
     final busy = ref.watch(adminActionProvider).isLoading;
 
-    final activeBanners =
-        bannersAsync.asData?.value.where((b) => b.isActive).toList() ??
-        const [];
-    final hasHeroBanner = activeBanners.isNotEmpty;
+    final hasScreenError = statsAsync.hasError && !statsAsync.hasValue;
+    final allLoadedBanners = bannersAsync.asData?.value ?? const [];
+    final activeBanners = allLoadedBanners
+        .where((b) => b.isApproved && b.isActive)
+        .toList();
+    final pendingBannersCount = allLoadedBanners
+        .where((b) => b.isPendingApproval)
+        .length;
+    final hasHeroBanner = !hasScreenError && activeBanners.isNotEmpty;
     final heroTopBarHeight =
         MediaQuery.paddingOf(context).top + AppBarDesign.height;
 
@@ -77,7 +82,18 @@ class AdminDashboardScreen extends ConsumerWidget {
           onTap: () => context.push(AppRoutes.adminNotifications),
         ),
       ],
-      body: AppRefreshIndicator(
+      body: hasScreenError
+          ? Center(
+              child: AppErrorView.fromError(
+                error: statsAsync.error,
+                onRetry: () {
+                  ref.invalidate(adminStatsProvider);
+                  ref.invalidate(adminBannersProvider);
+                  ref.invalidate(adminOrdersProvider);
+                },
+              ),
+            )
+          : AppRefreshIndicator(
         inlineSlot: hasHeroBanner,
         edgeOffset: hasHeroBanner ? 0 : AppBarDesign.bottomRadius,
         onRefresh: handleRefresh,
@@ -93,7 +109,9 @@ class AdminDashboardScreen extends ConsumerWidget {
               skipLoadingOnReload: true,
               error: (_, _) => const SizedBox(height: AppBarDesign.bottomRadius),
               data: (banners) {
-                final active = banners.where((b) => b.isActive).toList();
+                final active = banners
+                    .where((b) => b.isApproved && b.isActive)
+                    .toList();
                 if (active.isEmpty) {
                   return const SizedBox(height: AppBarDesign.bottomRadius);
                 }
@@ -114,6 +132,7 @@ class AdminDashboardScreen extends ConsumerWidget {
             _AdminQuickActionsStrip(
               pendingShopsCount: pendingShopsCount,
               pendingSubsCount: pendingSubsCount,
+              pendingBannersCount: pendingBannersCount,
               onApplications: () =>
                   context.push(AppRoutes.adminShopApplications),
               onFinance: () => context.push(AppRoutes.adminRevenue),
@@ -145,6 +164,18 @@ class AdminDashboardScreen extends ConsumerWidget {
                       actionLabel: 'مراجعة الطلبات',
                       onAction: () =>
                           context.push(AppRoutes.adminShopApplications),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                  if (pendingBannersCount > 0) ...[
+                    AdminNoticeBanner(
+                      title:
+                          '${'بنرات محلات بانتظار الموافقة'.tr} ($pendingBannersCount)',
+                      message:
+                          'هناك بنرات صمّمتها المحلات وتنتظر موافقة الإدارة لنشرها للعملاء.',
+                      tone: BadgeTone.warning,
+                      actionLabel: 'مراجعة البنرات',
+                      onAction: () => context.go(AppRoutes.adminBanners),
                     ),
                     const SizedBox(height: AppSpacing.md),
                   ],
@@ -367,6 +398,7 @@ class _AdminQuickActionsStrip extends StatelessWidget {
   const _AdminQuickActionsStrip({
     required this.pendingShopsCount,
     required this.pendingSubsCount,
+    required this.pendingBannersCount,
     required this.onApplications,
     required this.onFinance,
     required this.onNotifications,
@@ -382,6 +414,7 @@ class _AdminQuickActionsStrip extends StatelessWidget {
 
   final int pendingShopsCount;
   final int pendingSubsCount;
+  final int pendingBannersCount;
   final VoidCallback onApplications;
   final VoidCallback onFinance;
   final VoidCallback onNotifications;
@@ -419,7 +452,7 @@ class _AdminQuickActionsStrip extends StatelessWidget {
           (
             icon: AppIcons.banners,
             label: 'البنرات'.tr,
-            badge: 0,
+            badge: pendingBannersCount,
             onTap: onBanners,
           ),
           (

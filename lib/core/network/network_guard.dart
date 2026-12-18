@@ -129,7 +129,7 @@ class AppHttpClient extends http.BaseClient {
       return AppTimeouts.edgeFunction;
     }
     if (path.contains('/auth/v1/')) {
-      return startupMode ? const Duration(seconds: 3) : AppTimeouts.auth;
+      return startupMode ? const Duration(milliseconds: 1500) : AppTimeouts.auth;
     }
     if (path.contains('/rest/v1/rpc/') ||
         (method != 'GET' && method != 'HEAD')) {
@@ -150,7 +150,9 @@ class AppHttpClient extends http.BaseClient {
     final timeout = _timeoutForRequest(request);
     try {
       final response = await _inner.send(request).timeout(timeout);
-      if (response.statusCode < 500) {
+      if (response.statusCode >= 500) {
+        NetworkMonitorService.instance.reportServerError();
+      } else {
         NetworkMonitorService.instance.reportNetworkSuccess();
       }
 

@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:fashion_marketplace/core/utils/app_haptics.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -41,98 +40,6 @@ class CustomerHomeScreen extends ConsumerStatefulWidget {
 }
 
 class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
-  final ValueNotifier<bool> _categoriesPinned = ValueNotifier<bool>(false);
-  final ScrollController _inlineCategoryScroll = ScrollController();
-  final ScrollController _pinnedCategoryScroll = ScrollController();
-
-  double _categoryScrollOffset = 0.0;
-  double _pinThreshold = 332.0;
-  double _unpinThreshold = 290.0;
-  double _lastVerticalPixels = 0.0;
-  bool _pendingPinCheck = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _inlineCategoryScroll.addListener(_onInlineCategoryScroll);
-    _pinnedCategoryScroll.addListener(_onPinnedCategoryScroll);
-  }
-
-  @override
-  void dispose() {
-    _inlineCategoryScroll.removeListener(_onInlineCategoryScroll);
-    _pinnedCategoryScroll.removeListener(_onPinnedCategoryScroll);
-    _inlineCategoryScroll.dispose();
-    _pinnedCategoryScroll.dispose();
-    _categoriesPinned.dispose();
-    super.dispose();
-  }
-
-  void _onInlineCategoryScroll() {
-    if (_inlineCategoryScroll.hasClients) {
-      _categoryScrollOffset = _inlineCategoryScroll.offset;
-    }
-  }
-
-  void _onPinnedCategoryScroll() {
-    if (_pinnedCategoryScroll.hasClients) {
-      _categoryScrollOffset = _pinnedCategoryScroll.offset;
-    }
-  }
-
-  void _syncHorizontalController(ScrollController target) {
-    if (_categoryScrollOffset <= 0.5) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !target.hasClients) return;
-      final max = target.position.maxScrollExtent;
-      final clamped = _categoryScrollOffset.clamp(0.0, max);
-      if ((target.offset - clamped).abs() > 1.0) {
-        target.jumpTo(clamped);
-      }
-    });
-  }
-
-  bool _onVerticalScroll(ScrollNotification notification) {
-    if (notification.metrics.axis != Axis.vertical) return false;
-    final pixels = notification.metrics.pixels;
-    _lastVerticalPixels = pixels;
-
-    // Fast O(1) float check — zero RenderBox lookups or layout walks!
-    final pinned = _categoriesPinned.value;
-    final shouldPin = pinned
-        ? pixels > _unpinThreshold
-        : pixels >= _pinThreshold;
-    if (shouldPin == pinned) return false;
-
-    final phase = SchedulerBinding.instance.schedulerPhase;
-    if (phase == SchedulerPhase.idle ||
-        phase == SchedulerPhase.transientCallbacks) {
-      _applyPinState(shouldPin);
-    } else if (!_pendingPinCheck) {
-      _pendingPinCheck = true;
-      SchedulerBinding.instance.addPostFrameCallback((_) {
-        _pendingPinCheck = false;
-        if (!mounted) return;
-        final currentPinned = _categoriesPinned.value;
-        final nextPin = currentPinned
-            ? _lastVerticalPixels > _unpinThreshold
-            : _lastVerticalPixels >= _pinThreshold;
-        _applyPinState(nextPin);
-      });
-    }
-    return false;
-  }
-
-  void _applyPinState(bool shouldPin) {
-    if (!mounted || shouldPin == _categoriesPinned.value) return;
-    _categoriesPinned.value = shouldPin;
-    if (shouldPin) {
-      _syncHorizontalController(_pinnedCategoryScroll);
-    } else {
-      _syncHorizontalController(_inlineCategoryScroll);
-    }
-  }
-
   Future<void> _toggleFavorite(WidgetRef ref, CustomerProduct product) async {
     final nextFav = !product.isFavorite;
     AppHaptics.play(
@@ -158,22 +65,16 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
     final homeFilter = ref.watch(homeProductFilterProvider);
     final currentUser = ref.watch(authControllerProvider).user;
     final bannersList = bannersAsync.asData?.value;
+    final hasHomeError =
+        productsState.initialError != null && productsState.items.isEmpty;
     final hasHeroBanner =
-        bannersList == null ||
-        bannersList.any(
-          (b) => b.isVisibleToCustomer(currentBrandStyle: brandStyle),
-        );
+        !hasHomeError &&
+        (bannersList == null ||
+            bannersList.any(
+              (b) => b.isVisibleToCustomer(currentBrandStyle: brandStyle),
+            ));
     final heroTopBarHeight =
         MediaQuery.paddingOf(context).top + (AppBarDesign.height - 10) + 58.0;
-    final loadedCategories = categoriesAsync.asData?.value ?? const [];
-
-    // Pin ONLY after the bottom edge of the inline categories strip has
-    // completely passed underneath the collapsed AppBar, with clean hysteresis
-    // on upward scroll so there is zero overlap, zero bounce, and zero lag.
-    _pinThreshold = hasHeroBanner
-        ? (HomeDesign.bannerHeight + (AppBarDesign.height - 10) + 58.0 + 16.0 + 68.0 - 60.0)
-        : (AppBarDesign.bottomRadius + 68.0);
-    _unpinThreshold = math.max(8.0, _pinThreshold - 42.0);
 
     return CustomerScaffold(
       title: 'مرحباً'.tr,
@@ -183,10 +84,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
       showProfile: true,
       extendBodyUnderTopCorners: !hasHeroBanner,
       extendBodyBehindTopBar: hasHeroBanner,
-      appBarBottom: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppFilterToolbar(
+      appBarBottom: AppFilterToolbar(
             padding: const EdgeInsets.fromLTRB(
               12,
               0,
@@ -249,58 +147,20 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
             onClearAll: () => ref.read(homeProductFilterProvider.notifier).state =
                 ProductFilter.empty,
           ),
-          if (loadedCategories.isNotEmpty)
-            ValueListenableBuilder<bool>(
-              valueListenable: _categoriesPinned,
-              builder: (context, pinned, child) {
-                return TweenAnimationBuilder<double>(
-                  tween: Tween<double>(end: pinned ? 1.0 : 0.0),
-                  duration: Duration(milliseconds: pinned ? 200 : 150),
-                  curve: pinned ? Curves.easeOutCubic : Curves.easeOut,
-                  child: child,
-                  builder: (context, t, cachedStrip) {
-                    if (t <= 0.005) {
-                      return const SizedBox(width: double.infinity, height: 0);
-                    }
-                    final opacity = Curves.easeOut.transform(t).clamp(0.0, 1.0);
-                    return RepaintBoundary(
-                      child: ClipRect(
-                        child: Align(
-                          alignment: Alignment.bottomCenter,
-                          heightFactor: t.clamp(0.0, 1.0),
-                          child: IgnorePointer(
-                            ignoring: !pinned || t < 0.4,
-                            child: Opacity(
-                              opacity: opacity,
-                              child: Transform.translate(
-                                offset: Offset(0, -6.0 * (1.0 - t)),
-                                child: cachedStrip,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                );
-              },
-              child: CategoryDepartmentGrid(
-                categories: loadedCategories,
-                compact: false,
-                inAppBar: true,
-                scrollController: _pinnedCategoryScroll,
-                onSelected: (category) {
-                  ref.read(productFilterProvider.notifier).state =
-                      ProductFilter(categoryId: category.id);
-                  context.push(AppRoutes.customerCatalog);
+      body: hasHomeError
+          ? Center(
+              child: AppErrorView.fromError(
+                error: productsState.initialError,
+                onRetry: () {
+                  final repo = ref.read(customerRepositoryProvider);
+                  repo.invalidateCatalogCache(includeStatic: true);
+                  ref.invalidate(customerBannersProvider);
+                  ref.invalidate(customerCategoriesProvider);
+                  ref.read(homeProductsProvider.notifier).refresh();
                 },
               ),
-            ),
-        ],
-      ),
-      body: NotificationListener<ScrollNotification>(
-        onNotification: _onVerticalScroll,
-        child: AppRefreshIndicator(
+            )
+          : AppRefreshIndicator(
         inlineSlot: hasHeroBanner,
         edgeOffset: hasHeroBanner ? 0 : AppBarDesign.bottomRadius,
         onRefresh: () async {
@@ -407,14 +267,13 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
 
                     if (hasHeroBanner) const AppRefreshInlineSlot(),
 
-                    // 2) Category Department Strip (scrolls naturally under AppBar, then docks cleanly)
+                    // 2) Category Department Strip (scrolls naturally with the page)
                     categoriesAsync.skeletonWhen(
                       onRetry: () =>
                           ref.invalidate(customerCategoriesProvider),
                       placeholder: LoadingFixtures.categories,
                       data: (categories) => CategoryDepartmentGrid(
                         categories: categories,
-                        scrollController: _inlineCategoryScroll,
                         onSelected: (category) {
                           ref.read(productFilterProvider.notifier).state =
                               ProductFilter(categoryId: category.id);
@@ -490,7 +349,6 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
             ],
           ),
         ),
-      ),
       ),
     );
   }

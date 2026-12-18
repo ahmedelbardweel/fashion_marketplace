@@ -86,7 +86,10 @@ Future<void> showShopQuickBannerEditor(
         return err == null ? 'تعذر حفظ البنر'.tr : actions.errorMessage(err);
       }
       if (context.mounted) {
-        showAppSnackBar(context, 'تم إضافة البنر بنجاح'.tr);
+        showAppSnackBar(
+          context,
+          'تم إرسال البنر لمراجعة الإدارة — سيظهر للعملاء فور الموافقة'.tr,
+        );
       }
       return null;
     },

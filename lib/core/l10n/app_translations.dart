@@ -2204,6 +2204,30 @@ class AppLang {
     'تم حفظ البنر بنجاح': 'Banner saved successfully',
     'تعذر الحذف': 'Failed to delete',
     'تم حذف البنر': 'Banner deleted',
+    'مراجعة الإدارة مطلوبة قبل النشر': 'Admin review required before publishing',
+    'عند حفظ البنر أو تعديله سيُرسل تلقائياً للإدارة للموافقة عليه قبل ظهوره للعملاء.':
+        'Saving or editing this banner automatically sends it to the admin for approval before customers can see it.',
+    'قيد مراجعة الإدارة': 'Pending admin review',
+    'مرفوض من الإدارة': 'Rejected by admin',
+    'موافقة ونشر البنر': 'Approve & publish banner',
+    'اعتماد البنر وإظهاره فوراً للعملاء': 'Approve and show it to customers instantly',
+    'رفض البنر': 'Reject banner',
+    'إيقاف البنر وإبلاغ المتجر بالسبب': 'Hide the banner and notify the shop why',
+    'لم تتم الموافقة على هذا البنر. يمكنك تعديله وإعادة إرساله للمراجعة.':
+        'This banner was not approved. You can edit it and resubmit it for review.',
+    'بنر متجر بانتظار موافقة الإدارة قبل ظهوره للعملاء.':
+        'A shop banner awaiting admin approval before going live.',
+    'هذا البنر قيد المراجعة — سيظهر للعملاء فور موافقة الإدارة.':
+        'This banner is under review — it will go live as soon as the admin approves it.',
+    'تمت الموافقة على البنر ونشره للعملاء': 'Banner approved and published to customers',
+    'تم رفض البنر وإبلاغ المتجر': 'Banner rejected and shop notified',
+    'سبب الرفض (اختياري)': 'Rejection reason (optional)',
+    'بنرات محلات بانتظار الموافقة': 'Shop banners awaiting approval',
+    'تم إرسال البنر لمراجعة الإدارة — سيظهر للعملاء فور الموافقة':
+        'Banner sent for admin review — it will go live once approved',
+    'هناك بنرات صمّمتها المحلات وتنتظر موافقة الإدارة لنشرها للعملاء.':
+        'Shops have designed banners that are waiting for your approval to go live.',
+    'مراجعة البنرات': 'Review banners',
     'بنر إعلاني جديد': 'New Promo Banner',
     'العنوان الرئيسي *': 'Main Title *',
     'مثال: خصم 30% على تشكيلة الموسم': 'e.g. 30% off seasonal collection',

@@ -40,7 +40,9 @@ class ShopDashboardScreen extends ConsumerWidget {
     final awaitingShop = shopAsync.isLoading && !shopAsync.hasValue;
     final approved = shop?.visibleStatus == ShopStatus.approved;
     final activeBanners =
-        bannersAsync.asData?.value.where((b) => b.isActive).toList() ??
+        bannersAsync.asData?.value
+            .where((b) => b.isApproved && b.isActive)
+            .toList() ??
         const [];
     final hasHeroBanner = approved && activeBanners.isNotEmpty;
     final heroTopBarHeight =
@@ -93,7 +95,9 @@ class ShopDashboardScreen extends ConsumerWidget {
                       skipLoadingOnReload: true,
                       error: (_, _) => const SizedBox.shrink(),
                       data: (banners) {
-                        final visible = banners.where((b) => b.isActive).toList();
+                        final visible = banners
+                            .where((b) => b.isApproved && b.isActive)
+                            .toList();
                         if (visible.isEmpty) {
                           return const SizedBox(
                             height: AppBarDesign.bottomRadius,

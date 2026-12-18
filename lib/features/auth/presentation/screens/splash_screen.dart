@@ -1,11 +1,15 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/offline/network_monitor_service.dart';
 import '../../../../core/theme/app_design.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../router/session_gate.dart';
 import '../../../shop/presentation/providers/shop_providers.dart';
 import '../../domain/models/user_role.dart';
@@ -23,48 +27,51 @@ class SplashScreen extends ConsumerStatefulWidget {
 
 class _SplashScreenState extends ConsumerState<SplashScreen>
     with SingleTickerProviderStateMixin {
-  static const _entranceDuration = Duration(milliseconds: 520);
+  static const MethodChannel _nativeThemeChannel = MethodChannel(
+    'fashion/app_theme',
+  );
 
-  late final AnimationController _controller;
-  late final Animation<double> _logoOpacity;
-  late final Animation<double> _logoScale;
+  late final AnimationController _shimmerController;
 
   Timer? _completionTimer;
   bool _warmedAssets = false;
   bool _completed = false;
+  bool _nativeSplashReleased = false;
+
+  bool get _isAndroid => !kIsWeb && Platform.isAndroid;
+
+  void _releaseAndroidNativeSplash() {
+    if (!_isAndroid || _nativeSplashReleased) return;
+    _nativeSplashReleased = true;
+    unawaited(
+      _nativeThemeChannel
+          .invokeMethod<void>('releaseSplash')
+          .catchError((_) {}),
+    );
+  }
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
+    _shimmerController = AnimationController(
       vsync: this,
-      duration: _entranceDuration,
+      duration: SkeletonDesign.duration,
     );
 
-    // Start gently visible (0.42 -> 1.0) so there is zero blank flash on launch.
-    _logoOpacity = Tween<double>(begin: 0.42, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.0, 0.72, curve: Curves.easeOutCubic),
-      ),
-    );
-    _logoScale = Tween<double>(begin: 0.93, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.0, 0.85, curve: Curves.easeOutQuart),
-      ),
-    );
+    if (!_isAndroid) {
+      // iOS / others: show the shimmering INSHOW splash cleanly after frame #1.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _completed) return;
+        _completionTimer = Timer(
+          const Duration(milliseconds: 850),
+          _markSplashDone,
+        );
+      });
+    }
 
-    _controller.forward().whenComplete(_markSplashDone);
-
-    // Guaranteed fallback if OS animations are disabled (animator_duration_scale=0).
-    _completionTimer = Timer(
-      const Duration(milliseconds: 580),
-      _markSplashDone,
-    );
-
-    // Check internet immediately and restore session in parallel with the
-    // short entrance animation so both offline & online launches enter right away.
+    // Check internet immediately and restore session in parallel.
+    // On Android, native INSHOW splash already covered boot — enter immediately
+    // as soon as session restoration completes (zero double-splash wait!).
     unawaited(_bootstrapFromSplash());
   }
 
@@ -75,7 +82,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
       NetworkMonitorService.instance.reportNetworkFailure();
     } else {
       // Non-blocking reachability probe so dead Wi-Fi is detected quickly
-      // without ever delaying entry past the splash animation.
+      // without ever delaying entry past the splash.
       unawaited(
         NetworkMonitorService.instance
             .checkNow(force: true)
@@ -87,10 +94,14 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     await ref.read(authControllerProvider.notifier).restoreSession();
     if (!mounted) return;
     // Pre-warm the shop record while still on Splash so signed-in shop owners
-    // jump straight from Splash to Shop Dashboard with zero Login flash.
+    // jump straight to Shop Dashboard with zero Login flash.
     final restored = ref.read(authControllerProvider);
     if (restored.isAuthenticated && restored.user?.role == UserRole.shop) {
       ref.read(myShopProvider);
+    }
+
+    if (_isAndroid) {
+      _markSplashDone();
     }
   }
 
@@ -104,6 +115,10 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (!MediaQuery.disableAnimationsOf(context) &&
+        !_shimmerController.isAnimating) {
+      unawaited(_shimmerController.repeat());
+    }
     if (!_warmedAssets) {
       _warmedAssets = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -117,8 +132,16 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
 
   @override
   void dispose() {
+    // On Android, SplashScreen disposes the exact moment GoRouter replaces it
+    // with the real destination route — release the native splash right after
+    // the destination frame is queued so Flutter's Splash NEVER flashes!
+    if (_isAndroid) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _releaseAndroidNativeSplash();
+      });
+    }
     _completionTimer?.cancel();
-    _controller.dispose();
+    _shimmerController.dispose();
     super.dispose();
   }
 
@@ -126,6 +149,10 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   Widget build(BuildContext context) {
     final gate = ref.watch(sessionGateProvider);
     final showShopRetry = gate.awaitingShop && gate.shopError != null;
+    if (showShopRetry) {
+      _releaseAndroidNativeSplash();
+    }
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
 
     return Scaffold(
       backgroundColor: SplashDesign.background,
@@ -135,11 +162,13 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
             mainAxisSize: MainAxisSize.min,
             children: [
               RepaintBoundary(
-                child: FadeTransition(
-                  opacity: _logoOpacity,
-                  child: ScaleTransition(
-                    scale: _logoScale,
-                    child: const AppLogoMark(size: SplashDesign.logoSize),
+                child: AnimatedBuilder(
+                  animation: _shimmerController,
+                  builder: (context, _) => InshowShimmerWordmark(
+                    shimmerPhase: _shimmerController.value,
+                    fontSize: 30,
+                    letterSpacing: 6.5,
+                    isComplete: reducedMotion,
                   ),
                 ),
               ),

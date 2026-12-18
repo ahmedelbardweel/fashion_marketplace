@@ -23,6 +23,7 @@ class AppErrorView extends StatelessWidget {
     this.message,
     this.actionLabel,
     this.onRetry,
+    this.isRetrying = false,
     this.compact = false,
   });
 
@@ -35,6 +36,7 @@ class AppErrorView extends StatelessWidget {
     String? message,
     String? actionLabel,
     VoidCallback? onRetry,
+    bool isRetrying = false,
     bool compact = false,
   }) {
     final kind = classify(error: error, message: message);
@@ -45,6 +47,7 @@ class AppErrorView extends StatelessWidget {
       message: message,
       actionLabel: actionLabel,
       onRetry: onRetry,
+      isRetrying: isRetrying,
       compact: compact,
     );
   }
@@ -54,6 +57,7 @@ class AppErrorView extends StatelessWidget {
   final String? message;
   final String? actionLabel;
   final VoidCallback? onRetry;
+  final bool isRetrying;
   final bool compact;
 
   /// Classifies any failure or error text into [AppErrorKind.offline] vs
@@ -181,17 +185,26 @@ class AppErrorView extends StatelessWidget {
                   color: ButtonDesign.primaryBackground,
                   borderRadius: BorderRadius.circular(ButtonDesign.radius),
                   child: InkWell(
-                    onTap: AppHaptics.action(onRetry!),
+                    onTap: isRetrying ? null : AppHaptics.action(onRetry!),
                     borderRadius: BorderRadius.circular(ButtonDesign.radius),
                     child: Center(
-                      child: Text(
-                        resolvedAction,
-                        style: TextStyle(
-                          fontSize: compact ? 13 : 14,
-                          fontWeight: AppFont.bold,
-                          color: ButtonDesign.primaryForeground,
-                        ),
-                      ),
+                      child: isRetrying
+                          ? SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: ButtonDesign.primaryForeground,
+                              ),
+                            )
+                          : Text(
+                              resolvedAction,
+                              style: TextStyle(
+                                fontSize: compact ? 13 : 14,
+                                fontWeight: AppFont.bold,
+                                color: ButtonDesign.primaryForeground,
+                              ),
+                            ),
                     ),
                   ),
                 ),

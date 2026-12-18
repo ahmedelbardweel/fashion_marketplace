@@ -9,9 +9,11 @@ import '../network/network_guard.dart';
 import '../network/tryon_bandwidth_guard.dart';
 import '../cache/app_memory_cache.dart';
 
+/// High-level connectivity & backend health state observed by UI shells.
+enum NetworkServiceState { online, offline, serverError }
+
 /// Real-time network connectivity monitor with active Supabase reachability probe.
-/// Distinguishes between mere Wi-Fi association and actual internet connectivity
-/// to the Supabase backend.
+/// Distinguishes between mere Wi-Fi association, offline state, and server (5xx) outages.
 class NetworkMonitorService {
   NetworkMonitorService._();
 
@@ -20,6 +22,11 @@ class NetworkMonitorService {
   final Connectivity _connectivity = Connectivity();
   final StreamController<bool> _statusController =
       StreamController<bool>.broadcast();
+
+  /// Lightweight ValueNotifier for UI scaffolds — zero polling, zero rebuilds
+  /// unless transitioning between [NetworkServiceState] values.
+  final ValueNotifier<NetworkServiceState> stateNotifier =
+      ValueNotifier<NetworkServiceState>(NetworkServiceState.online);
 
   StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
   Timer? _periodicCheckTimer;
@@ -30,6 +37,8 @@ class NetworkMonitorService {
   Future<void>? _failureVerification;
 
   bool get isOnline => _isOnline;
+  bool get hasServerError =>
+      stateNotifier.value == NetworkServiceState.serverError;
 
   Stream<bool> get onStatusChange => _statusController.stream;
 
@@ -95,10 +104,13 @@ class NetworkMonitorService {
       return;
     }
 
-    final reachable = await _probeSupabaseReachability();
+    final probeState = await _probeSupabaseState();
     _lastVerifiedAt = DateTime.now();
-    _updateOnlineStatus(reachable);
-    if (!reachable) {
+    _applyServiceState(probeState);
+    if (probeState == NetworkServiceState.serverError) {
+      throw AppNetworkException.serverUnavailable(statusCode: 503);
+    }
+    if (probeState == NetworkServiceState.offline) {
       throw AppNetworkException.unreachable();
     }
   }
@@ -109,24 +121,24 @@ class NetworkMonitorService {
         _lastVerifiedAt != null &&
         DateTime.now().difference(_lastVerifiedAt!) <
             const Duration(seconds: 10)) {
-      return _isOnline;
+      return _isOnline && !hasServerError;
     }
 
     try {
       final hasInterface = await hasNetworkInterface();
       if (!hasInterface) {
         _lastVerifiedAt = DateTime.now();
-        _updateOnlineStatus(false);
+        _applyServiceState(NetworkServiceState.offline);
         return false;
       }
 
-      final reachable = await _probeSupabaseReachability();
+      final probeState = await _probeSupabaseState();
       _lastVerifiedAt = DateTime.now();
-      _updateOnlineStatus(reachable);
-      return reachable;
+      _applyServiceState(probeState);
+      return probeState == NetworkServiceState.online;
     } catch (_) {
       _lastVerifiedAt = DateTime.now();
-      _updateOnlineStatus(false);
+      _applyServiceState(NetworkServiceState.offline);
       return false;
     }
   }
@@ -142,31 +154,54 @@ class NetworkMonitorService {
         });
   }
 
-  /// Marks network as online immediately when any HTTP response succeeds.
-  void reportNetworkSuccess() {
+  /// Marks backend as experiencing a 5xx server outage so shells display the
+  /// unified server-error view until a retry or subsequent request succeeds.
+  void reportServerError() {
     _lastVerifiedAt = DateTime.now();
-    _updateOnlineStatus(true);
+    _applyServiceState(NetworkServiceState.serverError);
   }
 
-  Future<bool> _probeSupabaseReachability() async {
+  /// Marks network and server as healthy immediately when any HTTP <500 succeeds.
+  void reportNetworkSuccess() {
+    _lastVerifiedAt = DateTime.now();
+    _applyServiceState(NetworkServiceState.online);
+  }
+
+  Future<NetworkServiceState> _probeSupabaseState() async {
     try {
       final baseUrl = SupabaseConfig.url.trim();
       final anonKey = SupabaseConfig.anonKey.trim();
-      if (baseUrl.isEmpty) return false;
+      if (baseUrl.isEmpty) return NetworkServiceState.offline;
 
       final uri = Uri.parse('$baseUrl/rest/v1/');
       final response = await http
           .head(uri, headers: {if (anonKey.isNotEmpty) 'apikey': anonKey})
           .timeout(AppTimeouts.connectivityProbe);
 
-      // Any HTTP response from Supabase gateway (200, 401, 404) confirms internet + server reachability
-      return response.statusCode > 0 && response.statusCode < 500;
+      // Any HTTP 1xx-4xx response from Supabase gateway confirms internet + healthy server
+      if (response.statusCode > 0 && response.statusCode < 500) {
+        return NetworkServiceState.online;
+      }
+      if (response.statusCode >= 500) {
+        return NetworkServiceState.serverError;
+      }
+      return NetworkServiceState.offline;
     } catch (_) {
-      return false;
+      return NetworkServiceState.offline;
     }
   }
 
+  void _applyServiceState(NetworkServiceState next) {
+    if (stateNotifier.value != next) {
+      stateNotifier.value = next;
+    }
+    _updateOnlineStatus(next != NetworkServiceState.offline);
+  }
+
   void _updateOnlineStatus(bool nextStatus) {
+    if (!nextStatus && stateNotifier.value == NetworkServiceState.online) {
+      stateNotifier.value = NetworkServiceState.offline;
+    }
     if (_isOnline == nextStatus) return;
     // Offline fallback entries must not mask the reconnect revalidation.
     if (nextStatus) AppMemoryCache.instance.clear();
@@ -182,5 +217,6 @@ class NetworkMonitorService {
   void dispose() {
     _connectivitySub?.cancel();
     _periodicCheckTimer?.cancel();
+    stateNotifier.dispose();
   }
 }

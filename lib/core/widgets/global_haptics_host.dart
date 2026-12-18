@@ -38,6 +38,8 @@ class _GlobalHapticsHostState extends State<GlobalHapticsHost> {
     final result = HitTestResult();
     WidgetsBinding.instance.hitTestInView(result, event.position, event.viewId);
 
+    var customTap = false;
+    var insideViewport = false;
     for (final entry in result.path) {
       final target = entry.target;
       if (identical(target, ownRender)) break;
@@ -63,6 +65,19 @@ class _GlobalHapticsHostState extends State<GlobalHapticsHost> {
         }
       }
 
+      if (target is RenderAbstractViewport || target is RenderSliver) {
+        insideViewport = true;
+      }
+      // ExcludeSemantics and custom pointer widgets may expose no tap action.
+      // Keep scanning for disabled controls and text fields before accepting.
+      if (!insideViewport &&
+          target is RenderPointerListener &&
+          target.onPointerDown != null &&
+          target.hasSize &&
+          (target.size.width < screenSize.width * .92 ||
+              target.size.height < screenSize.height * .55)) {
+        customTap = true;
+      }
       if (target is RenderSemanticsGestureHandler && target.onTap != null) {
         if (target.hasSize &&
             target.size.width > screenSize.width * .92 &&
@@ -72,7 +87,7 @@ class _GlobalHapticsHostState extends State<GlobalHapticsHost> {
         return _HapticHitKind.tap;
       }
     }
-    return _HapticHitKind.none;
+    return customTap ? _HapticHitKind.tap : _HapticHitKind.none;
   }
 
   void _onPointerDown(PointerDownEvent event) {

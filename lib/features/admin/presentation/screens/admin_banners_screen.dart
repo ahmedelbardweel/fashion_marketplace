@@ -13,6 +13,7 @@ import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_empty.dart';
 import '../../../../core/widgets/app_filter_bar.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
+import '../../../../core/widgets/app_text_field.dart';
 import '../../../../core/widgets/app_skeleton.dart';
 import '../../../../core/widgets/loading_fixtures.dart';
 import '../../../../core/widgets/promo_banner_carousel.dart';
@@ -257,6 +258,7 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
     final originLabel = banner.isShopBanner
         ? (banner.isAutoOffer ? 'بنر عروض تلقائي' : 'بنر محل')
         : 'بنر الإدارة';
+    final canReview = banner.isShopBanner && !banner.isAutoOffer;
     await showBannerManagementActionsSheet(
       context: context,
       banner: banner,
@@ -265,6 +267,81 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
       onEdit: () => _openBannerForm(banner: banner),
       onToggleActive: (val) => _toggleBannerActive(banner, val),
       onDelete: () => _confirmDeleteBanner(banner),
+      onApprove: canReview && !banner.isApproved
+          ? () => _reviewBanner(banner, BannerApprovalStatus.approved)
+          : null,
+      onReject: canReview && !banner.isRejected
+          ? () => _openRejectBannerSheet(banner)
+          : null,
+    );
+  }
+
+  Future<void> _reviewBanner(
+    AdminBanner banner,
+    BannerApprovalStatus status, {
+    String? reason,
+  }) async {
+    final actions = ref.read(adminActionProvider.notifier);
+    final ok = await actions.reviewBanner(
+      id: banner.id,
+      status: status,
+      rejectionReason: reason,
+    );
+    if (!mounted) return;
+    if (!ok) {
+      final err = ref.read(adminActionProvider).error;
+      showAppSnackBar(
+        context,
+        err == null ? 'تعذر التحديث'.tr : actions.errorMessage(err),
+        isError: true,
+      );
+      return;
+    }
+    showAppSnackBar(
+      context,
+      status == BannerApprovalStatus.approved
+          ? 'تمت الموافقة على البنر ونشره للعملاء'.tr
+          : 'تم رفض البنر وإبلاغ المتجر'.tr,
+    );
+  }
+
+  Future<void> _openRejectBannerSheet(AdminBanner banner) async {
+    final reasonCtrl = TextEditingController();
+    final confirmed = await AppBottomSheet.show<bool>(
+      context: context,
+      isScrollControlled: true,
+      child: AppBottomSheetScaffold(
+        title: 'رفض البنر'.tr,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AppTextField(
+              controller: reasonCtrl,
+              label: 'سبب الرفض (اختياري)'.tr,
+              maxLines: 3,
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            AppButton(
+              label: 'تأكيد الرفض'.tr,
+              onPressed: () => Navigator.of(context).pop(true),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            AppButton(
+              label: 'إلغاء'.tr,
+              variant: AppButtonVariant.secondary,
+              onPressed: () => Navigator.of(context).pop(false),
+            ),
+          ],
+        ),
+      ),
+    );
+    final reason = reasonCtrl.text.trim();
+    reasonCtrl.dispose();
+    if (confirmed != true || !mounted) return;
+    await _reviewBanner(
+      banner,
+      BannerApprovalStatus.rejected,
+      reason: reason.isEmpty ? null : reason,
     );
   }
 

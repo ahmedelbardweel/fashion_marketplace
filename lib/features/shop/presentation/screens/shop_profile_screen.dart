@@ -1,4 +1,3 @@
-import 'package:fashion_marketplace/core/widgets/haptic_settings_row.dart';
 import 'package:fashion_marketplace/core/utils/app_haptics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -759,7 +758,6 @@ class _ShopProfileScreenState extends ConsumerState<ShopProfileScreen> {
                         ),
                         const Divider(height: 1),
                         const PushNotificationSettingsRow(),
-                        const HapticSettingsRow(),
                       ],
                     ),
                   ),

@@ -153,6 +153,7 @@ class CustomerRepository {
 
           final banners = (payload['banners'] as List? ?? const [])
               .map((row) => AdminBanner.fromMap(asStringMap(row)))
+              .where((b) => b.isApproved)
               .toList();
           final categories = (payload['categories'] as List? ?? const [])
               .map((row) => CatalogCategory.fromMap(asStringMap(row)))
@@ -391,6 +392,7 @@ class CustomerRepository {
                 .order('updated_at', ascending: false);
             final banners = (rows as List)
                 .map((row) => AdminBanner.fromMap(asStringMap(row)))
+                .where((b) => b.isApproved)
                 .toList();
             NetworkMonitorService.instance.reportNetworkSuccess();
             unawaited(_localDb.saveBanners(banners));

@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+
+    <aapt:attr name="android:drawable">
+        <vector
+            android:width="288dp"
+            android:height="288dp"
+            android:viewportWidth="288"
+            android:viewportHeight="288">
+
+            <group android:name="wordmark_clipped">
+                <!-- Exact INSHOW letterforms clip path (O outer CW + inner CCW for nonZero cutout) -->
+                <clip-path
+                    android:pathData="M65.6,133 H70.8 V155 H65.6 Z M79.6,133 H84.8 L93.4,146.5 V133 H98.6 V155 H93.4 L84.8,141.5 V155 H79.6 Z M123.4,138.2 C122.8,135 120.0,132.8 115.4,132.8 C110.0,132.8 106.8,135.6 106.8,139.4 C106.8,143.1 109.7,144.8 114.8,145.7 C118.1,146.3 119.3,147.0 119.3,148.5 C119.3,150.1 117.7,151.1 115.3,151.1 C112.6,151.1 111.0,149.9 110.6,147.8 L105.8,148.6 C106.4,152.7 109.8,155.3 115.4,155.3 C121.1,155.3 124.4,152.4 124.4,148.2 C124.4,144.4 121.7,142.5 116.4,141.6 C113.0,141.0 111.8,140.4 111.8,139.0 C111.8,137.7 113.1,136.8 115.2,136.8 C117.4,136.8 118.6,137.8 118.9,139.2 Z M132.6,133 H137.8 V141.5 H146.4 V133 H151.6 V155 H146.4 V146.1 H137.8 V155 H132.6 Z M170.6,132.6 C177.2,132.6 181.8,137.3 181.8,144 C181.8,150.7 177.2,155.4 170.6,155.4 C164.0,155.4 159.4,150.7 159.4,144 C159.4,137.3 164.0,132.6 170.6,132.6 Z M170.6,137.3 C167.0,137.3 164.7,140.0 164.7,144 C164.7,148.0 167.0,150.7 170.6,150.7 C174.2,150.7 176.5,148.0 176.5,144 C176.5,140.0 174.2,137.3 170.6,137.3 Z M188.6,133 H194.0 L198.0,148.2 L203.0,133 H208.0 L213.0,148.2 L217.0,133 H222.4 L215.8,155 H210.4 L205.5,140.4 L200.6,155 H195.2 Z" />
+
+                <!-- Base dark-gray letter fill (matches InshowShimmerWordmark Dark) -->
+                <path
+                    android:fillColor="#3A3A3E"
+                    android:pathData="M56,124 H232 V164 H56 Z" />
+
+                <!-- Diagonal sweeping white shimmer beam strictly clipped inside the letters -->
+                <group
+                    android:name="shimmer_beam"
+                    android:translateX="-45">
+                    <path android:pathData="M14,120 L104,120 L90,168 L0,168 Z">
+                        <aapt:attr name="android:fillColor">
+                            <gradient
+                                android:endX="104"
+                                android:endY="144"
+                                android:startX="0"
+                                android:startY="144"
+                                android:type="linear">
+                                <item
+                                    android:color="#00FFFFFF"
+                                    android:offset="0.0" />
+                                <item
+                                    android:color="#FFFFFFFF"
+                                    android:offset="0.5" />
+                                <item
+                                    android:color="#00FFFFFF"
+                                    android:offset="1.0" />
+                            </gradient>
+                        </aapt:attr>
+                    </path>
+                </group>
+            </group>
+        </vector>
+    </aapt:attr>
+
+    <target android:name="shimmer_beam">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="1100"
+                android:interpolator="@android:interpolator/linear"
+                android:propertyName="translateX"
+                android:repeatCount="infinite"
+                android:repeatMode="restart"
+                android:valueFrom="-45"
+                android:valueTo="230"
+                android:valueType="floatType" />
+        </aapt:attr>
+    </target>
+</animated-vector>

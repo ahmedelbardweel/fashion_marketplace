@@ -347,37 +347,35 @@ class AppRefreshInlineSlot extends StatelessWidget {
   }
 }
 
-/// Pure, wide, heavy **INSHOW** wordmark with the app's diagonal skeleton
+/// Reusable bold, wide **INSHOW** wordmark with the app's diagonal skeleton
 /// shimmer loading wave animated strictly inside the letterforms.
-class _InshowWordmarkRefresh extends StatelessWidget {
-  const _InshowWordmarkRefresh({
-    required this.progress,
-    required this.state,
+/// Shared between [AppRefreshIndicator] and [SplashScreen].
+class InshowShimmerWordmark extends StatelessWidget {
+  const InshowShimmerWordmark({
+    super.key,
     required this.shimmerPhase,
-    required this.overDarkBanner,
+    this.fontSize = 24,
+    this.letterSpacing = 5.5,
+    this.horizontalStretch = 1.16,
+    this.scale = 1.0,
+    this.isComplete = false,
+    this.overDarkBanner = false,
+    this.sweepCenterOverride,
   });
 
-  final double progress;
-  final IndicatorState state;
   final double shimmerPhase;
+  final double fontSize;
+  final double letterSpacing;
+  final double horizontalStretch;
+  final double scale;
+  final bool isComplete;
   final bool overDarkBanner;
+  final double? sweepCenterOverride;
 
   @override
   Widget build(BuildContext context) {
-    final isLoading = state.isLoading || state.isSettling;
-    final isComplete = state.isComplete || state.isFinalizing;
     final isDark = AppColors.isDark;
 
-    final opacity = isLoading || isComplete
-        ? 1.0
-        : ((progress - 0.10) / 0.50).clamp(0.0, 1.0);
-    final scale = isComplete
-        ? 1.04
-        : (isLoading
-              ? 1.0
-              : (0.86 + 0.14 * Curves.easeOutCubic.transform(progress)));
-
-    // Skeleton shimmer palette inside the letterforms tailored per surface
     final Color baseColor;
     final Color shimmerColor;
     final Color completeColor;
@@ -395,11 +393,7 @@ class _InshowWordmarkRefresh extends StatelessWidget {
       completeColor = const Color(0xFF111111);
     }
 
-    // While dragging: sweep tracks pull progress cleanly; while loading:
-    // continuous skeleton shimmer wave sweeps across every letter.
-    final sweepCenter = isLoading
-        ? (-0.45 + shimmerPhase * 1.90)
-        : (-0.30 + progress * 1.45);
+    final sweepCenter = sweepCenterOverride ?? (-0.45 + shimmerPhase * 1.90);
 
     final wordmarkText = Directionality(
       textDirection: TextDirection.ltr,
@@ -408,9 +402,9 @@ class _InshowWordmarkRefresh extends StatelessWidget {
         maxLines: 1,
         softWrap: false,
         style: TextStyle(
-          fontSize: 24,
+          fontSize: fontSize,
           fontWeight: FontWeight.w900,
-          letterSpacing: 5.5,
+          letterSpacing: letterSpacing,
           height: 1.0,
           color: AppPalette.white,
           shadows: overDarkBanner
@@ -447,15 +441,58 @@ class _InshowWordmarkRefresh extends StatelessWidget {
       child: wordmarkText,
     );
 
+    return Transform(
+      alignment: Alignment.center,
+      transform: Matrix4.diagonal3Values(horizontalStretch * scale, scale, 1.0),
+      child: shadedWordmark,
+    );
+  }
+}
+
+/// Pure, wide, heavy **INSHOW** wordmark with the app's diagonal skeleton
+/// shimmer loading wave animated strictly inside the letterforms.
+class _InshowWordmarkRefresh extends StatelessWidget {
+  const _InshowWordmarkRefresh({
+    required this.progress,
+    required this.state,
+    required this.shimmerPhase,
+    required this.overDarkBanner,
+  });
+
+  final double progress;
+  final IndicatorState state;
+  final double shimmerPhase;
+  final bool overDarkBanner;
+
+  @override
+  Widget build(BuildContext context) {
+    final isLoading = state.isLoading || state.isSettling;
+    final isComplete = state.isComplete || state.isFinalizing;
+
+    final opacity = isLoading || isComplete
+        ? 1.0
+        : ((progress - 0.10) / 0.50).clamp(0.0, 1.0);
+    final scale = isComplete
+        ? 1.04
+        : (isLoading
+              ? 1.0
+              : (0.86 + 0.14 * Curves.easeOutCubic.transform(progress)));
+
+    final sweepCenter = isLoading
+        ? (-0.45 + shimmerPhase * 1.90)
+        : (-0.30 + progress * 1.45);
+
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
         child: Opacity(
           opacity: opacity,
-          child: Transform(
-            alignment: Alignment.center,
-            transform: Matrix4.diagonal3Values(1.16 * scale, scale, 1.0),
-            child: shadedWordmark,
+          child: InshowShimmerWordmark(
+            shimmerPhase: shimmerPhase,
+            scale: scale,
+            isComplete: isComplete,
+            overDarkBanner: overDarkBanner,
+            sweepCenterOverride: sweepCenter,
           ),
         ),
       ),

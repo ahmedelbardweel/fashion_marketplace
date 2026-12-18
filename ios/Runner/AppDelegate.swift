@@ -15,15 +15,9 @@ import MediaPipeTasksVision
   private var apnsToken: String?
   private var savedScreenBrightness: CGFloat?
   private var hapticsChannel: FlutterMethodChannel?
-  private let selectionFeedback = UISelectionFeedbackGenerator()
   private let notificationFeedback = UINotificationFeedbackGenerator()
-  private let impacts: [UIImpactFeedbackGenerator.FeedbackStyle: UIImpactFeedbackGenerator] = [
-    .soft: UIImpactFeedbackGenerator(style: .soft),
-    .light: UIImpactFeedbackGenerator(style: .light),
-    .medium: UIImpactFeedbackGenerator(style: .medium),
-    .heavy: UIImpactFeedbackGenerator(style: .heavy),
-    .rigid: UIImpactFeedbackGenerator(style: .rigid)
-  ]
+  private let impactFeedback = UIImpactFeedbackGenerator(style: .heavy)
+  private let crispFeedback = UIImpactFeedbackGenerator(style: .rigid)
 
   override func application(
     _ application: UIApplication,
@@ -87,48 +81,33 @@ import MediaPipeTasksVision
     super.application(application, didReceiveRemoteNotification: userInfo, fetchCompletionHandler: completionHandler)
   }
 
-  private func triggerHaptic(_ type: String, level: String?) -> Bool {
+  private func triggerHaptic(_ type: String) -> Bool {
     guard UIApplication.shared.applicationState == .active else { return true }
     let session = AVAudioSession.sharedInstance()
     if session.category == .record || session.category == .playAndRecord {
       try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
     }
 
-    func impact(_ style: UIImpactFeedbackGenerator.FeedbackStyle) {
-      let adjusted: UIImpactFeedbackGenerator.FeedbackStyle
-      switch level {
-      case "light": adjusted = style == .heavy ? .medium : .light
-      case "strong": adjusted = style == .light || style == .soft ? .medium : .heavy
-      default: adjusted = style
-      }
-      impacts[adjusted]?.impactOccurred(intensity: level == "light" ? 0.6 : 1.0)
-      impacts[adjusted]?.prepare()
+    func impact(crisp: Bool = false) {
+      let generator = crisp ? crispFeedback : impactFeedback
+      generator.impactOccurred(intensity: 1.0)
+      generator.prepare()
     }
 
     switch type {
-    case "selection" where level == "balanced":
-      selectionFeedback.selectionChanged()
-      selectionFeedback.prepare()
-    case "selection", "soft": impact(.soft)
-    case "tap": impact(.light)
-    case "medium": impact(.medium)
-    case "heavy": impact(.heavy)
-    case "favorite": impact(.rigid)
+    case "selection", "soft": impact(crisp: true)
+    case "tap", "medium", "heavy", "favorite": impact()
     case "cart", "order", "reveal":
-      impact(type == "order" ? .medium : .soft)
+      impact(crisp: type != "order")
       let delay = type == "reveal" ? 0.11 : (type == "order" ? 0.08 : 0.055)
       DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
         guard UIApplication.shared.applicationState == .active else { return }
-        impact(type == "order" ? .heavy : (type == "cart" ? .rigid : .medium))
+        impact(crisp: type == "cart")
       }
     case "success", "warning", "error":
-      if level == "light" {
-        impact(type == "success" ? .light : .heavy)
-      } else {
-        notificationFeedback.notificationOccurred(
-          type == "success" ? .success : (type == "warning" ? .warning : .error))
-        notificationFeedback.prepare()
-      }
+      notificationFeedback.notificationOccurred(
+        type == "success" ? .success : (type == "warning" ? .warning : .error))
+      notificationFeedback.prepare()
     default: return false
     }
     return true
@@ -273,11 +252,11 @@ import MediaPipeTasksVision
         name: "fashion/haptics",
         binaryMessenger: hapticsRegistrar.messenger()
       )
-      selectionFeedback.prepare()
-      impacts[.light]?.prepare()
+      crispFeedback.prepare()
+      impactFeedback.prepare()
       hapticsChannel?.setMethodCallHandler { [weak self] call, result in
         // Flutter's default platform task queue runs on the main thread.
-        result(self?.triggerHaptic(call.method, level: call.arguments as? String) ?? false)
+        result(self?.triggerHaptic(call.method) ?? false)
       }
     }
 
