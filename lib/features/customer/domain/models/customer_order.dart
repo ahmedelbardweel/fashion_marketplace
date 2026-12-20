@@ -40,7 +40,25 @@ class CustomerOrderItem {
 }
 
 class CustomerOrder {
+  final String? dispatch;
+  final double? refunded;
+  final double returnCost;
+  final bool changedMind;
+  final bool disputed;
+  final DateTime? receivedAt;
+  bool get canDispute =>
+      receivedAt != null &&
+      DateTime.now().isBefore(receivedAt!.add(const Duration(hours: 48))) &&
+      !disputed &&
+      refunded == null &&
+      status == 'delivered';
   const CustomerOrder({
+    this.dispatch,
+    this.refunded,
+    this.returnCost = 0,
+    this.changedMind = false,
+    this.disputed = false,
+    this.receivedAt,
     required this.id,
     required this.customerId,
     required this.shopId,
@@ -84,6 +102,12 @@ class CustomerOrder {
         ? rawSubtotal
         : (total - deliveryFee).clamp(0.0, total);
     return CustomerOrder(
+      dispatch: map['dispatch'] as String?,
+      refunded: (map['refund_amount'] as num?)?.toDouble(),
+      returnCost: (map['returned_fee'] as num?)?.toDouble() ?? 0,
+      changedMind: map['changed_mind'] == true,
+      disputed: map['disputed'] == true,
+      receivedAt: DateTime.tryParse(map['received_at']?.toString() ?? ''),
       id: map['id']?.toString() ?? '',
       customerId: map['customer_id']?.toString() ?? '',
       shopId: map['shop_id']?.toString() ?? '',
@@ -186,7 +210,7 @@ class CustomerOrder {
   bool get isActive => !isCancelled && !isDelivered;
 
   String get deliveryModeLabel =>
-      isCustomerPickup ? 'توصيل من الزبون' : 'توصيل من المحل';
+      isCustomerPickup ? 'توصيل من الزبون' : 'توصيل المنصة';
 
   String get paymentStatusLabel {
     switch (paymentStatus) {
@@ -202,6 +226,11 @@ class CustomerOrder {
   }
 
   String get statusLabel {
+    if (refunded != null) return 'تم الاسترداد';
+    if (disputed) return 'قيد الاعتراض';
+    if (dispatch == 'failed') return 'تعذر التسليم';
+    if (dispatch == 'ready') return 'جاهز للاستلام';
+    if (dispatch == 'coordinated') return 'بانتظار المندوب';
     switch (status) {
       case 'pending':
         return 'قيد الانتظار';

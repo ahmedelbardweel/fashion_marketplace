@@ -22,7 +22,7 @@ const List<SubscriptionPlan> _kPlanPlaceholders = [
   SubscriptionPlan(
     id: 'sk_1',
     name: 'الباقة الشهرية',
-    description: 'اشتراك شهري بدون عمولة على المبيعات (0%)',
+    description: 'اشتراك شهري للمتجر',
     price: 30,
     durationDays: 30,
     isActive: true,
@@ -40,7 +40,7 @@ const List<SubscriptionPlan> _kPlanPlaceholders = [
   SubscriptionPlan(
     id: 'sk_3',
     name: 'الباقة السنوية',
-    description: 'سنة كاملة بدون أي عمولة على الطلبات',
+    description: 'اشتراك سنوي للمتجر',
     price: 300,
     durationDays: 365,
     isActive: true,
@@ -229,17 +229,15 @@ class _AdminSubscriptionPlansScreenState
                         label: Text('30 يوم'.tr),
                         onPressed: saving
                             ? null
-                            : () => setSheetState(
-                                () => durationCtrl.text = '30',
-                              ),
+                            : () =>
+                                  setSheetState(() => durationCtrl.text = '30'),
                       ),
                       ActionChip(
                         label: Text('90 يوم'.tr),
                         onPressed: saving
                             ? null
-                            : () => setSheetState(
-                                () => durationCtrl.text = '90',
-                              ),
+                            : () =>
+                                  setSheetState(() => durationCtrl.text = '90'),
                       ),
                       ActionChip(
                         label: Text('180 يوم'.tr),
@@ -384,7 +382,7 @@ class _AdminSubscriptionPlansScreenState
         ),
       ],
       body: plansAsync.skeletonWhen(
-              onRetry: () => ref.invalidate(adminSubscriptionPlansProvider),
+        onRetry: () => ref.invalidate(adminSubscriptionPlansProvider),
         placeholder: _kPlanPlaceholders,
         error: (err, _) => ListView(
           padding: AppSpacing.page,
@@ -523,8 +521,7 @@ class _AdminSubscriptionPlansScreenState
                                 child: Text(
                                   plan.description?.trim().isNotEmpty == true
                                       ? plan.description!.trim()
-                                      : 'اشتراك ثابت بدون أي عمولة على المبيعات (0%)'
-                                            .tr,
+                                      : 'اشتراك المتجر مع نسبة على المبيعات'.tr,
                                   style: Theme.of(context).textTheme.bodySmall
                                       ?.copyWith(color: AppColors.textMuted),
                                 ),

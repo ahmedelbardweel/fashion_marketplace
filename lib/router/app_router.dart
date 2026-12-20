@@ -1,3 +1,4 @@
+import '../features/operations/operations_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -215,6 +216,21 @@ final goRouterProvider = Provider<GoRouter>((ref) {
             _instantTabPage(state, const AdminUsersScreen()),
       ),
       GoRoute(
+        path: AppRoutes.adminDelivery,
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const OperationsScreen(mode: 0)),
+      ),
+      GoRoute(
+        path: AppRoutes.adminFinance,
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const OperationsScreen(mode: 1)),
+      ),
+      GoRoute(
+        path: AppRoutes.shopFinance,
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const OperationsScreen(mode: 2)),
+      ),
+      GoRoute(
         path: AppRoutes.adminOrders,
         pageBuilder: (context, state) =>
             _instantTabPage(state, const AdminOrdersScreen()),
@@ -310,7 +326,9 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.shopOrderDetails,
         pageBuilder: (context, state) => _instantTabPage(
           state,
-          ShopOrderDetailsScreen(orderId: state.pathParameters['orderId'] ?? ''),
+          ShopOrderDetailsScreen(
+            orderId: state.pathParameters['orderId'] ?? '',
+          ),
         ),
       ),
       GoRoute(

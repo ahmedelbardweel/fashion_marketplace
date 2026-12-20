@@ -25,6 +25,9 @@ class AppRoutes {
   static const adminCategories = '/admin/categories';
   static const adminProducts = '/admin/products';
   static const adminUsers = '/admin/users';
+  static const adminDelivery = '/admin/delivery',
+      adminFinance = '/admin/finance',
+      shopFinance = '/shop/finance';
   static const adminOrders = '/admin/orders';
   static const adminBanners = '/admin/banners';
   static const adminNotifications = '/admin/notifications';

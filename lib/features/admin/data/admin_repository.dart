@@ -580,13 +580,19 @@ class AdminRepository {
           query = query.lte('price', maxPrice);
         }
 
-        query = applyProductCursor(query, cursor,
-          field: switch(sort) {
-            ProductSortOption.priceAsc || ProductSortOption.priceDesc => 'price',
+        query = applyProductCursor(
+          query,
+          cursor,
+          field: switch (sort) {
+            ProductSortOption.priceAsc ||
+            ProductSortOption.priceDesc => 'price',
             ProductSortOption.nameAsc => 'name',
             _ => 'updated_at',
           },
-          ascending: sort == ProductSortOption.priceAsc || sort == ProductSortOption.nameAsc);
+          ascending:
+              sort == ProductSortOption.priceAsc ||
+              sort == ProductSortOption.nameAsc,
+        );
         final orderedQuery = switch (sort) {
           ProductSortOption.priceAsc =>
             query
@@ -606,7 +612,9 @@ class AdminRepository {
         final effectiveLimit = limit;
         final from = cursor != null ? 0 : (offset < 0 ? 0 : offset);
         final to = from + effectiveLimit - 1;
-        final rawRows = await orderedQuery.order('id', ascending: false).range(from, to) as List;
+        final rawRows =
+            await orderedQuery.order('id', ascending: false).range(from, to)
+                as List;
 
         final allFetched = rawRows
             .map(
@@ -790,7 +798,7 @@ class AdminRepository {
   }) async {
     await NetworkGuard.ensureOnline();
     final data = await _client.rpc(
-      'admin_verify_order_payment',
+      'review_transfer',
       params: {
         'p_order_id': orderId,
         'p_approved': approved,
@@ -1894,7 +1902,9 @@ class AdminRepository {
     // 3) Banners
     final banners = await _client
         .from('banners')
-        .select('id, title, title_en, subtitle, subtitle_en, cta_label, cta_label_en, style_config')
+        .select(
+          'id, title, title_en, subtitle, subtitle_en, cta_label, cta_label_en, style_config',
+        )
         .isFilter('title_en', null)
         .limit(80);
     for (final raw in (banners as List)) {
@@ -1936,7 +1946,9 @@ class AdminRepository {
     // 4) Products
     final products = await _client
         .from('products')
-        .select('id, name, name_en, description, description_en, offer_title, offer_title_en')
+        .select(
+          'id, name, name_en, description, description_en, offer_title, offer_title_en',
+        )
         .neq('status', 'deleted')
         .isFilter('name_en', null)
         .limit(150);

@@ -120,7 +120,10 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
               if (mounted) {
                 showAppSnackBar(
                   context,
-                  AppErrorMapper.message(error, fallback: 'تعذر تحديث البيانات'),
+                  AppErrorMapper.message(
+                    error,
+                    fallback: 'تعذر تحديث البيانات',
+                  ),
                   isError: true,
                 );
               }
@@ -968,7 +971,9 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
                   const SizedBox(height: AppSpacing.md),
                 ],
                 AppButton(
-                  label: running ? 'جاري الترجمة...'.tr : 'بدء الترجمة التلقائية'.tr,
+                  label: running
+                      ? 'جاري الترجمة...'.tr
+                      : 'بدء الترجمة التلقائية'.tr,
                   isLoading: running,
                   onPressed: running ? null : runBackfill,
                 ),
@@ -1002,7 +1007,8 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
         user.city!.trim(),
     ].join(' · ');
 
-    final activeProvider = tryonControls?.activeProvider ?? TryonProvider.decart;
+    final activeProvider =
+        tryonControls?.activeProvider ?? TryonProvider.decart;
 
     final decartSubtitle = decartCredits?.hasBalance == true
         ? '${'المتبقي'.tr}: ${decartCredits!.formattedCredits} ${'توكن'.tr}${decartCredits.hasUsd ? ' (${decartCredits.formattedUsd})' : ''}'
@@ -1202,10 +1208,45 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
                 child: Column(
                   children: [
                     AdminProfileMenuRow(
+                      icon: AppIcons.shop,
+                      title: 'المحلات',
+                      subtitle: 'إدارة المحلات',
+                      onTap: () => context.push(AppRoutes.adminShopsManage),
+                    ),
+                    const Divider(height: 1),
+                    AdminProfileMenuRow(
+                      icon: AppIcons.orders,
+                      title: 'طلبات الانضمام',
+                      subtitle: 'إدارة طلبات الانضمام',
+                      onTap: () =>
+                          context.push(AppRoutes.adminShopApplications),
+                    ),
+                    const Divider(height: 1),
+                    AdminProfileMenuRow(
+                      icon: AppIcons.banners,
+                      title: 'البنرات',
+                      subtitle: 'إدارة البنرات',
+                      onTap: () => context.push(AppRoutes.adminBanners),
+                    ),
+                    const Divider(height: 1),
+                    AdminProfileMenuRow(
+                      icon: AppIcons.user,
+                      title: 'العملاء',
+                      subtitle: 'إدارة العملاء',
+                      onTap: () => context.push(AppRoutes.adminUsers),
+                    ),
+                    const Divider(height: 1),
+                    AdminProfileMenuRow(
+                      icon: AppIcons.catalog,
+                      title: 'التصنيفات',
+                      subtitle: 'إدارة التصنيفات',
+                      onTap: () => context.push(AppRoutes.adminCategories),
+                    ),
+                    const Divider(height: 1),
+                    AdminProfileMenuRow(
                       icon: AppIcons.payment,
                       title: 'الاشتراكات والكشف المالي للمحلات',
-                      subtitle:
-                          'مراجعة إشعارات الاشتراك وكشف مستحقات المحلات (100% بدون عمولة)',
+                      subtitle: 'مراجعة إشعارات الاشتراك وكشف مستحقات المحلات',
                       onTap: () => context.push(AppRoutes.adminRevenue),
                     ),
                     const Divider(height: 1),

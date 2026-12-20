@@ -1,4 +1,4 @@
-import 'dart:typed_data';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:fashion_marketplace/core/utils/app_haptics.dart';
 import 'package:flutter/material.dart';
@@ -457,8 +457,7 @@ class TransferReceiptUploader extends StatelessWidget {
               textInputAction: TextInputAction.done,
               onTapOutside: (_) =>
                   FocusManager.instance.primaryFocus?.unfocus(),
-              onSubmitted: (_) =>
-                  FocusManager.instance.primaryFocus?.unfocus(),
+              onSubmitted: (_) => FocusManager.instance.primaryFocus?.unfocus(),
               style: TextStyle(fontSize: 13, color: AppColors.text),
               decoration: InputDecoration(
                 isDense: true,
@@ -468,7 +467,10 @@ class TransferReceiptUploader extends StatelessWidget {
                 filled: false,
                 contentPadding: const EdgeInsets.symmetric(vertical: 8),
                 hintText: 'ملاحظات إضافية حول الحوالة (اختياري)'.tr,
-                hintStyle: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+                hintStyle: TextStyle(
+                  fontSize: 12.5,
+                  color: AppColors.textMuted,
+                ),
                 prefixIcon: Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Icon(
@@ -558,8 +560,7 @@ class SubscriptionPaymentSection extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      subtitle ??
-                          'اشتراك ثابت بدون أي عمولة على المبيعات (0% عمولة)'.tr,
+                      subtitle ?? 'اشتراك المتجر مع عمولة على قيمة المنتجات'.tr,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: AppColors.textMuted,
                       ),
@@ -664,9 +665,7 @@ class _PlanOptionCard extends StatelessWidget {
     final formatted = perMonth == perMonth.roundToDouble()
         ? perMonth.toInt().toString()
         : perMonth.toStringAsFixed(1);
-    return AppLang.isEn
-        ? '~$formatted ₪ / month'
-        : 'يعادل $formatted ₪ شهرياً';
+    return AppLang.isEn ? '~$formatted ₪ / month' : 'يعادل $formatted ₪ شهرياً';
   }
 
   @override
@@ -796,9 +795,7 @@ class _PlanOptionCard extends StatelessWidget {
                 const SizedBox(height: AppSpacing.xs),
               ],
 
-              _PlanFeatureLine(
-                text: 'عمولة 0% على المبيعات — 100% من أرباح طلباتك لك'.tr,
-              ),
+              _PlanFeatureLine(text: 'يُحسب صافي المستحقات بعد خصم العمولة'.tr),
               const SizedBox(height: 4),
               _PlanFeatureLine(
                 text: 'نشر المنتجات واستقبال الطلبات وكشف مالي متكامل'.tr,
@@ -1011,3 +1008,8 @@ class _CheckoutReceiptAction extends StatelessWidget {
     );
   }
 }
+
+final marketRateProvider = FutureProvider.autoDispose<String>((ref) async {
+  final rate = await Supabase.instance.client.rpc('market_rate');
+  return '$rate%';
+});

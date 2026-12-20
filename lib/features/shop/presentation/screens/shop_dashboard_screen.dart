@@ -1,3 +1,4 @@
+import '../../../operations/operations_screen.dart';
 import 'package:fashion_marketplace/core/utils/app_haptics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -75,7 +76,9 @@ class ShopDashboardScreen extends ConsumerWidget {
       body: shopAsync.hasError && !shopAsync.hasValue
           ? AppEmpty(
               icon: AppIcons.error,
-              message: ref.read(shopRepositoryProvider).mapError(shopAsync.error!),
+              message: ref
+                  .read(shopRepositoryProvider)
+                  .mapError(shopAsync.error!),
               actionLabel: 'إعادة المحاولة'.tr,
               onAction: () => ref.invalidate(myShopProvider),
             )
@@ -139,6 +142,7 @@ class ShopDashboardScreen extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (approved) const OperationsSummary(admin: false),
                         if (!awaitingShop && shop != null && !approved) ...[
                           _buildApprovalBanner(context, shop),
                           const SizedBox(height: AppSpacing.md),
@@ -195,7 +199,7 @@ class ShopDashboardScreen extends ConsumerWidget {
                                 .toList();
                             final todaySales = todayList
                                 .where((o) => o.status != 'cancelled')
-                                .fold<double>(0, (sum, o) => sum + o.total);
+                                .fold<double>(0, (sum, o) => sum + o.netAmount);
                             final deliveredCount = allOrders
                                 .where((o) => o.status == 'delivered')
                                 .length;
@@ -363,7 +367,7 @@ class ShopDashboardScreen extends ConsumerWidget {
 
                               final todayTotal = todayOrders.fold<double>(
                                 0,
-                                (sum, o) => sum + o.total,
+                                (sum, o) => sum + o.netAmount,
                               );
 
                               return Column(
@@ -477,41 +481,24 @@ class _ShopQuickActionsStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final items = <({IconData icon, String label, VoidCallback onTap})>[
       if (canAddProduct)
-        (
-          icon: AppIcons.add,
-          label: 'إضافة منتج'.tr,
-          onTap: onAddProduct,
-        ),
-      (
-        icon: AppIcons.offers,
-        label: 'عرض جديد'.tr,
-        onTap: onAddOffer,
-      ),
-      (
-        icon: AppIcons.banners,
-        label: 'بنر جديد'.tr,
-        onTap: onAddBanner,
-      ),
-      (
-        icon: AppIcons.bell,
-        label: 'إرسال إشعار'.tr,
-        onTap: onSendNotification,
-      ),
+        (icon: AppIcons.add, label: 'إضافة منتج'.tr, onTap: onAddProduct),
+      (icon: AppIcons.offers, label: 'عرض جديد'.tr, onTap: onAddOffer),
+      (icon: AppIcons.banners, label: 'بنر جديد'.tr, onTap: onAddBanner),
+      (icon: AppIcons.bell, label: 'إرسال إشعار'.tr, onTap: onSendNotification),
       (
         icon: IconsaxPlusLinear.truck_fast,
         label: 'سعر التوصيل'.tr,
         onTap: onDeliveryFee,
       ),
-      (
-        icon: AppIcons.wallet,
-        label: 'الكشف المالي'.tr,
-        onTap: onOpenSales,
-      ),
+      (icon: AppIcons.wallet, label: 'الكشف المالي'.tr, onTap: onOpenSales),
     ];
 
     return RepaintBoundary(
       child: Padding(
-        padding: const EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.xs),
+        padding: const EdgeInsets.only(
+          top: AppSpacing.sm,
+          bottom: AppSpacing.xs,
+        ),
         child: LayoutBuilder(
           builder: (context, constraints) {
             final availableWidth =
@@ -577,11 +564,7 @@ class _ShopQuickActionsStrip extends StatelessWidget {
                   border: Border.all(color: AppColors.border),
                 ),
                 alignment: Alignment.center,
-                child: Icon(
-                  item.icon,
-                  size: 22,
-                  color: AppColors.primary,
-                ),
+                child: Icon(item.icon, size: 22, color: AppColors.primary),
               ),
               const SizedBox(height: AppSpacing.xs),
               SizedBox(

@@ -1,3 +1,4 @@
+import '../../../operations/operations_screen.dart';
 import 'package:fashion_marketplace/core/utils/app_haptics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -131,95 +132,50 @@ class ShopAppBar extends ConsumerWidget implements PreferredSizeWidget {
 class ShopBottomNav extends ConsumerWidget {
   const ShopBottomNav({super.key});
 
-  int _indexFor(String location) {
-    if (location.startsWith(AppRoutes.shopProfile)) return 5;
-    if (location.startsWith(AppRoutes.shopOrders)) return 4;
-    if (location.startsWith(AppRoutes.shopBanners)) return 3;
-    if (location.startsWith(AppRoutes.shopOffers)) return 2;
-    if (location.startsWith(AppRoutes.shopProducts) ||
-        location.startsWith('/shop/product')) {
-      return 1;
-    }
-    return 0;
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final location = GoRouterState.of(context).uri.path;
-    final current = _indexFor(location);
-    final pendingOrders =
-        ref.watch(shopStatsProvider).asData?.value.pendingOrders ?? 0;
-
+    const tabs = [
+      (
+        'الرئيسية',
+        AppIcons.dashboard,
+        AppIcons.dashboardActive,
+        AppRoutes.shopHome,
+      ),
+      (
+        'المنتجات',
+        AppIcons.catalog,
+        AppIcons.catalogActive,
+        AppRoutes.shopProducts,
+      ),
+      ('الطلبات', AppIcons.orders, AppIcons.ordersActive, AppRoutes.shopOrders),
+      (
+        'مستحقاتي',
+        AppIcons.wallet,
+        AppIcons.walletActive,
+        AppRoutes.shopFinance,
+      ),
+      ('متجري', AppIcons.shop, AppIcons.shopActive, AppRoutes.shopProfile),
+    ];
+    final found = tabs.indexWhere((t) => location.startsWith(t.$4));
+    final current = found < 0 ? 4 : found;
+    final counts = ref.watch(operationCountsProvider(false)).valueOrNull;
     return LiquidGlassBottomNav(
       currentIndex: current,
       items: [
-        LiquidGlassNavItem(
-          label: 'الرئيسية'.tr,
-          icon: AppIcons.dashboard,
-          activeIcon: AppIcons.dashboardActive,
-          onTap: () => AppRefreshIndicator.handleBottomNavTap(
-            targetRoute: AppRoutes.shopHome,
-            selected: current == 0,
-            currentLocation: location,
-            onNavigate: () => context.go(AppRoutes.shopHome),
+        for (final (i, t) in tabs.indexed)
+          LiquidGlassNavItem(
+            label: t.$1.tr,
+            icon: t.$2,
+            activeIcon: t.$3,
+            badgeCount: counts?['$i'] ?? 0,
+            onTap: () => AppRefreshIndicator.handleBottomNavTap(
+              targetRoute: t.$4,
+              selected: current == i,
+              currentLocation: location,
+              onNavigate: () => context.go(t.$4),
+            ),
           ),
-        ),
-        LiquidGlassNavItem(
-          label: 'المنتجات'.tr,
-          icon: AppIcons.garment,
-          activeIcon: AppIcons.garmentFilled,
-          onTap: () => AppRefreshIndicator.handleBottomNavTap(
-            targetRoute: AppRoutes.shopProducts,
-            selected: current == 1,
-            currentLocation: location,
-            onNavigate: () => context.go(AppRoutes.shopProducts),
-          ),
-        ),
-        LiquidGlassNavItem(
-          label: 'العروض'.tr,
-          icon: AppIcons.offers,
-          activeIcon: AppIcons.offersActive,
-          onTap: () => AppRefreshIndicator.handleBottomNavTap(
-            targetRoute: AppRoutes.shopOffers,
-            selected: current == 2,
-            currentLocation: location,
-            onNavigate: () => context.go(AppRoutes.shopOffers),
-          ),
-        ),
-        LiquidGlassNavItem(
-          label: 'البنرات'.tr,
-          icon: AppIcons.banners,
-          activeIcon: AppIcons.bannersActive,
-          onTap: () => AppRefreshIndicator.handleBottomNavTap(
-            targetRoute: AppRoutes.shopBanners,
-            selected: current == 3,
-            currentLocation: location,
-            onNavigate: () => context.go(AppRoutes.shopBanners),
-          ),
-        ),
-        LiquidGlassNavItem(
-          label: 'الطلبات'.tr,
-          icon: AppIcons.orders,
-          activeIcon: AppIcons.ordersActive,
-          badgeCount: pendingOrders,
-          onTap: () => AppRefreshIndicator.handleBottomNavTap(
-            targetRoute: AppRoutes.shopOrders,
-            selected: current == 4,
-            currentLocation: location,
-            onNavigate: () => context.go(AppRoutes.shopOrders),
-          ),
-        ),
-        LiquidGlassNavItem(
-          label: 'المتجر'.tr,
-          icon: AppIcons.shop,
-          activeIcon: AppIcons.shopActive,
-          onTap: () => AppRefreshIndicator.handleBottomNavTap(
-            targetRoute: AppRoutes.shopProfile,
-            selected: current == 5,
-            currentLocation: location,
-            onNavigate: () => context.go(AppRoutes.shopProfile),
-          ),
-        ),
       ],
     );
   }

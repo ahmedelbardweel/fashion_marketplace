@@ -1,6 +1,3 @@
-import 'dart:math';
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -80,16 +77,6 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   bool _hasAnyShopDelivery(Iterable<String> shopIds) {
     if (shopIds.isEmpty) return true;
     return shopIds.any(_isShopDeliveryFor);
-  }
-
-  String _generateUuidV4() {
-    final rng = Random.secure();
-    final bytes = List<int>.generate(16, (_) => rng.nextInt(256));
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    String hex(int b) => b.toRadixString(16).padLeft(2, '0');
-    final h = bytes.map(hex).join();
-    return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20, 32)}';
   }
 
   @override
@@ -183,9 +170,16 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     super.dispose();
   }
 
-  double _deliveryFeeForShop(String shopId, Map<String, CustomerShop> shopById) {
+  double _deliveryFeeForShop(
+    String shopId,
+    Map<String, CustomerShop> shopById,
+  ) {
     if (!_isShopDeliveryFor(shopId)) return 0.0;
-    return shopById[shopId]?.deliveryFee ?? 0.0;
+    final region = deliveryRegion(
+      _cityController.text,
+      ref.read(gazaRegionsProvider).valueOrNull ?? kDefaultGazaRegions,
+    );
+    return region?.deliveryFee ?? shopById[shopId]?.deliveryFee ?? 10;
   }
 
   double _computeTotalDeliveryFee(
@@ -214,6 +208,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     if (picked == null || !mounted) return;
 
     setState(() {
+      _uploadedReceiptUrl = null;
       _receiptPreviewBytes = picked.bytes;
       _isUploadingReceipt = true;
     });
@@ -272,7 +267,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     }
 
     if (needsAddress) {
-      if (!isValidGazaRegionSelection(city, regions)) {
+      if (deliveryRegion(city, regions)?.isDeliveryAvailable != true) {
         showAppSnackBar(
           context,
           'يرجى اختيار منطقة التوصيل من قائمة قطاع غزة المعتمدة'.tr,
@@ -311,9 +306,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       return;
     }
 
-    final shopsCount = itemsByShop.length;
-    final checkoutGroupId = shopsCount > 1 ? _generateUuidV4() : null;
     final subtotal = ref.read(cartProvider.notifier).totalAmount;
+    final shopsCount = itemsByShop.length;
     final grandTotal =
         subtotal + _computeTotalDeliveryFee(itemsByShop, shopById);
 
@@ -322,25 +316,15 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     try {
       final repo = ref.read(customerRepositoryProvider);
 
-      for (final entry in itemsByShop.entries) {
-        final mode = _deliveryModeFor(entry.key);
-        final shopAddress = mode == 'shop_delivery'
-            ? '$city — $address'
-            : 'توصيل من الزبون';
-        await repo.placeOrder(
-          shopId: entry.key,
-          items: entry.value,
-          deliveryAddress: shopAddress,
-          phone: phone,
-          notes: _notesController.text,
-          deliveryMode: mode,
-          paymentMethodId: selectedMethod.id,
-          paymentReceiptUrl: _uploadedReceiptUrl!,
-          checkoutGroupId: checkoutGroupId,
-          groupTotal: grandTotal,
-          groupShopsCount: shopsCount,
-        );
-      }
+      await repo.checkoutShipments(
+        itemsByShop,
+        '$city — $address',
+        phone,
+        _notesController.text,
+        selectedMethod.id,
+        _uploadedReceiptUrl!,
+        grandTotal,
+      );
 
       ref.read(cartProvider.notifier).clearCart();
       ref.invalidate(customerOrdersProvider);
@@ -388,11 +372,11 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     shopsCount > 1
                         ? 'تم تقسيم سلتك تلقائياً إلى شحنات مستقلة لكل متجر، وسيتم تأكيد الحوالة وتجهيز كل شحنة من محلها.'
                               .tr
-                        : 'سيتم مراجعة إشعار الحوالة وتأكيده ليبدأ المتجر بتجهيز وشحن طلبك فوراً، وسيصلك إشعار بكل تحديث.'
+                        : 'سيتم مراجعة إشعار الحوالة وتأكيده ليبدأ المتجر بالتجهيز وتنسّق الإدارة التوصيل، وسيصلك إشعار بكل تحديث.'
                               .tr,
-                    style: Theme.of(
-                      ctx,
-                    ).textTheme.bodyMedium?.copyWith(color: AppColors.textMuted),
+                    style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
+                      color: AppColors.textMuted,
+                    ),
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: AppSpacing.lg),
@@ -443,6 +427,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final cartItems = ref.watch(cartProvider);
     final itemsByShop = ref.watch(cartProvider.notifier).itemsByShop;
     final subtotal = ref.watch(cartProvider.notifier).totalAmount;
+    ref.watch(gazaRegionsProvider);
     final shopsAsync = ref.watch(customerShopsProvider);
     final paymentMethodsAsync = ref.watch(activePaymentMethodsProvider);
 
@@ -464,7 +449,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           shopCity: shopById[entry.key]?.city,
           items: entry.value,
           subtotal: entry.value.fold<double>(0, (s, i) => s + i.totalPrice),
-          shopConfiguredDeliveryFee: shopById[entry.key]?.deliveryFee ?? 0.0,
+          shopConfiguredDeliveryFee: _deliveryFeeForShop(entry.key, shopById),
           deliveryMode: _deliveryModeFor(entry.key),
         ),
     ];
@@ -526,8 +511,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                           child: _SegmentedDeliveryTab(
                             selected: shopDel,
                             title: sh.shopConfiguredDeliveryFee > 0
-                                ? '${'توصيل المحل'.tr} (${AppFormat.price(sh.shopConfiguredDeliveryFee)})'
-                                : 'توصيل المحل'.tr,
+                                ? '${'توصيل المنصة'.tr} (${AppFormat.price(sh.shopConfiguredDeliveryFee)})'
+                                : 'توصيل المنصة'.tr,
                             onTap: _isSubmitting
                                 ? null
                                 : () {
@@ -535,22 +520,6 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                     setState(
                                       () => _deliveryModeByShop[sh.shopId] =
                                           'shop_delivery',
-                                    );
-                                  },
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: _SegmentedDeliveryTab(
-                            selected: !shopDel,
-                            title: 'توصيل الزبون'.tr,
-                            onTap: _isSubmitting
-                                ? null
-                                : () {
-                                    AppHaptics.selection();
-                                    setState(
-                                      () => _deliveryModeByShop[sh.shopId] =
-                                          'customer_pickup',
                                     );
                                   },
                           ),
@@ -751,9 +720,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
             Row(
               children: [
                 Expanded(
-                  child: _CompactSectionTitle(
-                    title: 'الدفع وإشعار الحوالة'.tr,
-                  ),
+                  child: _CompactSectionTitle(title: 'الدفع وإشعار الحوالة'.tr),
                 ),
                 AppStatusBadge(
                   label: hasReceipt ? 'تم الرفع'.tr : 'مطلوب'.tr,
@@ -809,7 +776,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                   ],
                   // Bank / Wallet selector + account details (unified AppSkeleton shimmer)
                   paymentMethodsAsync.skeletonWhen(
-              onRetry: () => ref.invalidate(activePaymentMethodsProvider),
+                    onRetry: () => ref.invalidate(activePaymentMethodsProvider),
                     placeholder: _kPlaceholderPaymentMethods,
                     error: (_, _) => Row(
                       children: [
@@ -848,8 +815,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                       final effectiveType = _paymentType == 'wallet'
                           ? (wallets.isNotEmpty ? 'wallet' : 'bank')
                           : (banks.isNotEmpty ? 'bank' : 'wallet');
-                      final visibleMethods =
-                          effectiveType == 'wallet' ? wallets : banks;
+                      final visibleMethods = effectiveType == 'wallet'
+                          ? wallets
+                          : banks;
                       final activeSelected = _resolveSelectedMethod(methods);
 
                       return Column(
@@ -968,9 +936,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                           if (activeSelected != null) ...[
                             const SizedBox(height: AppSpacing.sm),
                             _CompactAccountRow(
-                              label: activeSelected.accountHolder
-                                      .trim()
-                                      .isNotEmpty
+                              label:
+                                  activeSelected.accountHolder.trim().isNotEmpty
                                   ? activeSelected.accountHolder.trim()
                                   : (activeSelected.isWallet
                                         ? 'رقم المحفظة'.tr
@@ -1010,8 +977,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                         child: _CompactReceiptAction(
                           icon: AppIcons.addPhoto,
                           label: 'من المعرض'.tr,
-                          onTap: () =>
-                              _pickAndUploadReceipt(fromCamera: false),
+                          onTap: () => _pickAndUploadReceipt(fromCamera: false),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -1025,6 +991,11 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     ],
                   ),
 
+                  Text(
+                    'إذا غيّرت رأيك بعد الشحن، تُخصم رسوم الذهاب وتكلفة الإرجاع من المبلغ المسترد.'
+                        .tr,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                   // Clear full-width receipt preview directly below so user can verify it
                   if (_receiptPreviewBytes != null || hasReceipt) ...[
                     const SizedBox(height: AppSpacing.sm),
@@ -1474,18 +1445,11 @@ class _MultiShopShipmentCard extends StatelessWidget {
                   child: _SegmentedDeliveryTab(
                     selected: shipment.isShopDelivery,
                     title: shipment.shopConfiguredDeliveryFee > 0
-                        ? '${'توصيل المحل'.tr} (${AppFormat.price(shipment.shopConfiguredDeliveryFee)})'
-                        : '${'توصيل المحل'.tr} (${'مجاناً'.tr})',
-                    onTap: disabled ? null : () => onModeChanged('shop_delivery'),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: _SegmentedDeliveryTab(
-                    selected: !shipment.isShopDelivery,
-                    title: '${'توصيل الزبون'.tr} (${'مجاناً'.tr})',
-                    onTap:
-                        disabled ? null : () => onModeChanged('customer_pickup'),
+                        ? '${'توصيل المنصة'.tr} (${AppFormat.price(shipment.shopConfiguredDeliveryFee)})'
+                        : '${'توصيل المنصة'.tr} (${'مجاناً'.tr})',
+                    onTap: disabled
+                        ? null
+                        : () => onModeChanged('shop_delivery'),
                   ),
                 ),
               ],
@@ -1555,212 +1519,212 @@ class _CheckoutStickyFooter extends StatelessWidget {
             AppSpacing.md,
             10,
           ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (isMultiShop) ...[
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 62),
-                    child: SingleChildScrollView(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: shipments.map((sh) {
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 1.5),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    '${sh.shopName} (${sh.isShopDelivery ? 'توصيل المحل'.tr : 'توصيل الزبون'.tr})',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: AppColors.textSecondary,
-                                    ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (isMultiShop) ...[
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 62),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: shipments.map((sh) {
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 1.5),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${sh.shopName} (${sh.isShopDelivery ? 'توصيل المنصة'.tr : 'توصيل الزبون'.tr})',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: AppColors.textSecondary,
                                   ),
                                 ),
-                                const SizedBox(width: AppSpacing.sm),
-                                Text(
-                                  AppFormat.price(sh.total),
+                              ),
+                              const SizedBox(width: AppSpacing.sm),
+                              Text(
+                                AppFormat.price(sh.total),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: AppFont.bold,
+                                  color: AppColors.text,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                ),
+                const Divider(height: 10),
+              ] else if (items.isNotEmpty) ...[
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 54),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: items.map((item) {
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${item.productName} (${item.variantDescription}) × ${item.quantity}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: 12,
-                                    fontWeight: AppFont.bold,
-                                    color: AppColors.text,
+                                    color: AppColors.textSecondary,
                                   ),
                                 ),
-                              ],
-                            ),
-                          );
-                        }).toList(),
-                      ),
+                              ),
+                              const SizedBox(width: AppSpacing.sm),
+                              Text(
+                                AppFormat.price(item.totalPrice),
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: AppFont.bold,
+                                  color: AppColors.text,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }).toList(),
                     ),
                   ),
-                  const Divider(height: 10),
-                ] else if (items.isNotEmpty) ...[
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 54),
-                    child: SingleChildScrollView(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: items.map((item) {
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 2),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    '${item.productName} (${item.variantDescription}) × ${item.quantity}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: AppColors.textSecondary,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: AppSpacing.sm),
-                                Text(
-                                  AppFormat.price(item.totalPrice),
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: AppFont.bold,
-                                    color: AppColors.text,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        }).toList(),
-                      ),
+                ),
+                const Divider(height: 12),
+              ],
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'قيمة المنتجات'.tr,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
                     ),
                   ),
-                  const Divider(height: 12),
+                  Text(
+                    AppFormat.price(subtotal),
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: AppFont.semiBold,
+                      color: AppColors.text,
+                    ),
+                  ),
                 ],
+              ),
+              if (hasAnyShopDelivery) ...[
+                const SizedBox(height: 3),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      'قيمة المنتجات'.tr,
+                      isMultiShop
+                          ? 'إجمالي رسوم التوصيل (${shipments.where((s) => s.isShopDelivery).length} متاجر)'
+                                .tr
+                          : 'رسوم توصيل المنصة'.tr,
                       style: TextStyle(
                         fontSize: 12,
                         color: AppColors.textSecondary,
                       ),
                     ),
                     Text(
-                      AppFormat.price(subtotal),
+                      deliveryFee > 0
+                          ? AppFormat.price(deliveryFee)
+                          : 'مجاناً'.tr,
                       style: TextStyle(
                         fontSize: 12.5,
-                        fontWeight: AppFont.semiBold,
-                        color: AppColors.text,
+                        color: deliveryFee > 0
+                            ? AppColors.text
+                            : AppColors.success,
+                        fontWeight: AppFont.bold,
                       ),
                     ),
                   ],
                 ),
-                if (hasAnyShopDelivery) ...[
-                  const SizedBox(height: 3),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        isMultiShop
-                            ? 'إجمالي رسوم التوصيل (${shipments.where((s) => s.isShopDelivery).length} متاجر)'
-                                  .tr
-                            : 'رسوم التوصيل (من المحل)'.tr,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                      Text(
-                        deliveryFee > 0
-                            ? AppFormat.price(deliveryFee)
-                            : 'مجاناً'.tr,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: deliveryFee > 0
-                              ? AppColors.text
-                              : AppColors.success,
-                          fontWeight: AppFont.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-                const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.sm,
-                    vertical: 7,
-                  ),
-                  decoration: BoxDecoration(
-                    color: CheckoutDesign.optionSelectedBackground,
-                    borderRadius: BorderRadius.circular(AppRadii.sm),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        isMultiShop
-                            ? 'المبلغ المطلوب تحويله (حوالة واحدة)'.tr
-                            : 'المبلغ المطلوب تحويله'.tr,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: AppFont.bold,
-                          color: AppColors.text,
-                        ),
-                      ),
-                      Text(
-                        AppFormat.price(grandTotal),
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: AppFont.extraBold,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                    ],
-                  ),
+              ],
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm,
+                  vertical: 7,
                 ),
-                const SizedBox(height: 8),
-                if (canSubmit || isSubmitting)
-                  AppButton(
-                    label: 'إتمام الطلب'.tr,
-                    isLoading: isSubmitting,
-                    onPressed: canSubmit ? onSubmit : null,
-                  )
-                else
-                  SizedBox(
-                    width: double.infinity,
-                    height: ButtonDesign.height,
-                    child: OutlinedButton(
-                      onPressed: null,
-                      style: OutlinedButton.styleFrom(
-                        disabledBackgroundColor: AppColors.surfaceAlt,
-                        disabledForegroundColor: AppColors.textMuted,
-                        side: BorderSide(color: AppColors.border),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(
-                            ButtonDesign.radius,
-                          ),
-                        ),
+                decoration: BoxDecoration(
+                  color: CheckoutDesign.optionSelectedBackground,
+                  borderRadius: BorderRadius.circular(AppRadii.sm),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      isMultiShop
+                          ? 'المبلغ المطلوب تحويله (حوالة واحدة)'.tr
+                          : 'المبلغ المطلوب تحويله'.tr,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: AppFont.bold,
+                        color: AppColors.text,
                       ),
-                      child: Text(
-                        'إتمام الطلب'.tr,
-                        style: TextStyle(
-                          fontWeight: AppFont.bold,
-                          color: AppColors.textMuted,
+                    ),
+                    Text(
+                      AppFormat.price(grandTotal),
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: AppFont.extraBold,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              if (canSubmit || isSubmitting)
+                AppButton(
+                  label: 'إتمام الطلب'.tr,
+                  isLoading: isSubmitting,
+                  onPressed: canSubmit ? onSubmit : null,
+                )
+              else
+                SizedBox(
+                  width: double.infinity,
+                  height: ButtonDesign.height,
+                  child: OutlinedButton(
+                    onPressed: null,
+                    style: OutlinedButton.styleFrom(
+                      disabledBackgroundColor: AppColors.surfaceAlt,
+                      disabledForegroundColor: AppColors.textMuted,
+                      side: BorderSide(color: AppColors.border),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(
+                          ButtonDesign.radius,
                         ),
                       ),
                     ),
+                    child: Text(
+                      'إتمام الطلب'.tr,
+                      style: TextStyle(
+                        fontWeight: AppFont.bold,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
         ),
-      );
+      ),
+    );
   }
 }

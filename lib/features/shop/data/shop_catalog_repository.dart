@@ -590,7 +590,8 @@ class ShopCatalogRepository {
               final rows = raw.cast<Map<String, dynamic>>();
               final allFetched = rows
                   .map(
-                    (row) => ShopProduct.fromMap(Map<String, dynamic>.from(row)),
+                    (row) =>
+                        ShopProduct.fromMap(Map<String, dynamic>.from(row)),
                   )
                   .toList();
               if (offset == 0 &&
@@ -1021,69 +1022,16 @@ class ShopCatalogRepository {
     required String orderId,
     required String status,
   }) async {
-    await _localDb.updateOrderStatusLocal(orderId, status);
-
-    if (NetworkMonitorService.instance.isOnline) {
-      try {
-        final data = await _client.rpc(
-          'shop_update_order_status',
-          params: {'p_order_id': orderId, 'p_status': status},
-        );
-        final updated = ShopOrder.fromMap(asStringMap(data));
-        final customerId = updated.customerId;
-        if (customerId != null && customerId.isNotEmpty) {
-          try {
-            final rows = await _client
-                .from('notifications')
-                .select('id')
-                .eq('target_user_id', customerId)
-                .eq('sender_role', 'shop')
-                .order('created_at', ascending: false)
-                .limit(1);
-            final list = rows as List;
-            if (list.isNotEmpty) {
-              final notifId = (list.first as Map)['id'] as String?;
-              if (notifId != null && notifId.isNotEmpty) {
-                await _client.functions.invoke(
-                  'send-push-notification',
-                  body: {'notification_id': notifId},
-                );
-              }
-            }
-          } catch (_) {}
-        }
-        return updated;
-      } catch (e, st) {
-        debugPrint('[ShopCatalogRepository.saveProductForm] Error: $e\n$st');
-        if (!_isNetworkError(e)) rethrow;
-        NetworkMonitorService.instance.reportNetworkFailure();
-      }
-    }
-
-    final userId = await _resolveUserId();
-    if (userId != null) {
-      await OfflineSyncEngine.instance.enqueue(
-        id: 'shop_order_status_$orderId',
-        userId: userId,
-        actionType: 'shop_update_order_status',
-        entityId: orderId,
-        payload: {'order_id': orderId, 'status': status},
-      );
-    }
-
-    final shopId = await _resolveCurrentShopId();
-    final orders = shopId != null
-        ? await _localDb.getShopOrders(shopId)
-        : const <ShopOrder>[];
-    return orders.firstWhere(
-      (o) => o.id == orderId,
-      orElse: () => ShopOrder(
-        id: orderId,
-        status: status,
-        total: 0,
-        createdAt: DateTime.now(),
-      ),
+    final data = await _client.rpc(
+      status == 'ready' ? 'shop_mark_ready' : 'shop_update_order_status',
+      params: {
+        'p_order_id': orderId,
+        if (status != 'ready') 'p_status': status,
+      },
     );
+    final updated = ShopOrder.fromMap(asStringMap(data));
+    await _localDb.updateOrderStatusLocal(orderId, updated.status);
+    return updated;
   }
 
   Future<List<AdminNotification>> fetchNotifications() async {

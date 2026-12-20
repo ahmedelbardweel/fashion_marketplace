@@ -60,9 +60,15 @@ abstract final class AppIcons {
   static const String logoAsset = 'assets/images/app_logo.png';
 
   // --- التنقل والأسهم (متوافقة مع اتجاه العربية RTL) ---
-  static IconData get back => AppLang.isEn ? IconsaxPlusLinear.arrow_left_1 : IconsaxPlusLinear.arrow_right_1;
-  static IconData get forward => AppLang.isEn ? IconsaxPlusLinear.arrow_right_3 : IconsaxPlusLinear.arrow_left_2;
-  static IconData get arrowForward => AppLang.isEn ? IconsaxPlusLinear.arrow_right : IconsaxPlusLinear.arrow_left;
+  static IconData get back => AppLang.isEn
+      ? IconsaxPlusLinear.arrow_left_1
+      : IconsaxPlusLinear.arrow_right_1;
+  static IconData get forward => AppLang.isEn
+      ? IconsaxPlusLinear.arrow_right_3
+      : IconsaxPlusLinear.arrow_left_2;
+  static IconData get arrowForward => AppLang.isEn
+      ? IconsaxPlusLinear.arrow_right
+      : IconsaxPlusLinear.arrow_left;
   static const IconData chevronDown = IconsaxPlusLinear.arrow_down_1;
   static const IconData arrowUp = IconsaxPlusLinear.arrow_up;
   static const IconData arrowDown = IconsaxPlusLinear.arrow_down;
@@ -152,6 +158,9 @@ abstract final class AppIcons {
   static const IconData location = IconsaxPlusLinear.location;
   static const IconData city = IconsaxPlusLinear.buildings;
   static const IconData notes = IconsaxPlusLinear.note_text;
+  static const truck = IconsaxPlusLinear.truck_fast,
+      truckActive = IconsaxPlusBold.truck_fast,
+      walletActive = IconsaxPlusBold.wallet_2;
   static const IconData payment = IconsaxPlusLinear.wallet_money;
   static const IconData wallet = IconsaxPlusLinear.wallet_2;
   static const IconData logout = IconsaxPlusLinear.logout;
@@ -296,14 +305,13 @@ class AppColors {
 
   static Color get primaryBorder {
     if (isDark) return AppColors.borderStrong;
-    return isWomen ? AppPalette.womenPrimaryBorder : AppPalette.menPrimaryBorder;
+    return isWomen
+        ? AppPalette.womenPrimaryBorder
+        : AppPalette.menPrimaryBorder;
   }
 
   /// ألوان تدرج الشعار المطابقة للنمط والوضع الحاليين.
-  static List<Color> logoGradientFor({
-    AppBrandStyle? style,
-    bool? dark,
-  }) {
+  static List<Color> logoGradientFor({AppBrandStyle? style, bool? dark}) {
     final effectiveStyle = style ?? brandStyle;
     final effectiveDark = dark ?? isDark;
     if (effectiveStyle == AppBrandStyle.women) {
@@ -336,8 +344,7 @@ class AppColors {
 
   // --- الخطوط ---
   /// لون الخط الأساسي.
-  static Color get text =>
-      isDark ? const Color(0xFFFFFFFF) : AppPalette.ink;
+  static Color get text => isDark ? const Color(0xFFFFFFFF) : AppPalette.ink;
 
   /// لون الخط الثانوي (وصف، تفاصيل).
   static Color get textSecondary =>
@@ -349,8 +356,7 @@ class AppColors {
 
   // --- الأيقونات ---
   /// لون الأيقونات الأساسي.
-  static Color get icon =>
-      isDark ? const Color(0xFFFFFFFF) : AppPalette.ink;
+  static Color get icon => isDark ? const Color(0xFFFFFFFF) : AppPalette.ink;
 
   /// لون الأيقونات غير النشطة.
   static Color get iconMuted =>
@@ -380,8 +386,7 @@ class AppColors {
       isDark ? const Color(0xFF222222) : AppPalette.gray200;
 
   // --- الحالات ---
-  static Color get error =>
-      isDark ? const Color(0xFFF97066) : AppPalette.red;
+  static Color get error => isDark ? const Color(0xFFF97066) : AppPalette.red;
   static Color get errorSoft =>
       isDark ? const Color(0xFF3A1818) : AppPalette.redSoft;
   static Color get success =>
@@ -394,8 +399,7 @@ class AppColors {
       isDark ? const Color(0xFF36260E) : AppPalette.amberSoft;
 
   /// لون نجوم التقييم.
-  static Color get rating =>
-      isDark ? const Color(0xFFFDB022) : AppPalette.ink;
+  static Color get rating => isDark ? const Color(0xFFFDB022) : AppPalette.ink;
 
   /// طبقة التعتيم خلف النوافذ المنبثقة.
   static const Color scrim = Color(0x73000000);
@@ -494,11 +498,10 @@ abstract final class AppBorders {
   static const double widthStrong = 1.5;
   static const double widthSelected = 1.6;
 
-  static BorderSide get side => BorderSide(color: AppColors.border, width: width);
-  static BorderSide get selected => BorderSide(
-    color: AppColors.borderStrong,
-    width: widthSelected,
-  );
+  static BorderSide get side =>
+      BorderSide(color: AppColors.border, width: width);
+  static BorderSide get selected =>
+      BorderSide(color: AppColors.borderStrong, width: widthSelected);
 }
 
 // =============================================================================
@@ -562,9 +565,7 @@ class AppSpacing {
             BottomNavDesign.floatingBottomMargin +
             14.0) /
         uiScale;
-    return base.copyWith(
-      bottom: base.bottom + safeBottom + floatingClearance,
-    );
+    return base.copyWith(bottom: base.bottom + safeBottom + floatingClearance);
   }
 }
 
@@ -583,7 +584,9 @@ abstract final class AppMotion {
 // =============================================================================
 abstract final class AppFormat {
   static String get currency => '₪';
-  static String price(num value) => AppLang.isEn ? '₪${value.toStringAsFixed(2)}' : '${value.toStringAsFixed(2)} ₪';
+  static String price(num value) => AppLang.isEn
+      ? '₪${value.toStringAsFixed(2)}'
+      : '${value.toStringAsFixed(2)} ₪';
 }
 
 // #############################################################################
@@ -613,7 +616,9 @@ abstract final class AppBarDesign {
   static const double searchRadius = AppRadii.pill;
   static Color get searchIcon => AppColors.icon;
   static Color get searchHint => AppColors.textMuted;
-  static String get searchHintText => AppLang.isEn ? 'Search shirts, dresses, hoodies...' : 'ابحث عن قميص، فستان، هودي...';
+  static String get searchHintText => AppLang.isEn
+      ? 'Search shirts, dresses, hoodies...'
+      : 'ابحث عن قميص، فستان، هودي...';
 
   // الشارة فوق أيقونة السلة
   static Color get badgeBackground => AppColors.primary;
@@ -795,8 +800,10 @@ abstract final class SnackBarDesign {
 //  هيكل التحميل  —  SKELETON
 // -----------------------------------------------------------------------------
 abstract final class SkeletonDesign {
-  static Color get base => AppColors.isDark ? const Color(0xFF1C1C1C) : const Color(0xFFE9E9E9);
-  static Color get highlight => AppColors.isDark ? const Color(0xFF2A2A2A) : const Color(0xFFF7F7F7);
+  static Color get base =>
+      AppColors.isDark ? const Color(0xFF1C1C1C) : const Color(0xFFE9E9E9);
+  static Color get highlight =>
+      AppColors.isDark ? const Color(0xFF2A2A2A) : const Color(0xFFF7F7F7);
   static const Duration duration = Duration(milliseconds: 1400);
 }
 
@@ -861,7 +868,8 @@ abstract final class ProductCardDesign {
   static const double favoriteInset = 7;
   static const double favoriteSize = 30;
   static const double favoriteIconSize = 16;
-  static Color get favoriteBackground => AppColors.isDark ? const Color(0xE6141414) : const Color(0xF2FFFFFF);
+  static Color get favoriteBackground =>
+      AppColors.isDark ? const Color(0xE6141414) : const Color(0xF2FFFFFF);
   static Color get favoriteIcon => AppColors.icon;
   static Color get favoriteActiveIcon => AppColors.icon;
   static const List<BoxShadow> favoriteShadow = AppShadows.soft;
@@ -885,7 +893,8 @@ abstract final class ProductCardDesign {
   static const double outOfStockImageOpacity = 0.55;
   static const Color outOfStockBadgeBackground = AppPalette.ink;
   static const Color outOfStockBadgeText = AppPalette.white;
-  static String get outOfStockLabel => AppLang.isEn ? 'Out of stock' : 'نفدت الكمية';
+  static String get outOfStockLabel =>
+      AppLang.isEn ? 'Out of stock' : 'نفدت الكمية';
 
   /// ارتفاع منطقة السعر والزر أسفل الصورة (لحساب الشبكة).
   static const double infoHeight = 38;
@@ -935,7 +944,8 @@ abstract final class ProductDetailsDesign {
   // --- الأزرار العائمة فوق المعرض ---
   static const double floatingButtonSize = 42;
   static const double floatingIconSize = 21;
-  static Color get floatingButtonBackground => AppColors.isDark ? const Color(0xE6141414) : const Color(0xF2FFFFFF);
+  static Color get floatingButtonBackground =>
+      AppColors.isDark ? const Color(0xE6141414) : const Color(0xF2FFFFFF);
   static Color get floatingButtonIcon => AppColors.icon;
   static const List<BoxShadow> floatingButtonShadow = AppShadows.floating;
 
@@ -1048,7 +1058,12 @@ abstract final class ProductDetailsDesign {
   static Color get bottomBarBackground => AppColors.white;
   static Color get bottomBarBorder => AppColors.border;
   static const List<BoxShadow> bottomBarShadow = AppShadows.bar;
-  static const EdgeInsets bottomBarPadding = EdgeInsets.fromLTRB(16, 12, 16, 12);
+  static const EdgeInsets bottomBarPadding = EdgeInsets.fromLTRB(
+    16,
+    12,
+    16,
+    12,
+  );
   static const double bottomBarButtonHeight = 44;
   static const double stepperWidth = 120;
   static Color get stepperBackground => AppColors.surfaceAlt;
@@ -1087,6 +1102,7 @@ abstract final class HomeDesign {
   // --- البانرات ---
   static const double bannerHeight = 196;
   static const double bannerRadius = 0;
+
   /// مقدار تضييق عرض بطاقة البانر من الأسفل من كل جهة (يزداد العرض كلما اتجهنا للأعلى).
   static const double bannerBottomInset = 0;
   static const double bannerViewportFraction = 1.0;

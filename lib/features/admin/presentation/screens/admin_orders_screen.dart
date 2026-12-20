@@ -1,3 +1,4 @@
+import '../../domain/models/catalog_models.dart';
 import 'package:fashion_marketplace/core/utils/app_haptics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -26,6 +27,18 @@ class AdminOrdersScreen extends ConsumerStatefulWidget {
 class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> {
   OrderFilterState _filter = OrderFilterState.empty;
   String? _selectedRegion;
+  bool _review = true;
+  List<AdminOrder> _transfers(List<AdminOrder> orders) {
+    final seen = <String>{};
+    return orders
+        .where(
+          (o) =>
+              o.isPaymentPending &&
+              o.status != 'cancelled' &&
+              seen.add(o.checkoutGroupId ?? o.id),
+        )
+        .toList();
+  }
 
   Future<void> _pickRegion() async {
     final regions =
@@ -49,6 +62,9 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> {
     final busy = ref.watch(adminActionProvider).isLoading;
     final loadedOrders = ordersAsync.valueOrNull ?? const [];
     var loadedFiltered = filterAdminOrders(loadedOrders, _filter);
+    if (_review) {
+      loadedFiltered = _transfers(loadedFiltered);
+    }
     if (_selectedRegion != null && _selectedRegion!.isNotEmpty) {
       final q = _selectedRegion!.toLowerCase();
       loadedFiltered = loadedFiltered.where((o) {
@@ -89,17 +105,27 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> {
               },
               onOpenAdvancedFilter: _pickRegion,
               activeFacetCount:
-                  _filter.activeFacetCount +
-                  (_selectedRegion != null ? 1 : 0),
+                  _filter.activeFacetCount + (_selectedRegion != null ? 1 : 0),
               quickOptions: [
+                AppQuickFilterOption(
+                  id: 'review',
+                  label: 'مراجعة الحوالات',
+                  selected: _review,
+                  count: _transfers(loadedOrders).length,
+                  onTap: () => setState(() {
+                    _review = true;
+                    _filter = OrderFilterState.empty;
+                  }),
+                ),
                 AppQuickFilterOption(
                   id: 'admin_order_all',
                   label: 'الكل',
                   count: loadedOrders.length,
-                  selected: _filter.status == null,
-                  onTap: () => setState(
-                    () => _filter = _filter.copyWith(clearStatus: true),
-                  ),
+                  selected: !_review && _filter.status == null,
+                  onTap: () => setState(() {
+                    _review = false;
+                    _filter = _filter.copyWith(clearStatus: true);
+                  }),
                 ),
                 for (final entry in kOrderStatusFilters)
                   AppQuickFilterOption(
@@ -108,6 +134,7 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> {
                     count: loadedStatusCounts[entry.$1] ?? 0,
                     selected: _filter.status == entry.$1,
                     onTap: () => setState(() {
+                      _review = false;
                       final same = _filter.status == entry.$1;
                       _filter = same
                           ? _filter.copyWith(clearStatus: true)
@@ -132,12 +159,13 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> {
                   _filter.hasActiveFilters || _selectedRegion != null,
               onClearAll: () => setState(() {
                 _filter = OrderFilterState.empty;
+                _review = false;
                 _selectedRegion = null;
               }),
               showCountWhenUnfiltered: true,
             ),
       body: ordersAsync.skeletonWhen(
-              onRetry: () => ref.invalidate(adminOrdersProvider),
+        onRetry: () => ref.invalidate(adminOrdersProvider),
         placeholder: LoadingFixtures.adminOrders,
         error: (err, _) => ListView(
           padding: AppSpacing.page,
@@ -162,6 +190,9 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> {
           }
 
           var filtered = filterAdminOrders(items, _filter);
+          if (_review) {
+            filtered = _transfers(filtered);
+          }
           if (_selectedRegion != null && _selectedRegion!.isNotEmpty) {
             final q = _selectedRegion!.toLowerCase();
             filtered = filtered.where((o) {

@@ -1,3 +1,4 @@
+import '../../../operations/operations_screen.dart';
 import 'package:fashion_marketplace/core/utils/app_haptics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -94,300 +95,319 @@ class AdminDashboardScreen extends ConsumerWidget {
               ),
             )
           : AppRefreshIndicator(
-        inlineSlot: hasHeroBanner,
-        edgeOffset: hasHeroBanner ? 0 : AppBarDesign.bottomRadius,
-        onRefresh: handleRefresh,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: AppSpacing.withBottomClearance(context),
-          children: [
-            // 1) Full-bleed Hero Banner merged behind transparent Top Bar
-            //    (1:1 parity with Customer Home & Shop Dashboard)
-            bannersAsync.skeletonWhen(
-              onRetry: () => ref.invalidate(adminBannersProvider),
-              placeholder: LoadingFixtures.banners,
-              skipLoadingOnReload: true,
-              error: (_, _) => const SizedBox(height: AppBarDesign.bottomRadius),
-              data: (banners) {
-                final active = banners
-                    .where((b) => b.isApproved && b.isActive)
-                    .toList();
-                if (active.isEmpty) {
-                  return const SizedBox(height: AppBarDesign.bottomRadius);
-                }
-                return PromoBannerCarousel(
-                  banners: active,
-                  topOverlap: hasHeroBanner
-                      ? heroTopBarHeight
-                      : AppBarDesign.bottomRadius,
-                  onBannerTap: (_) => context.go(AppRoutes.adminBanners),
-                );
-              },
-            ),
-
-            if (hasHeroBanner) const AppRefreshInlineSlot(),
-
-            // 2) Top Horizontal Admin Quick Actions Strip
-            //    (Exact CategoryDepartmentGrid / ShopQuickActionsStrip design)
-            _AdminQuickActionsStrip(
-              pendingShopsCount: pendingShopsCount,
-              pendingSubsCount: pendingSubsCount,
-              pendingBannersCount: pendingBannersCount,
-              onApplications: () =>
-                  context.push(AppRoutes.adminShopApplications),
-              onFinance: () => context.push(AppRoutes.adminRevenue),
-              onNotifications: () =>
-                  context.push(AppRoutes.adminNotifications),
-              onBanners: () => context.go(AppRoutes.adminBanners),
-              onCategories: () => context.push(AppRoutes.adminCategories),
-              onProducts: () => context.push(AppRoutes.adminProducts),
-              onUsers: () => context.push(AppRoutes.adminUsers),
-              onPlans: () => context.push(AppRoutes.adminSubscriptionPlans),
-              onRegions: () => context.push(AppRoutes.adminRegions),
-              onPayments: () => context.push(AppRoutes.adminPaymentMethods),
-              onReports: () => context.push(AppRoutes.adminReports),
-            ),
-
-            Padding(
-              padding: AppSpacing.page,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+              inlineSlot: hasHeroBanner,
+              edgeOffset: hasHeroBanner ? 0 : AppBarDesign.bottomRadius,
+              onRefresh: handleRefresh,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: AppSpacing.withBottomClearance(context),
                 children: [
-                  // 3) Pending Alert (only when action is needed)
-                  if (pendingShopsCount > 0) ...[
-                    AdminNoticeBanner(
-                      title:
-                          '${'طلبات انضمام بانتظار المراجعة'.tr} ($pendingShopsCount)',
-                      message:
-                          'هناك متاجر جديدة تنتظر قرار الإدارة بالقبول أو الرفض.',
-                      tone: BadgeTone.warning,
-                      actionLabel: 'مراجعة الطلبات',
-                      onAction: () =>
-                          context.push(AppRoutes.adminShopApplications),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                  ],
-                  if (pendingBannersCount > 0) ...[
-                    AdminNoticeBanner(
-                      title:
-                          '${'بنرات محلات بانتظار الموافقة'.tr} ($pendingBannersCount)',
-                      message:
-                          'هناك بنرات صمّمتها المحلات وتنتظر موافقة الإدارة لنشرها للعملاء.',
-                      tone: BadgeTone.warning,
-                      actionLabel: 'مراجعة البنرات',
-                      onAction: () => context.go(AppRoutes.adminBanners),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                  ],
-
-                  // 4) Uniform 3x3 Monochrome KPI Grid (1:1 parity with Shop Dashboard)
-                  statsAsync.skeletonWhen(
-                    onRetry: () => ref.invalidate(adminStatsProvider),
-                    placeholder: LoadingFixtures.adminStats,
+                  // 1) Full-bleed Hero Banner merged behind transparent Top Bar
+                  //    (1:1 parity with Customer Home & Shop Dashboard)
+                  bannersAsync.skeletonWhen(
+                    onRetry: () => ref.invalidate(adminBannersProvider),
+                    placeholder: LoadingFixtures.banners,
                     skipLoadingOnReload: true,
-                    error: (_, _) => const AdminNoticeBanner(
-                      title: 'تعذر تحميل إحصائيات المنصة',
-                      message: 'اسحب للأسفل لإعادة تحميل البيانات.',
-                      tone: BadgeTone.error,
-                    ),
-                    data: (stats) {
-                      final allOrders = ordersAsync.valueOrNull ?? const [];
-                      final now = DateTime.now();
-                      final todayList = allOrders
-                          .where((o) => _isSameDay(o.createdAt.toLocal(), now))
+                    error: (_, _) =>
+                        const SizedBox(height: AppBarDesign.bottomRadius),
+                    data: (banners) {
+                      final active = banners
+                          .where((b) => b.isApproved && b.isActive)
                           .toList();
-                      final todaySales = todayList
-                          .where((o) => o.status != 'cancelled')
-                          .fold<double>(0, (sum, o) => sum + o.total);
-                      final pendingOrdersCount = allOrders
-                          .where((o) => o.status == 'pending')
-                          .length;
-
-                      const gridGap = 10.0;
-
-                      return Column(
-                        children: [
-                          // Row 1: Today & Pending
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _AdminCompactStatTile(
-                                  icon: AppIcons.wallet,
-                                  label: 'مبيعات اليوم'.tr,
-                                  value: AppFormat.price(todaySales),
-                                  onTap: () =>
-                                      context.push(AppRoutes.adminRevenue),
-                                ),
-                              ),
-                              const SizedBox(width: gridGap),
-                              Expanded(
-                                child: _AdminCompactStatTile(
-                                  icon: AppIcons.orders,
-                                  label: 'طلبات اليوم'.tr,
-                                  value: '${todayList.length}',
-                                  onTap: () =>
-                                      context.go(AppRoutes.adminOrders),
-                                ),
-                              ),
-                              const SizedBox(width: gridGap),
-                              Expanded(
-                                child: _AdminCompactStatTile(
-                                  icon: IconsaxPlusLinear.clock,
-                                  label: 'طلبات معلّقة'.tr,
-                                  value: '$pendingOrdersCount',
-                                  onTap: () =>
-                                      context.go(AppRoutes.adminOrders),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: gridGap),
-                          // Row 2: Overall Platform Performance
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _AdminCompactStatTile(
-                                  icon: AppIcons.dashboard,
-                                  label: 'إجمالي المبيعات'.tr,
-                                  value: AppFormat.price(stats.totalSales),
-                                  onTap: () =>
-                                      context.push(AppRoutes.adminRevenue),
-                                ),
-                              ),
-                              const SizedBox(width: gridGap),
-                              Expanded(
-                                child: _AdminCompactStatTile(
-                                  icon: AppIcons.checkCircle,
-                                  label: 'إجمالي الطلبات'.tr,
-                                  value: '${stats.orders}',
-                                  onTap: () =>
-                                      context.go(AppRoutes.adminOrders),
-                                ),
-                              ),
-                              const SizedBox(width: gridGap),
-                              Expanded(
-                                child: _AdminCompactStatTile(
-                                  icon: AppIcons.shop,
-                                  label: 'المحلات المعتمدة'.tr,
-                                  value: '${stats.approvedShops}',
-                                  onTap: () =>
-                                      context.go(AppRoutes.adminShopsManage),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: gridGap),
-                          // Row 3: Ecosystem & Catalog
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _AdminCompactStatTile(
-                                  icon: AppIcons.user,
-                                  label: 'العملاء'.tr,
-                                  value: '${stats.customers}',
-                                  onTap: () =>
-                                      context.push(AppRoutes.adminUsers),
-                                ),
-                              ),
-                              const SizedBox(width: gridGap),
-                              Expanded(
-                                child: _AdminCompactStatTile(
-                                  icon: AppIcons.garment,
-                                  label: 'المنتجات'.tr,
-                                  value: '${stats.products}',
-                                  onTap: () =>
-                                      context.push(AppRoutes.adminProducts),
-                                ),
-                              ),
-                              const SizedBox(width: gridGap),
-                              Expanded(
-                                child: _AdminCompactStatTile(
-                                  icon: AppIcons.offers,
-                                  label: 'العروض النشطة'.tr,
-                                  value: '${stats.activeOffers}',
-                                  onTap: () =>
-                                      context.go(AppRoutes.adminBanners),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-
-                  const SizedBox(height: AppSpacing.lg),
-
-                  // 5) Today's Orders across the platform
-                  AppSectionHeader(
-                    title: 'طلبات اليوم'.tr,
-                    actionLabel: 'عرض الكل'.tr,
-                    onAction: () => context.go(AppRoutes.adminOrders),
-                    padding: EdgeInsets.zero,
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  ordersAsync.skeletonWhen(
-                    onRetry: () => ref.invalidate(adminOrdersProvider),
-                    placeholder: LoadingFixtures.adminOrders,
-                    skipLoadingOnReload: true,
-                    error: (_, _) => AdminNoticeBanner(
-                      title: 'تعذر تحميل الطلبات',
-                      message: 'افتح صفحة الطلبات لإعادة المحاولة.',
-                      tone: BadgeTone.error,
-                      actionLabel: 'الطلبات',
-                      onAction: () => context.go(AppRoutes.adminOrders),
-                    ),
-                    data: (orders) {
-                      final now = DateTime.now();
-                      final todayOrders =
-                          orders
-                              .where(
-                                (o) => _isSameDay(o.createdAt.toLocal(), now),
-                              )
-                              .toList()
-                            ..sort(
-                              (a, b) => b.createdAt.compareTo(a.createdAt),
-                            );
-
-                      if (todayOrders.isEmpty) {
-                        return const AdminEmptyState(
-                          icon: AppIcons.orders,
-                          title: 'لا توجد طلبات اليوم',
-                          message:
-                              'ستظهر هنا جميع طلبات المنصة المسجلة خلال اليوم.',
+                      if (active.isEmpty) {
+                        return const SizedBox(
+                          height: AppBarDesign.bottomRadius,
                         );
                       }
-
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final order in todayOrders.take(10))
-                            Padding(
-                              padding: const EdgeInsets.only(
-                                bottom: AppSpacing.sm,
-                              ),
-                              child: AdminOrderCard(
-                                order: order,
-                                onTap: busy
-                                    ? null
-                                    : () => showAdminOrderStatusSheet(
-                                        context,
-                                        ref,
-                                        order,
-                                      ),
-                              ),
-                            ),
-                        ],
+                      return PromoBannerCarousel(
+                        banners: active,
+                        topOverlap: hasHeroBanner
+                            ? heroTopBarHeight
+                            : AppBarDesign.bottomRadius,
+                        onBannerTap: (_) => context.go(AppRoutes.adminBanners),
                       );
                     },
                   ),
-                  const SizedBox(height: AppSpacing.md),
+
+                  if (hasHeroBanner) const AppRefreshInlineSlot(),
+
+                  // 2) Top Horizontal Admin Quick Actions Strip
+                  //    (Exact CategoryDepartmentGrid / ShopQuickActionsStrip design)
+                  _AdminQuickActionsStrip(
+                    pendingShopsCount: pendingShopsCount,
+                    pendingSubsCount: pendingSubsCount,
+                    pendingBannersCount: pendingBannersCount,
+                    onApplications: () =>
+                        context.push(AppRoutes.adminShopApplications),
+                    onFinance: () => context.push(AppRoutes.adminRevenue),
+                    onNotifications: () =>
+                        context.push(AppRoutes.adminNotifications),
+                    onBanners: () => context.go(AppRoutes.adminBanners),
+                    onCategories: () => context.push(AppRoutes.adminCategories),
+                    onProducts: () => context.push(AppRoutes.adminProducts),
+                    onUsers: () => context.push(AppRoutes.adminUsers),
+                    onPlans: () =>
+                        context.push(AppRoutes.adminSubscriptionPlans),
+                    onRegions: () => context.push(AppRoutes.adminRegions),
+                    onPayments: () =>
+                        context.push(AppRoutes.adminPaymentMethods),
+                    onReports: () => context.push(AppRoutes.adminReports),
+                  ),
+
+                  Padding(
+                    padding: AppSpacing.page,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const OperationsSummary(admin: true),
+                        // 3) Pending Alert (only when action is needed)
+                        if (pendingShopsCount > 0) ...[
+                          AdminNoticeBanner(
+                            title:
+                                '${'طلبات انضمام بانتظار المراجعة'.tr} ($pendingShopsCount)',
+                            message:
+                                'هناك متاجر جديدة تنتظر قرار الإدارة بالقبول أو الرفض.',
+                            tone: BadgeTone.warning,
+                            actionLabel: 'مراجعة الطلبات',
+                            onAction: () =>
+                                context.push(AppRoutes.adminShopApplications),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                        ],
+                        if (pendingBannersCount > 0) ...[
+                          AdminNoticeBanner(
+                            title:
+                                '${'بنرات محلات بانتظار الموافقة'.tr} ($pendingBannersCount)',
+                            message:
+                                'هناك بنرات صمّمتها المحلات وتنتظر موافقة الإدارة لنشرها للعملاء.',
+                            tone: BadgeTone.warning,
+                            actionLabel: 'مراجعة البنرات',
+                            onAction: () => context.go(AppRoutes.adminBanners),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                        ],
+
+                        // 4) Uniform 3x3 Monochrome KPI Grid (1:1 parity with Shop Dashboard)
+                        statsAsync.skeletonWhen(
+                          onRetry: () => ref.invalidate(adminStatsProvider),
+                          placeholder: LoadingFixtures.adminStats,
+                          skipLoadingOnReload: true,
+                          error: (_, _) => const AdminNoticeBanner(
+                            title: 'تعذر تحميل إحصائيات المنصة',
+                            message: 'اسحب للأسفل لإعادة تحميل البيانات.',
+                            tone: BadgeTone.error,
+                          ),
+                          data: (stats) {
+                            final allOrders =
+                                ordersAsync.valueOrNull ?? const [];
+                            final now = DateTime.now();
+                            final todayList = allOrders
+                                .where(
+                                  (o) => _isSameDay(o.createdAt.toLocal(), now),
+                                )
+                                .toList();
+                            final todaySales = todayList
+                                .where((o) => o.status != 'cancelled')
+                                .fold<double>(0, (sum, o) => sum + o.total);
+                            final pendingOrdersCount = allOrders
+                                .where((o) => o.status == 'pending')
+                                .length;
+
+                            const gridGap = 10.0;
+
+                            return Column(
+                              children: [
+                                // Row 1: Today & Pending
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: _AdminCompactStatTile(
+                                        icon: AppIcons.wallet,
+                                        label: 'مبيعات اليوم'.tr,
+                                        value: AppFormat.price(todaySales),
+                                        onTap: () => context.push(
+                                          AppRoutes.adminRevenue,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: gridGap),
+                                    Expanded(
+                                      child: _AdminCompactStatTile(
+                                        icon: AppIcons.orders,
+                                        label: 'طلبات اليوم'.tr,
+                                        value: '${todayList.length}',
+                                        onTap: () =>
+                                            context.go(AppRoutes.adminOrders),
+                                      ),
+                                    ),
+                                    const SizedBox(width: gridGap),
+                                    Expanded(
+                                      child: _AdminCompactStatTile(
+                                        icon: IconsaxPlusLinear.clock,
+                                        label: 'طلبات معلّقة'.tr,
+                                        value: '$pendingOrdersCount',
+                                        onTap: () =>
+                                            context.go(AppRoutes.adminOrders),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: gridGap),
+                                // Row 2: Overall Platform Performance
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: _AdminCompactStatTile(
+                                        icon: AppIcons.dashboard,
+                                        label: 'إجمالي المبيعات'.tr,
+                                        value: AppFormat.price(
+                                          stats.totalSales,
+                                        ),
+                                        onTap: () => context.push(
+                                          AppRoutes.adminRevenue,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: gridGap),
+                                    Expanded(
+                                      child: _AdminCompactStatTile(
+                                        icon: AppIcons.checkCircle,
+                                        label: 'إجمالي الطلبات'.tr,
+                                        value: '${stats.orders}',
+                                        onTap: () =>
+                                            context.go(AppRoutes.adminOrders),
+                                      ),
+                                    ),
+                                    const SizedBox(width: gridGap),
+                                    Expanded(
+                                      child: _AdminCompactStatTile(
+                                        icon: AppIcons.shop,
+                                        label: 'المحلات المعتمدة'.tr,
+                                        value: '${stats.approvedShops}',
+                                        onTap: () => context.go(
+                                          AppRoutes.adminShopsManage,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: gridGap),
+                                // Row 3: Ecosystem & Catalog
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: _AdminCompactStatTile(
+                                        icon: AppIcons.user,
+                                        label: 'العملاء'.tr,
+                                        value: '${stats.customers}',
+                                        onTap: () =>
+                                            context.push(AppRoutes.adminUsers),
+                                      ),
+                                    ),
+                                    const SizedBox(width: gridGap),
+                                    Expanded(
+                                      child: _AdminCompactStatTile(
+                                        icon: AppIcons.garment,
+                                        label: 'المنتجات'.tr,
+                                        value: '${stats.products}',
+                                        onTap: () => context.push(
+                                          AppRoutes.adminProducts,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: gridGap),
+                                    Expanded(
+                                      child: _AdminCompactStatTile(
+                                        icon: AppIcons.offers,
+                                        label: 'العروض النشطة'.tr,
+                                        value: '${stats.activeOffers}',
+                                        onTap: () =>
+                                            context.go(AppRoutes.adminBanners),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+
+                        const SizedBox(height: AppSpacing.lg),
+
+                        // 5) Today's Orders across the platform
+                        AppSectionHeader(
+                          title: 'طلبات اليوم'.tr,
+                          actionLabel: 'عرض الكل'.tr,
+                          onAction: () => context.go(AppRoutes.adminOrders),
+                          padding: EdgeInsets.zero,
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        ordersAsync.skeletonWhen(
+                          onRetry: () => ref.invalidate(adminOrdersProvider),
+                          placeholder: LoadingFixtures.adminOrders,
+                          skipLoadingOnReload: true,
+                          error: (_, _) => AdminNoticeBanner(
+                            title: 'تعذر تحميل الطلبات',
+                            message: 'افتح صفحة الطلبات لإعادة المحاولة.',
+                            tone: BadgeTone.error,
+                            actionLabel: 'الطلبات',
+                            onAction: () => context.go(AppRoutes.adminOrders),
+                          ),
+                          data: (orders) {
+                            final now = DateTime.now();
+                            final todayOrders =
+                                orders
+                                    .where(
+                                      (o) => _isSameDay(
+                                        o.createdAt.toLocal(),
+                                        now,
+                                      ),
+                                    )
+                                    .toList()
+                                  ..sort(
+                                    (a, b) =>
+                                        b.createdAt.compareTo(a.createdAt),
+                                  );
+
+                            if (todayOrders.isEmpty) {
+                              return const AdminEmptyState(
+                                icon: AppIcons.orders,
+                                title: 'لا توجد طلبات اليوم',
+                                message:
+                                    'ستظهر هنا جميع طلبات المنصة المسجلة خلال اليوم.',
+                              );
+                            }
+
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (final order in todayOrders.take(10))
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                      bottom: AppSpacing.sm,
+                                    ),
+                                    child: AdminOrderCard(
+                                      order: order,
+                                      onTap: busy
+                                          ? null
+                                          : () => showAdminOrderStatusSheet(
+                                              context,
+                                              ref,
+                                              order,
+                                            ),
+                                    ),
+                                  ),
+                              ],
+                            );
+                          },
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -562,7 +582,9 @@ class _AdminQuickActionsStrip extends StatelessWidget {
                             ),
                             decoration: BoxDecoration(
                               color: AppColors.primary,
-                              borderRadius: BorderRadius.circular(AppRadii.pill),
+                              borderRadius: BorderRadius.circular(
+                                AppRadii.pill,
+                              ),
                             ),
                             child: Text(
                               item.badge > 99 ? '99+' : '${item.badge}',

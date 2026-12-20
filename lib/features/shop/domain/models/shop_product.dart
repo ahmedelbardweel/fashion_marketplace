@@ -61,10 +61,7 @@ class ShopProduct {
 
   String? get localizedDescription => description == null
       ? null
-      : AutoTranslateService.localizedText(
-          ar: description!,
-          en: descriptionEn,
-        );
+      : AutoTranslateService.localizedText(ar: description!, en: descriptionEn);
 
   String? get localizedCategoryName => categoryName == null
       ? null
@@ -383,7 +380,12 @@ class ShopOrderItem {
 }
 
 class ShopOrder {
+  final String? dispatch;
+  final double commission;
+  double get netAmount => effectiveSubtotal - commission;
   const ShopOrder({
+    this.dispatch,
+    this.commission = 0,
     required this.id,
     required this.status,
     required this.total,
@@ -487,7 +489,7 @@ class ShopOrder {
       (groupTotal != null && groupTotal! > 0) ? groupTotal! : total;
 
   String get deliveryModeLabel =>
-      isCustomerPickup ? 'توصيل من الزبون' : 'توصيل من المحل';
+      isCustomerPickup ? 'توصيل من الزبون' : 'توصيل المنصة';
 
   String get paymentStatusLabel {
     switch (paymentStatus) {
@@ -503,6 +505,8 @@ class ShopOrder {
   }
 
   String get statusLabel {
+    if (dispatch == 'ready') return 'جاهز للاستلام';
+    if (dispatch == 'coordinated') return 'بانتظار المندوب';
     switch (status) {
       case 'confirmed':
         return 'مؤكد';
@@ -533,6 +537,8 @@ class ShopOrder {
         : (total - deliveryFee).clamp(0.0, total);
     return ShopOrder(
       id: map['id'] as String,
+      dispatch: map['dispatch'] as String?,
+      commission: (map['platform_commission'] as num?)?.toDouble() ?? 0,
       status: map['status'] as String? ?? 'pending',
       customerId: map['customer_id'] as String?,
       total: total,
@@ -542,13 +548,10 @@ class ShopOrder {
           ? 'customer_pickup'
           : 'shop_delivery',
       deliveryAddress: map['delivery_address'] as String?,
-      phone:
-          (map['phone'] as String?) ?? (customerMap?['phone'] as String?),
+      phone: (map['phone'] as String?) ?? (customerMap?['phone'] as String?),
       notes: map['notes'] as String?,
       paymentMethodId: map['payment_method_id']?.toString(),
       paymentMethodName: map['payment_method_name'] as String?,
-      paymentAccountNumber: map['payment_account_number'] as String?,
-      paymentReceiptUrl: map['payment_receipt_url'] as String?,
       paymentStatus: map['payment_status'] as String? ?? 'not_required',
       paymentIssueNote: map['payment_issue_note'] as String?,
       paymentVerifiedAt: map['payment_verified_at'] == null
@@ -557,8 +560,10 @@ class ShopOrder {
       createdAt:
           DateTime.tryParse(map['created_at'] as String? ?? '')?.toLocal() ??
           DateTime.now(),
-      customerEmail: customerMap?['email'] as String?,
-      customerName: customerMap?['full_name'] as String?,
+      customerEmail:
+          (customerMap?['email'] ?? map['customer_email']) as String?,
+      customerName:
+          (customerMap?['full_name'] ?? map['customer_name']) as String?,
       checkoutGroupId: map['checkout_group_id']?.toString(),
       groupTotal: (map['group_total'] as num?)?.toDouble(),
       groupShopsCount: (map['group_shops_count'] as num?)?.toInt() ?? 1,

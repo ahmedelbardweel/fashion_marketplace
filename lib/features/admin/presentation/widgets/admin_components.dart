@@ -1,3 +1,4 @@
+import '../../../operations/operations_screen.dart';
 import 'package:fashion_marketplace/core/utils/app_haptics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -314,9 +315,9 @@ class AdminNoticeBanner extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             message.tr,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: AppColors.text,
-            ),
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(color: AppColors.text),
           ),
           if (actionLabel != null && onAction != null) ...[
             const SizedBox(height: AppSpacing.md),
@@ -583,11 +584,7 @@ class AdminPreferenceTile extends StatelessWidget {
 
 /// Shadow-free order card for Admin Orders & Admin Dashboard Today's Orders.
 class AdminOrderCard extends StatelessWidget {
-  const AdminOrderCard({
-    super.key,
-    required this.order,
-    this.onTap,
-  });
+  const AdminOrderCard({super.key, required this.order, this.onTap});
 
   final AdminOrder order;
   final VoidCallback? onTap;
@@ -689,9 +686,9 @@ class AdminOrderCard extends StatelessWidget {
                   ],
                   Text(
                     _formatDate(order.createdAt),
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: AppColors.textMuted,
-                    ),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: AppColors.textMuted),
                   ),
                 ],
               ),
@@ -876,8 +873,7 @@ Future<void> showAdminOrderStatusSheet(
                   height: 150,
                 ),
               ],
-              if (order.requiresPaymentVerification &&
-                  order.status != 'cancelled') ...[
+              if (order.isPaymentPending && order.status != 'cancelled') ...[
                 const SizedBox(height: AppSpacing.sm),
                 AppButton(
                   label: order.isGroupedPayment
@@ -889,6 +885,16 @@ Future<void> showAdminOrderStatusSheet(
                   onPressed: saving
                       ? null
                       : () async {
+                          final reference = await prompt(
+                            sheetCtx,
+                            'تأكيد وصول المبلغ إلى حساب الإدارة',
+                            {'رقم عملية التحويل': ''},
+                          );
+                          if (reference == null ||
+                              !sheetCtx.mounted ||
+                              !context.mounted) {
+                            return;
+                          }
                           setSheetState(() => saving = true);
                           final actions = ref.read(
                             adminActionProvider.notifier,
@@ -896,6 +902,7 @@ Future<void> showAdminOrderStatusSheet(
                           final count = await actions.verifyOrderPayment(
                             orderId: order.id,
                             approved: true,
+                            issueNote: reference.first,
                             applyToGroup: true,
                           );
                           if (!context.mounted) return;
@@ -913,6 +920,7 @@ Future<void> showAdminOrderStatusSheet(
                             );
                             return;
                           }
+                          ref.invalidate(operationCountsProvider(true));
                           if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
                           showAppSnackBar(
                             context,
@@ -1033,15 +1041,24 @@ Future<void> showAdminOrderStatusSheet(
               Wrap(
                 spacing: AppSpacing.xs,
                 runSpacing: AppSpacing.xs,
-                children: statuses.map((entry) {
-                  return ChoiceChip(
-                    label: Text(entry.$2.tr),
-                    selected: selected == entry.$1,
-                    onSelected: saving
-                        ? null
-                        : (_) => setSheetState(() => selected = entry.$1),
-                  );
-                }).toList(),
+                children: statuses
+                    .where(
+                      (e) =>
+                          e.$1 == order.status ||
+                          e.$1 == 'cancelled' &&
+                              order.status != 'delivered' &&
+                              order.status != 'shipped',
+                    )
+                    .map((entry) {
+                      return ChoiceChip(
+                        label: Text(entry.$2.tr),
+                        selected: selected == entry.$1,
+                        onSelected: saving
+                            ? null
+                            : (_) => setSheetState(() => selected = entry.$1),
+                      );
+                    })
+                    .toList(),
               ),
               const SizedBox(height: AppSpacing.lg),
               AppButton(

@@ -15,7 +15,6 @@ import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/app_skeleton.dart';
 import '../../../../core/widgets/app_text_field.dart';
 import '../../../../core/widgets/gaza_region_picker_sheet.dart';
-import '../../../../core/widgets/receipt_image_viewer.dart';
 import '../../domain/models/shop.dart';
 import '../../domain/models/shop_product.dart';
 import '../providers/shop_catalog_providers.dart';
@@ -67,12 +66,12 @@ String formatShopDateTime(DateTime dt) {
   return '$y/$m/$d · $h:$min';
 }
 
-String? nextLogicalOrderStatus(String current) {
-  return switch (current) {
-    'pending' => 'confirmed',
-    'confirmed' => 'processing',
-    'processing' => 'shipped',
-    'shipped' => 'delivered',
+String? shopNextStep(ShopOrder order) {
+  if (!order.isPaymentVerified) return null;
+  return switch ((order.status, order.dispatch)) {
+    ('confirmed', null) => 'processing',
+    ('processing', null) => 'ready',
+    ('processing', 'coordinated') => 'shipped',
     _ => null,
   };
 }
@@ -80,7 +79,8 @@ String? nextLogicalOrderStatus(String current) {
 String orderActionLabel(String status) {
   return switch (status) {
     'confirmed' => 'تأكيد الطلب',
-    'processing' => 'بدء التجهيز',
+    'processing' => 'قبول وبدء التجهيز',
+    'ready' => 'جاهز للاستلام',
     'shipped' => 'تم الشحن',
     'delivered' => 'تأكيد التسليم',
     'cancelled' => 'إلغاء الطلب',
@@ -372,10 +372,7 @@ class ShopKpiCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadii.card),
         child: Container(
           width: double.infinity,
-          padding: const EdgeInsets.symmetric(
-            horizontal: 14,
-            vertical: 13,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
           decoration: BoxDecoration(
             border: Border.all(color: AppColors.border),
             borderRadius: BorderRadius.circular(AppRadii.card),
@@ -739,7 +736,7 @@ class ShopOrderCard extends StatelessWidget {
           Row(
             children: [
               Text(
-                AppFormat.price(order.total),
+                AppFormat.price(order.netAmount),
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   color: AppColors.text,
                   fontWeight: AppFont.extraBold,
@@ -788,19 +785,12 @@ Future<void> showShopOrderStatusSheet(
   WidgetRef ref,
   ShopOrder order,
 ) async {
-  final nextStep = nextLogicalOrderStatus(order.status);
-  const allSteps = ['confirmed', 'processing', 'shipped', 'delivered'];
-  final otherSteps = allSteps
-      .where((s) => s != nextStep && s != order.status)
-      .toList();
+  final nextStep = shopNextStep(order);
   final customer = (order.customerName?.trim().isNotEmpty ?? false)
       ? order.customerName!
       : (order.customerEmail?.trim().isNotEmpty ?? false)
       ? order.customerEmail!
       : 'عميل'.tr;
-
-  final needsVerification =
-      order.requiresPaymentVerification && order.status != 'cancelled';
 
   final action = await AppBottomSheet.show<String>(
     context: context,
@@ -885,224 +875,33 @@ Future<void> showShopOrderStatusSheet(
                         : 'مجاناً'.tr,
                   ),
                   _ShopOrderInfoLine(
-                    label: 'الإجمالي المطلوب'.tr,
-                    value: AppFormat.price(order.total),
+                    label: 'مستحقاتك'.tr,
+                    value: AppFormat.price(order.netAmount),
                     bold: true,
                   ),
                 ],
               ),
             ),
 
-            // 2) Transfer Receipt & Payment Verification Section
-            if (order.paymentStatus != 'not_required' || order.hasReceipt) ...[
+            if (nextStep != null) ...[
+              Text(
+                'الخطوة التالية المقترحة'.tr,
+                style: Theme.of(
+                  sheetCtx,
+                ).textTheme.bodySmall?.copyWith(color: AppColors.textMuted),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              AppButton(
+                label: nextStep == 'shipped'
+                    ? (order.dispatch == 'coordinated'
+                          ? 'سلّمت الطرد للمندوب'
+                          : 'جاهز للاستلام')
+                    : orderActionLabel(nextStep).tr,
+                onPressed: () => Navigator.of(sheetCtx).pop(nextStep),
+              ),
               const SizedBox(height: AppSpacing.md),
-              Container(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(AppRadii.md),
-                  border: Border.all(
-                    color: order.isPaymentVerified
-                        ? AppColors.success.withValues(alpha: 0.45)
-                        : order.hasPaymentIssue
-                        ? AppColors.error.withValues(alpha: 0.45)
-                        : AppColors.warning.withValues(alpha: 0.45),
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'إشعار الحوالة المالية'.tr,
-                            style: Theme.of(sheetCtx).textTheme.titleSmall
-                                ?.copyWith(fontWeight: AppFont.bold),
-                          ),
-                        ),
-                        AppStatusBadge(
-                          label: order.paymentStatusLabel,
-                          tone: order.isPaymentVerified
-                              ? BadgeTone.success
-                              : order.hasPaymentIssue
-                              ? BadgeTone.error
-                              : BadgeTone.warning,
-                        ),
-                      ],
-                    ),
-                    if (order.paymentMethodName?.trim().isNotEmpty ??
-                        false) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        '${order.paymentMethodName}${(order.paymentAccountNumber?.trim().isNotEmpty ?? false) ? ' · ${order.paymentAccountNumber}' : ''}',
-                        style: Theme.of(sheetCtx).textTheme.bodySmall?.copyWith(
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ],
-                    if (order.hasPaymentIssue &&
-                        (order.paymentIssueNote?.trim().isNotEmpty ??
-                            false)) ...[
-                      const SizedBox(height: AppSpacing.xs),
-                      Container(
-                        padding: const EdgeInsets.all(AppSpacing.xs),
-                        decoration: BoxDecoration(
-                          color: AppColors.errorSoft,
-                          borderRadius: BorderRadius.circular(AppRadii.sm),
-                        ),
-                        child: Text(
-                          '${'الملاحظة المرسلة للعميل'.tr}: ${order.paymentIssueNote}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppColors.error,
-                            fontWeight: AppFont.semiBold,
-                          ),
-                        ),
-                      ),
-                    ],
-                    if (order.isGroupedPayment) ...[
-                      const SizedBox(height: AppSpacing.xs),
-                      Container(
-                        padding: const EdgeInsets.all(AppSpacing.xs),
-                        decoration: BoxDecoration(
-                          color: AppColors.surfaceAlt,
-                          borderRadius: BorderRadius.circular(AppRadii.sm),
-                          border: Border.all(color: AppColors.border),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              AppLang.isEn
-                                  ? 'Combined Transfer (${order.groupShopsCount} shops)'
-                                  : 'حوالة مجمّعة لـ ${order.groupShopsCount} متاجر',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: AppFont.bold,
-                                color: AppColors.text,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              AppLang.isEn
-                                  ? 'Receipt total: ${AppFormat.price(order.effectiveGroupTotal)} · Your shop share: ${AppFormat.price(order.total)}'
-                                  : 'إجمالي الحوالة في الإشعار: ${AppFormat.price(order.effectiveGroupTotal)} · حصة متجرك منها: ${AppFormat.price(order.total)}',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                    if (order.hasReceipt) ...[
-                      const SizedBox(height: AppSpacing.sm),
-                      ReceiptThumbnailCard(
-                        imageUrl: order.paymentReceiptUrl!,
-                        subtitle: order.isGroupedPayment
-                            ? '${'إشعار حوالة مجمّعة'.tr} — ${AppFormat.price(order.effectiveGroupTotal)} (${'حصتك'.tr}: ${AppFormat.price(order.total)})'
-                            : '${'إشعار حوالة'.tr} ${shortOrderCode(order.id)} — ${AppFormat.price(order.total)}',
-                        height: 168,
-                      ),
-                    ],
-                    if (needsVerification) ...[
-                      const SizedBox(height: AppSpacing.md),
-                      AppButton(
-                        label: 'تأكيد استلام الحوالة والمتابعة للشحن'.tr,
-                        onPressed: () =>
-                            Navigator.of(sheetCtx).pop('verify_payment_ok'),
-                      ),
-                      const SizedBox(height: AppSpacing.xs),
-                      OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          backgroundColor: AppColors.warningSoft,
-                          foregroundColor: AppColors.warning,
-                          side: BorderSide(
-                            color: AppColors.warning.withValues(alpha: 0.35),
-                          ),
-                          minimumSize: const Size(
-                            double.infinity,
-                            ButtonDesign.height,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(
-                              ButtonDesign.radius,
-                            ),
-                          ),
-                        ),
-                        onPressed: AppHaptics.action(
-                          () => Navigator.of(
-                            sheetCtx,
-                          ).pop('verify_payment_issue'),
-                        ),
-                        child: Text(
-                          'إبلاغ العميل بمشكلة في المبلغ أو الإشعار'.tr,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
             ],
-
-            const SizedBox(height: AppSpacing.md),
-
-            // 3) Shipping Progression Controls (unlocked once payment is verified)
-            if (needsVerification) ...[
-              Container(
-                padding: const EdgeInsets.all(AppSpacing.sm),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceAlt,
-                  borderRadius: BorderRadius.circular(AppRadii.sm),
-                ),
-                child: Text(
-                  'تُفتح مراحل التجهيز والشحن تلقائياً فور تأكيد استلام الحوالة المالية أعلاه.'
-                      .tr,
-                  style: Theme.of(
-                    sheetCtx,
-                  ).textTheme.bodySmall?.copyWith(color: AppColors.textMuted),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-            ] else ...[
-              if (nextStep != null) ...[
-                Text(
-                  'الخطوة التالية المقترحة'.tr,
-                  style: Theme.of(
-                    sheetCtx,
-                  ).textTheme.bodySmall?.copyWith(color: AppColors.textMuted),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                AppButton(
-                  label: orderActionLabel(nextStep).tr,
-                  onPressed: () => Navigator.of(sheetCtx).pop(nextStep),
-                ),
-                const SizedBox(height: AppSpacing.md),
-              ],
-              if (otherSteps.isNotEmpty) ...[
-                Text(
-                  'خيارات حالة أخرى'.tr,
-                  style: Theme.of(
-                    sheetCtx,
-                  ).textTheme.bodySmall?.copyWith(color: AppColors.textMuted),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                ...otherSteps.map(
-                  (step) => Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                    child: AppButton(
-                      label: orderActionLabel(step).tr,
-                      variant: AppButtonVariant.secondary,
-                      onPressed: () => Navigator.of(sheetCtx).pop(step),
-                    ),
-                  ),
-                ),
-              ],
-            ],
-            if (order.status != 'cancelled' && order.status != 'delivered') ...[
+            if (order.isActive && order.status != 'shipped') ...[
               const SizedBox(height: AppSpacing.xs),
               OutlinedButton(
                 style: OutlinedButton.styleFrom(
@@ -1130,132 +929,6 @@ Future<void> showShopOrderStatusSheet(
 
   if (action == null || !context.mounted) return;
   final actions = ref.read(shopCatalogActionProvider.notifier);
-
-  // Handle Payment Approval
-  if (action == 'verify_payment_ok') {
-    final ok = await actions.verifyOrderPayment(
-      orderId: order.id,
-      approved: true,
-    );
-    if (!context.mounted) return;
-    if (!ok) {
-      final error = ref.read(shopCatalogActionProvider).error;
-      showAppSnackBar(
-        context,
-        error == null ? 'تعذر تأكيد الحوالة'.tr : actions.errorMessage(error),
-        isError: true,
-      );
-      return;
-    }
-    showAppSnackBar(
-      context,
-      'تم تأكيد الحوالة بنجاح ويمكنك الآن متابعة مراحل الشحن'.tr,
-    );
-    return;
-  }
-
-  // Handle Payment Issue Feedback Sheet
-  if (action == 'verify_payment_issue') {
-    final issueCtrl = TextEditingController();
-    const presets = <String>[
-      'المبلغ المحوّل أقل من قيمة الطلب المطلوبة',
-      'صورة إشعار الحوالة غير واضحة، يرجى رفع صورة أوضح',
-      'لم تصل الحوالة إلى الحساب بعد، يرجى التحقق',
-      'تم التحويل إلى رقم حساب مختلف عن الرقم المعتمد',
-    ];
-    final issueNote = await AppBottomSheet.show<String>(
-      context: context,
-      isScrollControlled: true,
-      child: StatefulBuilder(
-        builder: (sheetCtx, setSheetState) {
-          return AppBottomSheetScaffold(
-            title: 'إبلاغ العميل بمشكلة في الحوالة'.tr,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'اختر سبباً سريعاً أو اكتب رسالة توضيحية تصل للعميل فوراً:'
-                      .tr,
-                  style: Theme.of(
-                    sheetCtx,
-                  ).textTheme.bodySmall?.copyWith(color: AppColors.textMuted),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Wrap(
-                  spacing: AppSpacing.xs,
-                  runSpacing: AppSpacing.xs,
-                  children: presets.map((preset) {
-                    return ActionChip(
-                      label: Text(
-                        preset.tr,
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      onPressed: () {
-                        AppHaptics.selection();
-                        setSheetState(() => issueCtrl.text = preset.tr);
-                      },
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                AppTextField(
-                  controller: issueCtrl,
-                  label: 'رسالة للعميل (مثال: المبلغ ناقص 10 شيكل)'.tr,
-                  maxLines: 3,
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                AppButton(
-                  label: 'إرسال الملاحظة للعميل'.tr,
-                  onPressed: () {
-                    final text = issueCtrl.text.trim();
-                    if (text.isEmpty) {
-                      showAppSnackBar(
-                        context,
-                        'يرجى كتابة سبب المشكلة أولاً'.tr,
-                        isError: true,
-                      );
-                      return;
-                    }
-                    Navigator.of(sheetCtx).pop(text);
-                  },
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                AppButton(
-                  label: 'تراجع'.tr,
-                  variant: AppButtonVariant.secondary,
-                  onPressed: () => Navigator.of(sheetCtx).pop(),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-    issueCtrl.dispose();
-    if (issueNote == null || issueNote.trim().isEmpty || !context.mounted) {
-      return;
-    }
-    final ok = await actions.verifyOrderPayment(
-      orderId: order.id,
-      approved: false,
-      issueNote: issueNote,
-    );
-    if (!context.mounted) return;
-    if (!ok) {
-      final error = ref.read(shopCatalogActionProvider).error;
-      showAppSnackBar(
-        context,
-        error == null ? 'تعذر إرسال الملاحظة'.tr : actions.errorMessage(error),
-        isError: true,
-      );
-      return;
-    }
-    showAppSnackBar(
-      context,
-      'تم إبلاغ العميل بالمشكلة وبانتظار رفع إشعار جديد'.tr,
-    );
-    return;
-  }
 
   final status = action;
   if (status == 'cancelled') {
@@ -1420,212 +1093,218 @@ class ShopProductManageCard extends StatelessWidget {
 
     return RepaintBoundary(
       child: Material(
-      color: ProductCardDesign.cardBackground,
-      borderRadius: BorderRadius.circular(ProductCardDesign.cardRadius),
-      child: InkWell(
-        onTap: onTap == null ? null : AppHaptics.action(onTap),
+        color: ProductCardDesign.cardBackground,
         borderRadius: BorderRadius.circular(ProductCardDesign.cardRadius),
-        child: Container(
-          padding: ProductCardDesign.cardPadding,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(ProductCardDesign.cardRadius),
-            border: Border.all(
-              color: ProductCardDesign.cardBorderColor,
-              width: ProductCardDesign.cardBorderWidth,
+        child: InkWell(
+          onTap: onTap == null ? null : AppHaptics.action(onTap),
+          borderRadius: BorderRadius.circular(ProductCardDesign.cardRadius),
+          child: Container(
+            padding: ProductCardDesign.cardPadding,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(ProductCardDesign.cardRadius),
+              border: Border.all(
+                color: ProductCardDesign.cardBorderColor,
+                width: ProductCardDesign.cardBorderWidth,
+              ),
             ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: ProductCardDesign.imageBackground,
-                    borderRadius: imageRadius,
-                    border: Border.all(
-                      color: ProductCardDesign.imageBorderColor,
-                      width: ProductCardDesign.imageBorderWidth,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: ProductCardDesign.imageBackground,
+                      borderRadius: imageRadius,
+                      border: Border.all(
+                        color: ProductCardDesign.imageBorderColor,
+                        width: ProductCardDesign.imageBorderWidth,
+                      ),
                     ),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      Opacity(
-                        opacity: inStock
-                            ? 1
-                            : ProductCardDesign.outOfStockImageOpacity,
-                        child:
-                            product.coverImage == null ||
-                                product.coverImage!.isEmpty
-                            ? Center(
-                                child: Text(
-                                  'بدون صورة'.tr,
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(color: AppColors.textMuted),
-                                ),
-                              )
-                            : AppNetworkImage(
-                                product.coverImage!,
-                                fit: ProductCardDesign.imageFit,
-                                alignment: Alignment.center,
-                                contentPadding:
-                                    ProductCardDesign.imageInnerPadding,
-                                width: double.infinity,
-                                height: double.infinity,
-                                cacheWidth: 420,
-                                errorBuilder: (_, _, _) => Center(
+                    clipBehavior: Clip.antiAlias,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Opacity(
+                          opacity: inStock
+                              ? 1
+                              : ProductCardDesign.outOfStockImageOpacity,
+                          child:
+                              product.coverImage == null ||
+                                  product.coverImage!.isEmpty
+                              ? Center(
                                   child: Text(
                                     'بدون صورة'.tr,
                                     style: Theme.of(context).textTheme.bodySmall
                                         ?.copyWith(color: AppColors.textMuted),
                                   ),
+                                )
+                              : AppNetworkImage(
+                                  product.coverImage!,
+                                  fit: ProductCardDesign.imageFit,
+                                  alignment: Alignment.center,
+                                  contentPadding:
+                                      ProductCardDesign.imageInnerPadding,
+                                  width: double.infinity,
+                                  height: double.infinity,
+                                  cacheWidth: 420,
+                                  errorBuilder: (_, _, _) => Center(
+                                    child: Text(
+                                      'بدون صورة'.tr,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                            color: AppColors.textMuted,
+                                          ),
+                                    ),
+                                  ),
                                 ),
-                              ),
-                      ),
-                      PositionedDirectional(
-                        top: ProductCardDesign.favoriteInset,
-                        start: ProductCardDesign.favoriteInset,
-                        child: AppStatusBadge(
-                          label: product.statusLabel,
-                          tone: productStatusTone(product.status),
                         ),
-                      ),
-                      if (product.has3dModel)
                         PositionedDirectional(
                           top: ProductCardDesign.favoriteInset,
-                          end: ProductCardDesign.favoriteInset,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.primary,
-                              borderRadius: BorderRadius.circular(
-                                AppRadii.pill,
+                          start: ProductCardDesign.favoriteInset,
+                          child: AppStatusBadge(
+                            label: product.statusLabel,
+                            tone: productStatusTone(product.status),
+                          ),
+                        ),
+                        if (product.has3dModel)
+                          PositionedDirectional(
+                            top: ProductCardDesign.favoriteInset,
+                            end: ProductCardDesign.favoriteInset,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 3,
                               ),
-                            ),
-                            child: Text(
-                              '3D',
-                              style: TextStyle(
-                                color: AppColors.onPrimary,
-                                fontSize: 10,
-                                fontWeight: AppFont.bold,
+                              decoration: BoxDecoration(
+                                color: AppColors.primary,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.pill,
+                                ),
+                              ),
+                              child: Text(
+                                '3D',
+                                style: TextStyle(
+                                  color: AppColors.onPrimary,
+                                  fontSize: 10,
+                                  fontWeight: AppFont.bold,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: ProductCardDesign.infoTopSpacing),
-              Text(
-                product.localizedName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  fontWeight: AppFont.bold,
-                  color: AppColors.text,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                AppFormat.price(product.price),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: ProductCardDesign.priceSize,
-                  fontWeight: ProductCardDesign.priceWeight,
-                  color: AppColors.primaryDark,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Row(
-                children: [
-                  Container(
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: stockColor,
-                      shape: BoxShape.circle,
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 5),
-                  Expanded(
-                    child: Text(
-                      stockText,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: AppFont.tiny,
-                        fontWeight: AppFont.semiBold,
+                ),
+                const SizedBox(height: ProductCardDesign.infoTopSpacing),
+                Text(
+                  product.localizedName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    fontWeight: AppFont.bold,
+                    color: AppColors.text,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  AppFormat.price(product.price),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: ProductCardDesign.priceSize,
+                    fontWeight: ProductCardDesign.priceWeight,
+                    color: AppColors.primaryDark,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Row(
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
                         color: stockColor,
+                        shape: BoxShape.circle,
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Row(
-                children: [
-                  Icon(
-                    hasRatings
-                        ? Icons.star_rounded
-                        : Icons.star_outline_rounded,
-                    size: 13,
-                    color: ratingColor,
-                  ),
-                  const SizedBox(width: 3),
-                  Text(
-                    hasRatings
-                        ? product.displayRating.toStringAsFixed(1)
-                        : '0.0',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: AppFont.bold,
-                      color: hasRatings ? AppColors.text : AppColors.textMuted,
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        stockText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: AppFont.tiny,
+                          fontWeight: AppFont.semiBold,
+                          color: stockColor,
+                        ),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 2),
-                  Flexible(
-                    child: Text(
-                      '(${product.ratingCount})',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Icon(
+                      hasRatings
+                          ? Icons.star_rounded
+                          : Icons.star_outline_rounded,
+                      size: 13,
+                      color: ratingColor,
+                    ),
+                    const SizedBox(width: 3),
+                    Text(
+                      hasRatings
+                          ? product.displayRating.toStringAsFixed(1)
+                          : '0.0',
                       style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: AppFont.medium,
-                        color: AppColors.textMuted,
+                        fontSize: 11,
+                        fontWeight: AppFont.bold,
+                        color: hasRatings
+                            ? AppColors.text
+                            : AppColors.textMuted,
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 6),
-                  Icon(
-                    product.favoritesCount > 0
-                        ? Icons.favorite_rounded
-                        : Icons.favorite_border_rounded,
-                    size: 12,
-                    color: likesColor,
-                  ),
-                  const SizedBox(width: 3),
-                  Text(
-                    '${product.favoritesCount}',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: AppFont.bold,
-                      color: product.favoritesCount > 0
-                          ? AppColors.text
-                          : AppColors.textMuted,
+                    const SizedBox(width: 2),
+                    Flexible(
+                      child: Text(
+                        '(${product.ratingCount})',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: AppFont.medium,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ],
+                    const SizedBox(width: 6),
+                    Icon(
+                      product.favoritesCount > 0
+                          ? Icons.favorite_rounded
+                          : Icons.favorite_border_rounded,
+                      size: 12,
+                      color: likesColor,
+                    ),
+                    const SizedBox(width: 3),
+                    Text(
+                      '${product.favoritesCount}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: AppFont.bold,
+                        color: product.favoritesCount > 0
+                            ? AppColors.text
+                            : AppColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
-      ),
       ),
     );
   }

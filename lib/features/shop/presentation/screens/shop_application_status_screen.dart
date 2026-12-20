@@ -75,7 +75,7 @@ class ShopApplicationStatusScreen extends ConsumerWidget {
       showBottomNav: false,
       showNotifications: false,
       body: shopAsync.skeletonWhen(
-              onRetry: () => ref.invalidate(myShopProvider),
+        onRetry: () => ref.invalidate(myShopProvider),
         placeholder: LoadingFixtures.shop,
         skipLoadingOnReload: true,
         skipLoadingOnRefresh: true,
@@ -178,7 +178,8 @@ class ShopApplicationStatusScreen extends ConsumerWidget {
                         subtitle: status == ShopStatus.rejected
                             ? 'تحتاج البيانات أو إشعار الاشتراك إلى تعديل وإعادة إرسال'
                                   .tr
-                            : 'التحقق من بيانات المتجر وإشعار تحويل الاشتراك'.tr,
+                            : 'التحقق من بيانات المتجر وإشعار تحويل الاشتراك'
+                                  .tr,
                         done: currentStep > 1,
                         active: currentStep == 1,
                         hasError: status == ShopStatus.rejected,
@@ -186,10 +187,10 @@ class ShopApplicationStatusScreen extends ConsumerWidget {
                       ),
                       _StatusTimelineStep(
                         index: 3,
-                        title: 'فتح المتجر وتفعيل الاشتراك (عمولة 0%)'.tr,
+                        title: 'فتح المتجر وتفعيل الاشتراك'.tr,
                         subtitle: status == ShopStatus.suspended
                             ? 'المتجر موقوف حالياً'.tr
-                            : 'نشر المنتجات واستقبال الطلبات بدون أي عمولة'.tr,
+                            : 'نشر المنتجات واستقبال الطلبات'.tr,
                         done: status == ShopStatus.approved,
                         active: currentStep == 2,
                         hasError: status == ShopStatus.suspended,

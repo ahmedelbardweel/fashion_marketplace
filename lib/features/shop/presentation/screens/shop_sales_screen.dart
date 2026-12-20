@@ -199,7 +199,7 @@ class _ShopSalesScreenState extends ConsumerState<ShopSalesScreen> {
       title: 'الاشتراك والكشف المالي'.tr,
       showBottomNav: false,
       body: statementAsync.skeletonWhen(
-              onRetry: () => ref.invalidate(myShopFinancialStatementProvider),
+        onRetry: () => ref.invalidate(myShopFinancialStatementProvider),
         placeholder: _placeholderStatement,
         skipLoadingOnReload: true,
         error: (error, _) => ListView(
@@ -234,7 +234,7 @@ class _ShopSalesScreenState extends ConsumerState<ShopSalesScreen> {
                 ),
                 const SizedBox(height: AppSpacing.md),
 
-                // 2) 100% Zero-Commission Financial Hero Card
+                // 2) Net Financial Hero Card
                 Builder(
                   builder: (heroCtx) {
                     final isSkeleton = AppSkeleton.isActive(heroCtx);
@@ -258,7 +258,7 @@ class _ShopSalesScreenState extends ConsumerState<ShopSalesScreen> {
                             children: [
                               Expanded(
                                 child: Text(
-                                  'المتبقي لك لدى المنصة (100%)'.tr,
+                                  'المتبقي لك لدى المنصة'.tr,
                                   style: Theme.of(heroCtx).textTheme.titleSmall
                                       ?.copyWith(
                                         color: isSkeleton
@@ -284,7 +284,7 @@ class _ShopSalesScreenState extends ConsumerState<ShopSalesScreen> {
                                   ),
                                 ),
                                 child: Text(
-                                  'عمولة 0%'.tr,
+                                  'بعد العمولة'.tr,
                                   style: TextStyle(
                                     color: isSkeleton
                                         ? AppColors.textMuted
@@ -316,7 +316,7 @@ class _ShopSalesScreenState extends ConsumerState<ShopSalesScreen> {
                             children: [
                               Expanded(
                                 child: _HeroMetaItem(
-                                  label: 'مبيعات معتمدة (100% لك)'.tr,
+                                  label: 'صافي المستحقات'.tr,
                                   value: AppFormat.price(stmt.verifiedSales),
                                 ),
                               ),
@@ -449,7 +449,7 @@ class _ShopSalesScreenState extends ConsumerState<ShopSalesScreen> {
                     ShopEmptyState(
                       title: 'لا توجد طلبات مسجلة بعد'.tr,
                       message:
-                          'ستظهر هنا جميع طلبات متجرك وتفاصيل مستحقاتك الكاملة (100% بدون عمولة).'
+                          'ستظهر هنا جميع طلبات متجرك وتفاصيل مستحقاتك الكاملة.'
                               .tr,
                     )
                   else
@@ -716,7 +716,7 @@ class _OrderStatementTile extends StatelessWidget {
               ),
               Text(
                 order.isCountedInBalance
-                    ? 'محتسب في رصيدك (100%)'.tr
+                    ? 'تخضع للتسوية'.tr
                     : (order.status == 'cancelled'
                           ? 'ملغي'.tr
                           : 'بانتظار التأكيد/التسليم'.tr),

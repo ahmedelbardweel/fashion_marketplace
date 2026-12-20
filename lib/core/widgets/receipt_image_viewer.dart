@@ -1,3 +1,4 @@
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/app_design.dart';
@@ -8,7 +9,22 @@ Future<void> showReceiptImageViewer(
   BuildContext context, {
   required String imageUrl,
   String? title,
-}) {
+}) async {
+  if (imageUrl.startsWith('private:')) {
+    try {
+      imageUrl = await Supabase.instance.client.storage
+          .from('checkout-proofs')
+          .createSignedUrl(imageUrl.substring(8), 300);
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('تعذر تحميل الإثبات'.tr)));
+      }
+      return;
+    }
+    if (!context.mounted) return;
+  }
   return showDialog<void>(
     context: context,
     barrierColor: Colors.black.withValues(alpha: 0.9),
@@ -114,6 +130,27 @@ class ReceiptThumbnailCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (imageUrl.startsWith('private:')) {
+      return FutureBuilder<String>(
+        future: Supabase.instance.client.storage
+            .from('checkout-proofs')
+            .createSignedUrl(imageUrl.substring(8), 300),
+        builder: (_, s) => s.hasData
+            ? ReceiptThumbnailCard(
+                imageUrl: s.requireData,
+                subtitle: subtitle,
+                height: height,
+              )
+            : SizedBox(
+                height: height,
+                child: Center(
+                  child: s.hasError
+                      ? Text('تعذر تحميل الإثبات'.tr)
+                      : const CircularProgressIndicator(),
+                ),
+              ),
+      );
+    }
     return GestureDetector(
       onTap: () => showReceiptImageViewer(
         context,

@@ -758,7 +758,10 @@ class CustomerRepository {
   }) async {
     List<String>? categoryIds;
     if (categoryId != null && categoryId.isNotEmpty) {
-      categoryIds = categoryBranchIds(await getCategories(), categoryId).toList();
+      categoryIds = categoryBranchIds(
+        await getCategories(),
+        categoryId,
+      ).toList();
       if (categoryIds.isEmpty) categoryIds = [categoryId];
     }
     final trimmedSearch = search?.trim();
@@ -2339,8 +2342,8 @@ class CustomerRepository {
     });
   }
 
-  /// Uploads a transfer receipt image to the `payment-receipts` bucket and
-  /// returns its public URL.
+  /// Uploads a transfer receipt image to the `checkout-proofs` bucket and
+  /// returns a private object reference.
   Future<String> uploadPaymentReceipt({
     required Uint8List bytes,
     required String fileName,
@@ -2365,12 +2368,12 @@ class CustomerRepository {
 
     await NetworkGuard.run(
       () => _client.storage
-          .from('payment-receipts')
+          .from('checkout-proofs')
           .uploadBinary(
             path,
             compressed.bytes,
             fileOptions: FileOptions(
-              upsert: true,
+              upsert: false,
               contentType: compressed.contentType,
             ),
           ),
@@ -2378,11 +2381,41 @@ class CustomerRepository {
       requireConnection: false,
     );
 
-    return _client.storage.from('payment-receipts').getPublicUrl(path);
+    return 'private:$path';
   }
 
   // Orders (Requires online connection to verify active payment method,
   // upload transfer receipt, and calculate authoritative shop delivery fee)
+  Future<void> checkoutShipments(
+    Map<String, List<CartItem>> items,
+    String address,
+    String phone,
+    String note,
+    String method,
+    String receipt,
+    double total,
+  ) async {
+    await NetworkGuard.ensureOnline();
+    await _client.rpc(
+      'checkout_shipments',
+      params: {
+        'shipments': [
+          for (final e in items.entries)
+            {
+              'shop': e.key,
+              'items': e.value.map((i) => i.toOrderPayload()).toList(),
+            },
+        ],
+        'address_text': address,
+        'contact': phone,
+        'note': note,
+        'method': method,
+        'receipt': receipt,
+        'expected': total,
+      },
+    );
+  }
+
   Future<CustomerOrder> placeOrder({
     required String shopId,
     required List<CartItem> items,
@@ -2531,7 +2564,8 @@ class CustomerRepository {
           );
         } catch (queryError) {
           final isMissingPhoneCol =
-              (queryError is PostgrestException && queryError.code == '42703') ||
+              (queryError is PostgrestException &&
+                  queryError.code == '42703') ||
               queryError.toString().contains('42703');
           if (!isMissingPhoneCol) rethrow;
           row = Map<String, dynamic>.from(

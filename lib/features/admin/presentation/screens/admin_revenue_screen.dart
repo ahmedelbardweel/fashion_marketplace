@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_design.dart';
-import '../../../../core/utils/media_picker.dart';
 import '../../../../core/utils/snackbar_utils.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../core/widgets/app_bar_circle_button.dart';
@@ -71,7 +70,7 @@ class AdminRevenueScreen extends ConsumerStatefulWidget {
 }
 
 class _AdminRevenueScreenState extends ConsumerState<AdminRevenueScreen> {
-  int _selectedTab = 0; // 0: Shops 100% Statements, 1: Subscription Requests
+  int _selectedTab = 0; // 0: Shop statements, 1: Subscription Requests
   String _shopSearch = '';
   String _subFilter = 'all'; // 'all' | 'pending' | 'approved' | 'rejected'
 
@@ -157,9 +156,7 @@ class _AdminRevenueScreenState extends ConsumerState<AdminRevenueScreen> {
       final err = ref.read(adminActionProvider).error;
       showAppSnackBar(
         context,
-        err == null
-            ? 'تعذر تحديث حالة الاشتراك'.tr
-            : actions.errorMessage(err),
+        err == null ? 'تعذر تحديث حالة الاشتراك'.tr : actions.errorMessage(err),
         isError: true,
       );
       return;
@@ -177,292 +174,7 @@ class _AdminRevenueScreenState extends ConsumerState<AdminRevenueScreen> {
     required String shopName,
     required double remainingOwed,
   }) async {
-    final amountCtrl = TextEditingController(
-      text: remainingOwed > 0 ? remainingOwed.toStringAsFixed(2) : '',
-    );
-    final refCtrl = TextEditingController();
-    final notesCtrl = TextEditingController();
-    var method = 'bank_transfer';
-    PickedBytes? pickedReceipt;
-    var saving = false;
-    final formKey = GlobalKey<FormState>();
-
-    await AppBottomSheet.show<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      maxHeightFactor: 0.92,
-      child: StatefulBuilder(
-        builder: (sheetCtx, setSheetState) {
-          Future<void> pickReceipt({required bool fromCamera}) async {
-            try {
-              final picked = fromCamera
-                  ? await MediaPicker.pickFromCamera()
-                  : await MediaPicker.pickImage();
-              if (picked == null || !sheetCtx.mounted) return;
-              setSheetState(() => pickedReceipt = picked);
-            } catch (_) {
-              if (!sheetCtx.mounted) return;
-              showAppSnackBar(
-                sheetCtx,
-                'تعذر اختيار صورة الإشعار'.tr,
-                isError: true,
-              );
-            }
-          }
-
-          Future<void> submit() async {
-            FocusScope.of(sheetCtx).unfocus();
-            if (formKey.currentState?.validate() != true) return;
-            final amount = double.tryParse(
-              amountCtrl.text.trim().replaceAll('٫', '.'),
-            );
-            if (amount == null || amount <= 0) {
-              showAppSnackBar(
-                sheetCtx,
-                'أدخل مبلغاً صحيحاً أكبر من صفر'.tr,
-                isError: true,
-              );
-              return;
-            }
-
-            setSheetState(() => saving = true);
-            final actions = ref.read(adminActionProvider.notifier);
-            try {
-              String? receiptUrl;
-              if (pickedReceipt != null) {
-                receiptUrl = await ref
-                    .read(adminRepositoryProvider)
-                    .uploadPayoutReceipt(
-                      bytes: pickedReceipt!.bytes,
-                      fileName: pickedReceipt!.fileName,
-                      contentType: pickedReceipt!.contentType,
-                    );
-              }
-              final ok = await actions.recordShopPayout(
-                shopId: shopId,
-                amount: amount,
-                paymentMethod: method,
-                referenceNo: refCtrl.text,
-                receiptUrl: receiptUrl,
-                notes: notesCtrl.text,
-              );
-              if (!mounted) return;
-              if (!ok) {
-                if (sheetCtx.mounted) setSheetState(() => saving = false);
-                final err = ref.read(adminActionProvider).error;
-                showAppSnackBar(
-                  context,
-                  err == null
-                      ? 'تعذر تسجيل التحويل'.tr
-                      : actions.errorMessage(err),
-                  isError: true,
-                );
-                return;
-              }
-              if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
-              showAppSnackBar(
-                context,
-                'تم تسجيل تحويل المستحقات للمحل وإشعار التاجر'.tr,
-              );
-            } catch (error) {
-              if (sheetCtx.mounted) setSheetState(() => saving = false);
-              if (mounted) {
-                showAppSnackBar(
-                  context,
-                  actions.errorMessage(error),
-                  isError: true,
-                );
-              }
-            }
-          }
-
-          return AppBottomSheetScaffold(
-            title: '${'تحويل مستحقات'.tr}: $shopName',
-            child: Form(
-              key: formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceAlt,
-                      borderRadius: BorderRadius.circular(AppRadii.md),
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'المتبقي للمحل حالياً (100% بدون عمولة)'.tr,
-                            style: Theme.of(sheetCtx).textTheme.bodySmall
-                                ?.copyWith(color: AppColors.textMuted),
-                          ),
-                        ),
-                        Text(
-                          AppFormat.price(remainingOwed),
-                          style: Theme.of(sheetCtx).textTheme.titleMedium
-                              ?.copyWith(
-                                fontWeight: AppFont.extraBold,
-                                color: AppColors.primary,
-                              ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  AppTextField(
-                    controller: amountCtrl,
-                    label: 'المبلغ المحوّل للمحل (₪) *'.tr,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    enabled: !saving,
-                    validator: (v) {
-                      final n = double.tryParse(
-                        (v ?? '').trim().replaceAll('٫', '.'),
-                      );
-                      if (n == null || n <= 0) {
-                        return 'أدخل مبلغاً صحيحاً أكبر من صفر'.tr;
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  Text(
-                    'طريقة التحويل'.tr,
-                    style: Theme.of(sheetCtx).textTheme.titleSmall?.copyWith(
-                      fontWeight: AppFont.bold,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Wrap(
-                    spacing: AppSpacing.xs,
-                    children: [
-                      ChoiceChip(
-                        label: Text('تحويل بنكي'.tr),
-                        selected: method == 'bank_transfer',
-                        onSelected: saving
-                            ? null
-                            : (_) =>
-                                  setSheetState(() => method = 'bank_transfer'),
-                      ),
-                      ChoiceChip(
-                        label: Text('محفظة إلكترونية'.tr),
-                        selected: method == 'wallet',
-                        onSelected: saving
-                            ? null
-                            : (_) => setSheetState(() => method = 'wallet'),
-                      ),
-                      ChoiceChip(
-                        label: Text('نقدي'.tr),
-                        selected: method == 'cash',
-                        onSelected: saving
-                            ? null
-                            : (_) => setSheetState(() => method = 'cash'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  AppTextField(
-                    controller: refCtrl,
-                    label: 'رقم الحوالة / المرجع (اختياري)'.tr,
-                    enabled: !saving,
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  Text(
-                    'إرفاق إشعار التحويل للمحل (اختياري)'.tr,
-                    style: Theme.of(sheetCtx).textTheme.titleSmall?.copyWith(
-                      fontWeight: AppFont.bold,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: saving
-                              ? null
-                              : () => pickReceipt(fromCamera: false),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.text,
-                            side: BorderSide(color: AppColors.borderStrong),
-                          ),
-                          icon: const Icon(
-                            Icons.photo_library_outlined,
-                            size: 18,
-                          ),
-                          label: Text('من المعرض'.tr),
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: saving
-                              ? null
-                              : () => pickReceipt(fromCamera: true),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.text,
-                            side: BorderSide(color: AppColors.borderStrong),
-                          ),
-                          icon: const Icon(
-                            Icons.camera_alt_outlined,
-                            size: 18,
-                          ),
-                          label: Text('تصوير'.tr),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (pickedReceipt != null) ...[
-                    const SizedBox(height: AppSpacing.xs),
-                    Container(
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceAlt,
-                        borderRadius: BorderRadius.circular(AppRadii.md),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxHeight: 180),
-                        child: Image.memory(
-                          pickedReceipt!.bytes,
-                          fit: BoxFit.contain,
-                        ),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: AppSpacing.md),
-                  AppTextField(
-                    controller: notesCtrl,
-                    label: 'ملاحظات للمحل (اختياري)'.tr,
-                    maxLines: 2,
-                    enabled: !saving,
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  AppButton(
-                    label: 'تأكيد وتسجيل التحويل'.tr,
-                    isLoading: saving,
-                    onPressed: submit,
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  AppButton(
-                    label: 'إلغاء'.tr,
-                    variant: AppButtonVariant.secondary,
-                    onPressed: () => Navigator.of(sheetCtx).pop(),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    ).whenComplete(() {
-      amountCtrl.dispose();
-      refCtrl.dispose();
-      notesCtrl.dispose();
-    });
+    context.go(AppRoutes.adminFinance);
   }
 
   Future<void> _openShopStatementSheet(ShopFinancialSummary shop) async {
@@ -510,7 +222,7 @@ class _AdminRevenueScreenState extends ConsumerState<AdminRevenueScreen> {
                       children: [
                         Expanded(
                           child: AdminKpiCard(
-                            label: 'مبيعات معتمدة (100%)',
+                            label: 'صافي المستحقات',
                             value: AppFormat.price(stmt.verifiedSales),
                             subtitle:
                                 '${stmt.deliveredOrders}/${stmt.totalOrders} ${'مكتمل'.tr}',
@@ -521,8 +233,7 @@ class _AdminRevenueScreenState extends ConsumerState<AdminRevenueScreen> {
                           child: AdminKpiCard(
                             label: 'تم تحويله',
                             value: AppFormat.price(stmt.totalPaidOut),
-                            subtitle:
-                                '${stmt.payouts.length} ${'حوالة'.tr}',
+                            subtitle: '${stmt.payouts.length} ${'حوالة'.tr}',
                           ),
                         ),
                       ],
@@ -542,7 +253,7 @@ class _AdminRevenueScreenState extends ConsumerState<AdminRevenueScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'صافي المتبقي للمحل (عمولة 0%)'.tr,
+                                  'صافي المتبقي للمحل'.tr,
                                   style: Theme.of(sheetCtx).textTheme.bodySmall
                                       ?.copyWith(color: AppColors.textMuted),
                                 ),
@@ -740,7 +451,7 @@ class _AdminRevenueScreenState extends ConsumerState<AdminRevenueScreen> {
         ),
       ],
       body: overviewAsync.skeletonWhen(
-              onRetry: () => ref.invalidate(adminSubscriptionPayoutOverviewProvider),
+        onRetry: () => ref.invalidate(adminSubscriptionPayoutOverviewProvider),
         placeholder: _placeholderOverview,
         skipLoadingOnReload: true,
         error: (err, _) => ListView(
@@ -810,7 +521,7 @@ class _AdminRevenueScreenState extends ConsumerState<AdminRevenueScreen> {
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: AdminKpiCard(
-                        label: 'متبقي للمحلات (100%)',
+                        label: 'متبقي للمحلات',
                         value: AppFormat.price(overview.totalOwedToShops),
                         subtitle:
                             '${'محوّل'.tr}: ${AppFormat.price(overview.totalPaidToShops)}',
@@ -852,7 +563,10 @@ class _AdminRevenueScreenState extends ConsumerState<AdminRevenueScreen> {
                             borderRadius: BorderRadius.circular(AppRadii.md),
                           ),
                         ),
-                        icon: const Icon(Icons.account_balance_outlined, size: 18),
+                        icon: const Icon(
+                          Icons.account_balance_outlined,
+                          size: 18,
+                        ),
                         label: Text('حسابات التحويل'.tr),
                       ),
                     ),
@@ -916,9 +630,7 @@ class _AdminRevenueScreenState extends ConsumerState<AdminRevenueScreen> {
                     AppEmpty(
                       icon: AppIcons.shop,
                       title: 'لا توجد محلات مطابقة'.tr,
-                      message:
-                          'سيظهر هنا الكشف المالي الكامل لكل محل (100% من مبيعاته بدون عمولة).'
-                              .tr,
+                      message: 'سيظهر هنا الكشف المالي الكامل لكل محل.'.tr,
                     )
                   else
                     for (final shop in filteredShops) ...[
@@ -1087,7 +799,7 @@ class _AdminShopFinanceCard extends StatelessWidget {
               ),
               Expanded(
                 child: _MiniMetric(
-                  label: 'مبيعات (100%)'.tr,
+                  label: 'مبيعات'.tr,
                   value: AppFormat.price(shop.verifiedSales),
                 ),
               ),
@@ -1115,9 +827,9 @@ class _AdminShopFinanceCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     'المتبقي للمحل'.tr,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      fontWeight: AppFont.bold,
-                    ),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(fontWeight: AppFont.bold),
                   ),
                 ),
                 Text(

@@ -52,9 +52,8 @@ typedef GazaGovernorateGroup = ({
 /// Groups flat [regions] into ordered Gaza governorates (North -> South)
 /// along with their sorted child neighborhoods.
 List<GazaGovernorateGroup> groupGazaRegions(List<GazaRegion> regions) {
-  final govs =
-      regions.where((r) => r.isGovernorate).toList()
-        ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+  final govs = regions.where((r) => r.isGovernorate).toList()
+    ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
   final byParent = <String, List<GazaRegion>>{};
   for (final r in regions) {
     if (!r.isGovernorate) {
@@ -167,25 +166,186 @@ const List<GazaRegion> kDefaultGazaRegions = [
     estimatedDelivery: 'نفس اليوم',
     sortOrder: 5,
   ),
-  GazaRegion(id: 'area_jabalia', parentId: 'gov_north_gaza', name: 'جباليا', nameEn: 'Jabalia', deliveryFee: 15, sortOrder: 1),
-  GazaRegion(id: 'area_beit_lahia', parentId: 'gov_north_gaza', name: 'بيت لاهيا', nameEn: 'Beit Lahia', deliveryFee: 15, sortOrder: 2),
-  GazaRegion(id: 'area_beit_hanoun', parentId: 'gov_north_gaza', name: 'بيت حانون', nameEn: 'Beit Hanoun', deliveryFee: 18, sortOrder: 3),
-  GazaRegion(id: 'area_rimal_n', parentId: 'gov_gaza', name: 'الرمال الشمالي', nameEn: 'North Rimal', deliveryFee: 10, sortOrder: 1),
-  GazaRegion(id: 'area_rimal_s', parentId: 'gov_gaza', name: 'الرمال الجنوبي', nameEn: 'South Rimal', deliveryFee: 10, sortOrder: 2),
-  GazaRegion(id: 'area_tel_hawa', parentId: 'gov_gaza', name: 'تل الهوى', nameEn: 'Tel Al-Hawa', deliveryFee: 10, sortOrder: 3),
-  GazaRegion(id: 'area_nasr', parentId: 'gov_gaza', name: 'النصر', nameEn: 'Al-Nasr', deliveryFee: 10, sortOrder: 4),
-  GazaRegion(id: 'area_radwan', parentId: 'gov_gaza', name: 'الشيخ رضوان', nameEn: 'Sheikh Radwan', deliveryFee: 10, sortOrder: 5),
-  GazaRegion(id: 'area_shujaiya', parentId: 'gov_gaza', name: 'الشجاعية', nameEn: 'Shuja\'iyya', deliveryFee: 12, sortOrder: 6),
-  GazaRegion(id: 'area_deir', parentId: 'gov_middle', name: 'دير البلح', nameEn: 'Deir Al-Balah', deliveryFee: 15, sortOrder: 1),
-  GazaRegion(id: 'area_nuseirat', parentId: 'gov_middle', name: 'النصيرات', nameEn: 'Nuseirat', deliveryFee: 15, sortOrder: 2),
-  GazaRegion(id: 'area_bureij', parentId: 'gov_middle', name: 'البريج', nameEn: 'Bureij', deliveryFee: 15, sortOrder: 3),
-  GazaRegion(id: 'area_maghazi', parentId: 'gov_middle', name: 'المغازي', nameEn: 'Maghazi', deliveryFee: 15, sortOrder: 4),
-  GazaRegion(id: 'area_zawaida', parentId: 'gov_middle', name: 'الزوايدة', nameEn: 'Al-Zawaida', deliveryFee: 15, sortOrder: 5),
-  GazaRegion(id: 'area_khan_center', parentId: 'gov_khan_yunis', name: 'وسط خان يونس', nameEn: 'Central Khan Yunis', deliveryFee: 18, sortOrder: 1),
-  GazaRegion(id: 'area_mawasi_ky', parentId: 'gov_khan_yunis', name: 'المواصي - خان يونس', nameEn: 'Al-Mawasi (Khan Yunis)', deliveryFee: 18, sortOrder: 2),
-  GazaRegion(id: 'area_qarara', parentId: 'gov_khan_yunis', name: 'القرارة', nameEn: 'Al-Qarara', deliveryFee: 18, sortOrder: 3),
-  GazaRegion(id: 'area_bani_suheila', parentId: 'gov_khan_yunis', name: 'بني سهيلا', nameEn: 'Bani Suheila', deliveryFee: 18, sortOrder: 4),
-  GazaRegion(id: 'area_rafah_center', parentId: 'gov_rafah', name: 'وسط رفح', nameEn: 'Central Rafah', deliveryFee: 20, sortOrder: 1),
-  GazaRegion(id: 'area_tel_sultan', parentId: 'gov_rafah', name: 'تل السلطان', nameEn: 'Tel Al-Sultan', deliveryFee: 20, sortOrder: 2),
-  GazaRegion(id: 'area_shaboura', parentId: 'gov_rafah', name: 'الشابورة', nameEn: 'Al-Shaboura', deliveryFee: 20, sortOrder: 3),
+  GazaRegion(
+    id: 'area_jabalia',
+    parentId: 'gov_north_gaza',
+    name: 'جباليا',
+    nameEn: 'Jabalia',
+    deliveryFee: 15,
+    sortOrder: 1,
+  ),
+  GazaRegion(
+    id: 'area_beit_lahia',
+    parentId: 'gov_north_gaza',
+    name: 'بيت لاهيا',
+    nameEn: 'Beit Lahia',
+    deliveryFee: 15,
+    sortOrder: 2,
+  ),
+  GazaRegion(
+    id: 'area_beit_hanoun',
+    parentId: 'gov_north_gaza',
+    name: 'بيت حانون',
+    nameEn: 'Beit Hanoun',
+    deliveryFee: 18,
+    sortOrder: 3,
+  ),
+  GazaRegion(
+    id: 'area_rimal_n',
+    parentId: 'gov_gaza',
+    name: 'الرمال الشمالي',
+    nameEn: 'North Rimal',
+    deliveryFee: 10,
+    sortOrder: 1,
+  ),
+  GazaRegion(
+    id: 'area_rimal_s',
+    parentId: 'gov_gaza',
+    name: 'الرمال الجنوبي',
+    nameEn: 'South Rimal',
+    deliveryFee: 10,
+    sortOrder: 2,
+  ),
+  GazaRegion(
+    id: 'area_tel_hawa',
+    parentId: 'gov_gaza',
+    name: 'تل الهوى',
+    nameEn: 'Tel Al-Hawa',
+    deliveryFee: 10,
+    sortOrder: 3,
+  ),
+  GazaRegion(
+    id: 'area_nasr',
+    parentId: 'gov_gaza',
+    name: 'النصر',
+    nameEn: 'Al-Nasr',
+    deliveryFee: 10,
+    sortOrder: 4,
+  ),
+  GazaRegion(
+    id: 'area_radwan',
+    parentId: 'gov_gaza',
+    name: 'الشيخ رضوان',
+    nameEn: 'Sheikh Radwan',
+    deliveryFee: 10,
+    sortOrder: 5,
+  ),
+  GazaRegion(
+    id: 'area_shujaiya',
+    parentId: 'gov_gaza',
+    name: 'الشجاعية',
+    nameEn: 'Shuja\'iyya',
+    deliveryFee: 12,
+    sortOrder: 6,
+  ),
+  GazaRegion(
+    id: 'area_deir',
+    parentId: 'gov_middle',
+    name: 'دير البلح',
+    nameEn: 'Deir Al-Balah',
+    deliveryFee: 15,
+    sortOrder: 1,
+  ),
+  GazaRegion(
+    id: 'area_nuseirat',
+    parentId: 'gov_middle',
+    name: 'النصيرات',
+    nameEn: 'Nuseirat',
+    deliveryFee: 15,
+    sortOrder: 2,
+  ),
+  GazaRegion(
+    id: 'area_bureij',
+    parentId: 'gov_middle',
+    name: 'البريج',
+    nameEn: 'Bureij',
+    deliveryFee: 15,
+    sortOrder: 3,
+  ),
+  GazaRegion(
+    id: 'area_maghazi',
+    parentId: 'gov_middle',
+    name: 'المغازي',
+    nameEn: 'Maghazi',
+    deliveryFee: 15,
+    sortOrder: 4,
+  ),
+  GazaRegion(
+    id: 'area_zawaida',
+    parentId: 'gov_middle',
+    name: 'الزوايدة',
+    nameEn: 'Al-Zawaida',
+    deliveryFee: 15,
+    sortOrder: 5,
+  ),
+  GazaRegion(
+    id: 'area_khan_center',
+    parentId: 'gov_khan_yunis',
+    name: 'وسط خان يونس',
+    nameEn: 'Central Khan Yunis',
+    deliveryFee: 18,
+    sortOrder: 1,
+  ),
+  GazaRegion(
+    id: 'area_mawasi_ky',
+    parentId: 'gov_khan_yunis',
+    name: 'المواصي - خان يونس',
+    nameEn: 'Al-Mawasi (Khan Yunis)',
+    deliveryFee: 18,
+    sortOrder: 2,
+  ),
+  GazaRegion(
+    id: 'area_qarara',
+    parentId: 'gov_khan_yunis',
+    name: 'القرارة',
+    nameEn: 'Al-Qarara',
+    deliveryFee: 18,
+    sortOrder: 3,
+  ),
+  GazaRegion(
+    id: 'area_bani_suheila',
+    parentId: 'gov_khan_yunis',
+    name: 'بني سهيلا',
+    nameEn: 'Bani Suheila',
+    deliveryFee: 18,
+    sortOrder: 4,
+  ),
+  GazaRegion(
+    id: 'area_rafah_center',
+    parentId: 'gov_rafah',
+    name: 'وسط رفح',
+    nameEn: 'Central Rafah',
+    deliveryFee: 20,
+    sortOrder: 1,
+  ),
+  GazaRegion(
+    id: 'area_tel_sultan',
+    parentId: 'gov_rafah',
+    name: 'تل السلطان',
+    nameEn: 'Tel Al-Sultan',
+    deliveryFee: 20,
+    sortOrder: 2,
+  ),
+  GazaRegion(
+    id: 'area_shaboura',
+    parentId: 'gov_rafah',
+    name: 'الشابورة',
+    nameEn: 'Al-Shaboura',
+    deliveryFee: 20,
+    sortOrder: 3,
+  ),
 ];
+
+GazaRegion? deliveryRegion(String city, List<GazaRegion> regions) {
+  final clean = city.trim();
+  for (final group in groupGazaRegions(regions)) {
+    final gov = group.governorate;
+    if (clean == gov.name) return gov;
+    for (final area in group.areas) {
+      if (clean == area.name || clean == '${gov.name} · ${area.name}') {
+        return area;
+      }
+    }
+  }
+  return null;
+}

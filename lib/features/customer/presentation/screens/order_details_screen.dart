@@ -1,3 +1,4 @@
+import '../../../operations/operations_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -57,15 +58,20 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
   }
 
   String _currentStageHeadline(CustomerOrder order) {
+    if (order.refunded != null ||
+        order.disputed ||
+        ['failed', 'ready', 'coordinated'].contains(order.dispatch)) {
+      return order.statusLabel.tr;
+    }
     if (order.isCancelled) return 'تم إلغاء هذا الطلب'.tr;
     if (order.hasPaymentIssue) return 'يلزم تحديث إشعار الحوالة'.tr;
     switch (order.status) {
       case 'pending':
         return order.isPaymentPending
-            ? 'بانتظار مراجعة الحوالة وتأكيد المحل'.tr
+            ? 'بانتظار مراجعة الحوالة من الإدارة'.tr
             : 'تم إرسال طلبك للمحل وبانتظار التأكيد'.tr;
       case 'confirmed':
-        return 'أكد المحل طلبك وسيبدأ التجهيز قريباً'.tr;
+        return 'تأكد الدفع وبانتظار بدء التجهيز من المحل'.tr;
       case 'processing':
         return 'المحل يجهّز ويغلّف طلبك حالياً'.tr;
       case 'shipped':
@@ -162,8 +168,7 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
                         selected: selectedTopic == topic,
                         onSelected: sending
                             ? null
-                            : (_) =>
-                                  setSheetState(() => selectedTopic = topic),
+                            : (_) => setSheetState(() => selectedTopic = topic),
                       ),
                   ],
                 ),
@@ -192,7 +197,10 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
                   ),
                   subtitle: Text(
                     'في حال تأخر رد المحل أو وجود مشكلة لم تُحل'.tr,
-                    style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: AppColors.textMuted,
+                    ),
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
@@ -349,9 +357,9 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
         }
 
         final step = order.statusStep;
-        final dateStr = DateFormat('yyyy/MM/dd · hh:mm a').format(
-          order.createdAt,
-        );
+        final dateStr = DateFormat(
+          'yyyy/MM/dd · hh:mm a',
+        ).format(order.createdAt);
         final shortId = order.id.length > 8
             ? order.id.substring(0, 8).toUpperCase()
             : order.id.toUpperCase();
@@ -384,6 +392,21 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (order.refunded != null)
+                    AppCard(
+                      child: Text(
+                        'المبلغ المسترد ${AppFormat.price(order.refunded!)}${order.changedMind ? ' • خصم الذهاب والإرجاع ${AppFormat.price(order.deliveryFee + order.returnCost)}' : ''}',
+                      ),
+                    ),
+                  if (order.dispatch == 'transit' || order.canDispute)
+                    CustomerDeliveryAction(
+                      id: order.id,
+                      delivered: order.status == 'delivered',
+                      refresh: () {
+                        ref.invalidate(customerOrdersProvider);
+                        ref.invalidate(customerOrderDetailsProvider(order.id));
+                      },
+                    ),
                   // ── 1) تنبيه مشكلة الحوالة (إن وجدت) ───────────────────────
                   if (order.hasPaymentIssue && order.isActive) ...[
                     AppCard(
@@ -579,15 +602,15 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
                           _buildTimelineStep(
                             title: 'استلام الطلب'.tr,
                             subtitle: order.isPaymentPending
-                                ? 'بانتظار مراجعة الحوالة من المحل'.tr
-                                : 'تم تسجيل طلبك لدى ${order.shopName}'.tr,
+                                ? 'بانتظار مراجعة الحوالة من الإدارة'.tr
+                                : 'تم تسجيل طلبك من ${order.shopName}'.tr,
                             isCompleted: step > 1 || order.isPaymentVerified,
                             isCurrent: step == 1 && !order.isPaymentVerified,
                             isLast: false,
                           ),
                           _buildTimelineStep(
                             title: 'تأكيد المحل'.tr,
-                            subtitle: 'مراجعة توفر القطع وتحديد موعد التسليم'.tr,
+                            subtitle: 'مراجعة توفر القطع وقبول الطلب'.tr,
                             isCompleted: step > 2,
                             isCurrent:
                                 step == 2 ||
@@ -988,7 +1011,8 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
         title: 'تفاصيل الطلب'.tr,
         body: AppEmpty(
           actionLabel: 'إعادة المحاولة'.tr,
-          onAction: () => ref.invalidate(customerOrderDetailsProvider(widget.orderId)),
+          onAction: () =>
+              ref.invalidate(customerOrderDetailsProvider(widget.orderId)),
           icon: AppIcons.error,
           message: AppErrorMapper.message(
             err,

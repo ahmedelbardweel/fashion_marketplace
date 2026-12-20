@@ -31,10 +31,7 @@ class CatalogCategory {
 
   String? get localizedDescription => description == null
       ? null
-      : AutoTranslateService.localizedText(
-          ar: description!,
-          en: descriptionEn,
-        );
+      : AutoTranslateService.localizedText(ar: description!, en: descriptionEn);
 
   factory CatalogCategory.fromMap(Map<String, dynamic> map) {
     return CatalogCategory(
@@ -89,7 +86,8 @@ List<CategoryOption> hierarchicalCategoryOptions(
   final ordered = <CategoryOption>[];
   for (final root in roots) {
     ordered.add((category: root, parent: null));
-    for (final child in childrenByParent[root.id] ?? const <CatalogCategory>[]) {
+    for (final child
+        in childrenByParent[root.id] ?? const <CatalogCategory>[]) {
       ordered.add((category: child, parent: root));
     }
   }
@@ -149,10 +147,7 @@ class AdminProduct {
 
   String? get localizedDescription => description == null
       ? null
-      : AutoTranslateService.localizedText(
-          ar: description!,
-          en: descriptionEn,
-        );
+      : AutoTranslateService.localizedText(ar: description!, en: descriptionEn);
 
   String? get localizedShopName => shopName == null
       ? null
@@ -316,7 +311,7 @@ class AdminOrder {
   double get effectiveGroupTotal =>
       (groupTotal != null && groupTotal! > 0) ? groupTotal! : total;
   String get deliveryModeLabel =>
-      isCustomerPickup ? 'توصيل من الزبون' : 'توصيل من المحل';
+      isCustomerPickup ? 'توصيل من الزبون' : 'توصيل المنصة';
 
   String get paymentStatusLabel {
     switch (paymentStatus) {
@@ -349,8 +344,10 @@ class AdminOrder {
   }
 
   factory AdminOrder.fromMap(Map<String, dynamic> map) {
-    final shop = map['shops'];
-    final customer = map['profiles'];
+    final shop = map['shops'] ?? {'name': map['shop_name']};
+    final customer =
+        map['profiles'] ??
+        {'email': map['customer_email'], 'full_name': map['customer_name']};
     final total = (map['total'] as num?)?.toDouble() ?? 0;
     final deliveryFee = (map['delivery_fee'] as num?)?.toDouble() ?? 0;
     final rawSubtotal = (map['subtotal'] as num?)?.toDouble();

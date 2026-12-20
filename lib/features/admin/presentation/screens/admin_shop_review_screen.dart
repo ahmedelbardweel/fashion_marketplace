@@ -35,7 +35,7 @@ class AdminShopReviewScreen extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'قبول طلب "${shop.name}" وتفعيل اشتراكه (${shop.subscriptionPlanName ?? 'الباقة المختارة'} — ${AppFormat.price(shop.subscriptionPrice)})؟ سيتمكن التاجر من نشر منتجاته فوراً بدون عمولة.'
+                'قبول طلب "${shop.name}" وتفعيل اشتراكه (${shop.subscriptionPlanName ?? 'الباقة المختارة'} — ${AppFormat.price(shop.subscriptionPrice)})؟ سيتمكن التاجر من نشر منتجاته فوراً.'
                     .tr,
                 style: Theme.of(sheetCtx).textTheme.bodyLarge,
               ),

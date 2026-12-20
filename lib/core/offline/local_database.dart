@@ -478,28 +478,27 @@ class LocalDatabase {
         );
       }
 
-      await db.insert(
-        'profiles',
-        {
-          'id': user.id,
-          'email': user.email,
-          'full_name': user.fullName,
-          'phone': user.phone,
-          'city': user.city,
-          'address': user.address,
-          'role': user.role.value,
-          'is_active': user.isActive ? 1 : 0,
-          'profile_completed': user.profileCompleted ? 1 : 0,
-          'is_current_session': isCurrentSession ? 1 : 0,
-          'encrypted_blob': encryptedBlob,
-          'updated_at': DateTime.now().toIso8601String(),
-        },
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
+      await db.insert('profiles', {
+        'id': user.id,
+        'email': user.email,
+        'full_name': user.fullName,
+        'phone': user.phone,
+        'city': user.city,
+        'address': user.address,
+        'role': user.role.value,
+        'is_active': user.isActive ? 1 : 0,
+        'profile_completed': user.profileCompleted ? 1 : 0,
+        'is_current_session': isCurrentSession ? 1 : 0,
+        'encrypted_blob': encryptedBlob,
+        'updated_at': DateTime.now().toIso8601String(),
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
     });
   }
 
-  Future<void> saveUsersList(List<AppUser> users, {String? activeUserId}) async {
+  Future<void> saveUsersList(
+    List<AppUser> users, {
+    String? activeUserId,
+  }) async {
     final db = await database;
     if (db == null) return;
 
@@ -520,26 +519,21 @@ class LocalDatabase {
         final encryptedBlob = OfflineSecurityService.instance.encryptMap(
           mapData,
         );
-        batch.insert(
-          'profiles',
-          {
-            'id': user.id,
-            'email': user.email,
-            'full_name': user.fullName,
-            'phone': user.phone,
-            'city': user.city,
-            'address': user.address,
-            'role': user.role.value,
-            'is_active': user.isActive ? 1 : 0,
-            'profile_completed': user.profileCompleted ? 1 : 0,
-            'is_current_session': (activeUserId != null && user.id == activeUserId)
-                ? 1
-                : 0,
-            'encrypted_blob': encryptedBlob,
-            'updated_at': DateTime.now().toIso8601String(),
-          },
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+        batch.insert('profiles', {
+          'id': user.id,
+          'email': user.email,
+          'full_name': user.fullName,
+          'phone': user.phone,
+          'city': user.city,
+          'address': user.address,
+          'role': user.role.value,
+          'is_active': user.isActive ? 1 : 0,
+          'profile_completed': user.profileCompleted ? 1 : 0,
+          'is_current_session':
+              (activeUserId != null && user.id == activeUserId) ? 1 : 0,
+          'encrypted_blob': encryptedBlob,
+          'updated_at': DateTime.now().toIso8601String(),
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       await batch.commit(noResult: true);
     });
@@ -630,24 +624,20 @@ class LocalDatabase {
     await _writeLock.synchronized(() async {
       final batch = db.batch();
       for (final b in banners) {
-        batch.insert(
-          'banners',
-          {
-            'id': b.id,
-            'title': b.title,
-            'subtitle': b.subtitle,
-            'image_path': b.imagePath,
-            'is_active': b.isActive ? 1 : 0,
-            'sort_order': b.sortOrder,
-            'shop_id': b.shopId,
-            'is_auto_offer': b.isAutoOffer ? 1 : 0,
-            'cta_label': b.ctaLabel,
-            'approval_status': b.approvalStatus.key,
-            'rejection_reason': b.rejectionReason,
-            'created_at': DateTime.now().toIso8601String(),
-          },
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+        batch.insert('banners', {
+          'id': b.id,
+          'title': b.title,
+          'subtitle': b.subtitle,
+          'image_path': b.imagePath,
+          'is_active': b.isActive ? 1 : 0,
+          'sort_order': b.sortOrder,
+          'shop_id': b.shopId,
+          'is_auto_offer': b.isAutoOffer ? 1 : 0,
+          'cta_label': b.ctaLabel,
+          'approval_status': b.approvalStatus.key,
+          'rejection_reason': b.rejectionReason,
+          'created_at': DateTime.now().toIso8601String(),
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       await batch.commit(noResult: true);
     });
@@ -721,19 +711,15 @@ class LocalDatabase {
       final batch = db.batch();
       for (var i = 0; i < categories.length; i++) {
         final c = categories[i];
-        batch.insert(
-          'categories',
-          {
-            'id': c.id,
-            'name': c.name,
-            'description': c.description,
-            'is_active': c.isActive ? 1 : 0,
-            'parent_id': c.parentId,
-            'icon_key': c.iconKey,
-            'sort_order': i,
-          },
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+        batch.insert('categories', {
+          'id': c.id,
+          'name': c.name,
+          'description': c.description,
+          'is_active': c.isActive ? 1 : 0,
+          'parent_id': c.parentId,
+          'icon_key': c.iconKey,
+          'sort_order': i,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       await batch.commit(noResult: true);
     });
@@ -774,24 +760,20 @@ class LocalDatabase {
       final batch = db.batch();
       for (final s in shops) {
         final metaJson = jsonEncode({'delivery_fee': s.deliveryFee});
-        batch.insert(
-          'shops',
-          {
-            'id': s.id,
-            'owner_id': '',
-            'name': s.name,
-            'description': s.description,
-            'city': s.city,
-            'address': s.address,
-            'logo_path': s.logoPath,
-            'cover_path': s.coverPath,
-            'status': 'approved',
-            'owner_json': metaJson,
-            'products_count': s.productsCount,
-            'updated_at': DateTime.now().toIso8601String(),
-          },
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+        batch.insert('shops', {
+          'id': s.id,
+          'owner_id': '',
+          'name': s.name,
+          'description': s.description,
+          'city': s.city,
+          'address': s.address,
+          'logo_path': s.logoPath,
+          'cover_path': s.coverPath,
+          'status': 'approved',
+          'owner_json': metaJson,
+          'products_count': s.productsCount,
+          'updated_at': DateTime.now().toIso8601String(),
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       await batch.commit(noResult: true);
     });
@@ -822,29 +804,25 @@ class LocalDatabase {
             shop.subscriptionPaymentAccountNumber,
       });
 
-      await db.insert(
-        'shops',
-        {
-          'id': shop.id,
-          'owner_id': shop.ownerId,
-          'name': shop.name,
-          'description': shop.description,
-          'city': shop.city,
-          'address': shop.address,
-          'commercial_register': shop.commercialRegister,
-          'logo_path': shop.logoPath,
-          'cover_path': shop.coverPath,
-          'status': shop.status.value,
-          'rejection_reason': shop.rejectionReason,
-          'decision_at': shop.decisionAt?.toIso8601String(),
-          'decision_visible_at': shop.decisionVisibleAt?.toIso8601String(),
-          'submitted_at': shop.submittedAt?.toIso8601String(),
-          'owner_json': ownerJson,
-          'products_count': productsCount ?? 0,
-          'updated_at': DateTime.now().toIso8601String(),
-        },
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
+      await db.insert('shops', {
+        'id': shop.id,
+        'owner_id': shop.ownerId,
+        'name': shop.name,
+        'description': shop.description,
+        'city': shop.city,
+        'address': shop.address,
+        'commercial_register': shop.commercialRegister,
+        'logo_path': shop.logoPath,
+        'cover_path': shop.coverPath,
+        'status': shop.status.value,
+        'rejection_reason': shop.rejectionReason,
+        'decision_at': shop.decisionAt?.toIso8601String(),
+        'decision_visible_at': shop.decisionVisibleAt?.toIso8601String(),
+        'submitted_at': shop.submittedAt?.toIso8601String(),
+        'owner_json': ownerJson,
+        'products_count': productsCount ?? 0,
+        'updated_at': DateTime.now().toIso8601String(),
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
     });
     OfflineImageCacheService.instance.prefetchUrlsSilently([
       shop.logoPath,
@@ -868,7 +846,8 @@ class LocalDatabase {
           'subscription_plan_id': shop.subscriptionPlanId,
           'subscription_plan_name': shop.subscriptionPlanName,
           'subscription_price': shop.subscriptionPrice,
-          'subscription_starts_at': shop.subscriptionStartsAt?.toIso8601String(),
+          'subscription_starts_at': shop.subscriptionStartsAt
+              ?.toIso8601String(),
           'subscription_ends_at': shop.subscriptionEndsAt?.toIso8601String(),
           'subscription_receipt_url': shop.subscriptionReceiptUrl,
           'subscription_payment_method_name':
@@ -876,28 +855,24 @@ class LocalDatabase {
           'subscription_payment_account_number':
               shop.subscriptionPaymentAccountNumber,
         });
-        batch.insert(
-          'shops',
-          {
-            'id': shop.id,
-            'owner_id': shop.ownerId,
-            'name': shop.name,
-            'description': shop.description,
-            'city': shop.city,
-            'address': shop.address,
-            'commercial_register': shop.commercialRegister,
-            'logo_path': shop.logoPath,
-            'cover_path': shop.coverPath,
-            'status': shop.status.value,
-            'rejection_reason': shop.rejectionReason,
-            'decision_at': shop.decisionAt?.toIso8601String(),
-            'decision_visible_at': shop.decisionVisibleAt?.toIso8601String(),
-            'submitted_at': shop.submittedAt?.toIso8601String(),
-            'owner_json': ownerJson,
-            'updated_at': DateTime.now().toIso8601String(),
-          },
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+        batch.insert('shops', {
+          'id': shop.id,
+          'owner_id': shop.ownerId,
+          'name': shop.name,
+          'description': shop.description,
+          'city': shop.city,
+          'address': shop.address,
+          'commercial_register': shop.commercialRegister,
+          'logo_path': shop.logoPath,
+          'cover_path': shop.coverPath,
+          'status': shop.status.value,
+          'rejection_reason': shop.rejectionReason,
+          'decision_at': shop.decisionAt?.toIso8601String(),
+          'decision_visible_at': shop.decisionVisibleAt?.toIso8601String(),
+          'submitted_at': shop.submittedAt?.toIso8601String(),
+          'owner_json': ownerJson,
+          'updated_at': DateTime.now().toIso8601String(),
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       await batch.commit(noResult: true);
     });
@@ -1030,8 +1005,8 @@ class LocalDatabase {
       'subscription_price': ownerMap?['subscription_price'] ?? 0,
       'subscription_starts_at': ownerMap?['subscription_starts_at']?.toString(),
       'subscription_ends_at': ownerMap?['subscription_ends_at']?.toString(),
-      'subscription_receipt_url':
-          ownerMap?['subscription_receipt_url']?.toString(),
+      'subscription_receipt_url': ownerMap?['subscription_receipt_url']
+          ?.toString(),
       'subscription_payment_method_name':
           ownerMap?['subscription_payment_method_name']?.toString(),
       'subscription_payment_account_number':
@@ -1040,23 +1015,22 @@ class LocalDatabase {
     }, forOwner: forOwner);
   }
 
-  Future<void> saveShopImages(String shopId, List<shop_models.ShopMediaItem> items) async {
+  Future<void> saveShopImages(
+    String shopId,
+    List<shop_models.ShopMediaItem> items,
+  ) async {
     final db = await database;
     if (db == null) return;
     await _writeLock.synchronized(() async {
       final batch = db.batch();
       for (final item in items) {
-        batch.insert(
-          'shop_images',
-          {
-            'id': item.id,
-            'shop_id': shopId,
-            'file_path': item.filePath,
-            'kind': item.kind,
-            'created_at': DateTime.now().toIso8601String(),
-          },
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+        batch.insert('shop_images', {
+          'id': item.id,
+          'shop_id': shopId,
+          'file_path': item.filePath,
+          'kind': item.kind,
+          'created_at': DateTime.now().toIso8601String(),
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       await batch.commit(noResult: true);
     });
@@ -1082,29 +1056,30 @@ class LocalDatabase {
         .toList();
   }
 
-  Future<void> saveShopDocuments(String shopId, List<shop_models.ShopMediaItem> docs) async {
+  Future<void> saveShopDocuments(
+    String shopId,
+    List<shop_models.ShopMediaItem> docs,
+  ) async {
     final db = await database;
     if (db == null) return;
     await _writeLock.synchronized(() async {
       final batch = db.batch();
       for (final doc in docs) {
-        batch.insert(
-          'shop_documents',
-          {
-            'id': doc.id,
-            'shop_id': shopId,
-            'doc_type': doc.kind,
-            'file_path': doc.filePath,
-            'created_at': DateTime.now().toIso8601String(),
-          },
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+        batch.insert('shop_documents', {
+          'id': doc.id,
+          'shop_id': shopId,
+          'doc_type': doc.kind,
+          'file_path': doc.filePath,
+          'created_at': DateTime.now().toIso8601String(),
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       await batch.commit(noResult: true);
     });
   }
 
-  Future<List<shop_models.ShopMediaItem>> getShopDocuments(String shopId) async {
+  Future<List<shop_models.ShopMediaItem>> getShopDocuments(
+    String shopId,
+  ) async {
     final db = await database;
     if (db == null) return const [];
     final rows = await db.query(
@@ -1187,12 +1162,14 @@ class LocalDatabase {
           mergedDetails['offer_title'] = pItem.offerTitle;
         }
         if (pItem.offerStartsAt != null) {
-          mergedDetails['offer_starts_at'] =
-              pItem.offerStartsAt!.toUtc().toIso8601String();
+          mergedDetails['offer_starts_at'] = pItem.offerStartsAt!
+              .toUtc()
+              .toIso8601String();
         }
         if (pItem.offerEndsAt != null) {
-          mergedDetails['offer_ends_at'] =
-              pItem.offerEndsAt!.toUtc().toIso8601String();
+          mergedDetails['offer_ends_at'] = pItem.offerEndsAt!
+              .toUtc()
+              .toIso8601String();
         }
         if (pItem.nameEn != null && pItem.nameEn!.trim().isNotEmpty) {
           mergedDetails['_name_en'] = pItem.nameEn!.trim();
@@ -1212,57 +1189,43 @@ class LocalDatabase {
             pItem.offerTitleEn!.trim().isNotEmpty) {
           mergedDetails['offer_title_en'] = pItem.offerTitleEn!.trim();
         }
-        batch.insert(
-          'products',
-          {
-            'id': pItem.id,
-            'shop_id': pItem.shopId,
-            'shop_name': pItem.shopName,
-            'category_id': pItem.categoryId,
-            'category_name': pItem.categoryName,
-            'name': pItem.name,
-            'description': pItem.description,
-            'details_json': jsonEncode(mergedDetails),
-            'price': pItem.price,
-            'status': pItem.status,
-            'rating_avg': pItem.ratingAvg,
-            'rating_count': pItem.ratingCount,
-            'created_at': nowIso,
-            'updated_at': nowIso,
-          },
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+        batch.insert('products', {
+          'id': pItem.id,
+          'shop_id': pItem.shopId,
+          'shop_name': pItem.shopName,
+          'category_id': pItem.categoryId,
+          'category_name': pItem.categoryName,
+          'name': pItem.name,
+          'description': pItem.description,
+          'details_json': jsonEncode(mergedDetails),
+          'price': pItem.price,
+          'status': pItem.status,
+          'rating_avg': pItem.ratingAvg,
+          'rating_count': pItem.ratingCount,
+          'created_at': nowIso,
+          'updated_at': nowIso,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
 
         for (final v in pItem.variants) {
-          batch.insert(
-            'product_variants',
-            {
-              'id': v.id.isNotEmpty
-                  ? v.id
-                  : '${pItem.id}_${v.color}_${v.size}',
-              'product_id': pItem.id,
-              'color': v.color,
-              'size': v.size,
-              'stock': v.stock,
-              'is_active': v.isActive ? 1 : 0,
-            },
-            conflictAlgorithm: ConflictAlgorithm.replace,
-          );
+          batch.insert('product_variants', {
+            'id': v.id.isNotEmpty ? v.id : '${pItem.id}_${v.color}_${v.size}',
+            'product_id': pItem.id,
+            'color': v.color,
+            'size': v.size,
+            'stock': v.stock,
+            'is_active': v.isActive ? 1 : 0,
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
         }
 
         for (var i = 0; i < pItem.images.length; i++) {
           final img = pItem.images[i];
-          batch.insert(
-            'product_images',
-            {
-              'id': img.id.isNotEmpty ? img.id : '${pItem.id}_img_$i',
-              'product_id': pItem.id,
-              'file_path': img.filePath,
-              'kind': img.kind,
-              'sort_order': img.sortOrder,
-            },
-            conflictAlgorithm: ConflictAlgorithm.replace,
-          );
+          batch.insert('product_images', {
+            'id': img.id.isNotEmpty ? img.id : '${pItem.id}_img_$i',
+            'product_id': pItem.id,
+            'file_path': img.filePath,
+            'kind': img.kind,
+            'sort_order': img.sortOrder,
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
         }
       }
 
@@ -1347,7 +1310,10 @@ class LocalDatabase {
       final existingImageProductIds = <String>{};
 
       if (isLiteSummary) {
-        final ids = capped.map((p) => p.id).where((id) => id.isNotEmpty).toList();
+        final ids = capped
+            .map((p) => p.id)
+            .where((id) => id.isNotEmpty)
+            .toList();
         if (ids.isNotEmpty) {
           final ph = List.filled(ids.length, '?').join(',');
           final existingRows = await db.query(
@@ -1412,12 +1378,14 @@ class LocalDatabase {
           mergedDetails['offer_title'] = pItem.offerTitle;
         }
         if (pItem.offerStartsAt != null) {
-          mergedDetails['offer_starts_at'] =
-              pItem.offerStartsAt!.toUtc().toIso8601String();
+          mergedDetails['offer_starts_at'] = pItem.offerStartsAt!
+              .toUtc()
+              .toIso8601String();
         }
         if (pItem.offerEndsAt != null) {
-          mergedDetails['offer_ends_at'] =
-              pItem.offerEndsAt!.toUtc().toIso8601String();
+          mergedDetails['offer_ends_at'] = pItem.offerEndsAt!
+              .toUtc()
+              .toIso8601String();
         }
         if (pItem.nameEn != null && pItem.nameEn!.trim().isNotEmpty) {
           mergedDetails['_name_en'] = pItem.nameEn!.trim();
@@ -1452,50 +1420,43 @@ class LocalDatabase {
             ? pItem.description
             : prevRow?['description']?.toString();
 
-        batch.insert(
-          'products',
-          {
-            'id': pItem.id,
-            'shop_id': pItem.shopId,
-            'shop_name': pItem.shopName,
-            'category_id': pItem.categoryId,
-            'category_name': pItem.categoryName,
-            'name': pItem.name,
-            'description': resolvedDescription,
-            'details_json': jsonEncode(mergedDetails),
-            'price': pItem.price,
-            'status': pItem.status,
-            'rating_avg': pItem.ratingAvg,
-            'rating_count': pItem.ratingCount,
-            'created_at': nowIso,
-            'updated_at': nowIso,
-          },
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+        batch.insert('products', {
+          'id': pItem.id,
+          'shop_id': pItem.shopId,
+          'shop_name': pItem.shopName,
+          'category_id': pItem.categoryId,
+          'category_name': pItem.categoryName,
+          'name': pItem.name,
+          'description': resolvedDescription,
+          'details_json': jsonEncode(mergedDetails),
+          'price': pItem.price,
+          'status': pItem.status,
+          'rating_avg': pItem.ratingAvg,
+          'rating_count': pItem.ratingCount,
+          'created_at': nowIso,
+          'updated_at': nowIso,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
 
         final preserveExistingVariants =
-            isLite && pItem.variants.isEmpty && existingVariantProductIds.contains(pItem.id);
-        if (!preserveExistingVariants && (!isLite || pItem.variants.isNotEmpty)) {
+            isLite &&
+            pItem.variants.isEmpty &&
+            existingVariantProductIds.contains(pItem.id);
+        if (!preserveExistingVariants &&
+            (!isLite || pItem.variants.isNotEmpty)) {
           batch.delete(
             'product_variants',
             where: 'product_id = ?',
             whereArgs: [pItem.id],
           );
           for (final v in pItem.variants) {
-            batch.insert(
-              'product_variants',
-              {
-                'id': v.id.isNotEmpty
-                    ? v.id
-                    : '${pItem.id}_${v.color}_${v.size}',
-                'product_id': pItem.id,
-                'color': v.color,
-                'size': v.size,
-                'stock': v.stock,
-                'is_active': v.isActive ? 1 : 0,
-              },
-              conflictAlgorithm: ConflictAlgorithm.replace,
-            );
+            batch.insert('product_variants', {
+              'id': v.id.isNotEmpty ? v.id : '${pItem.id}_${v.color}_${v.size}',
+              'product_id': pItem.id,
+              'color': v.color,
+              'size': v.size,
+              'stock': v.stock,
+              'is_active': v.isActive ? 1 : 0,
+            }, conflictAlgorithm: ConflictAlgorithm.replace);
           }
         }
 
@@ -1509,17 +1470,13 @@ class LocalDatabase {
           );
           for (var i = 0; i < pItem.images.length; i++) {
             final img = pItem.images[i];
-            batch.insert(
-              'product_images',
-              {
-                'id': img.id.isNotEmpty ? img.id : '${pItem.id}_img_$i',
-                'product_id': pItem.id,
-                'file_path': img.filePath,
-                'kind': img.kind,
-                'sort_order': img.sortOrder,
-              },
-              conflictAlgorithm: ConflictAlgorithm.replace,
-            );
+            batch.insert('product_images', {
+              'id': img.id.isNotEmpty ? img.id : '${pItem.id}_img_$i',
+              'product_id': pItem.id,
+              'file_path': img.filePath,
+              'kind': img.kind,
+              'sort_order': img.sortOrder,
+            }, conflictAlgorithm: ConflictAlgorithm.replace);
           }
         }
       }
@@ -1562,26 +1519,22 @@ class LocalDatabase {
         }
         shopDetails['_favorites_count'] = pItem.favoritesCount;
 
-        batch.insert(
-          'products',
-          {
-            'id': pItem.id,
-            'shop_id': pItem.shopId,
-            'shop_name': 'متجر',
-            'category_id': pItem.categoryId,
-            'category_name': pItem.categoryName,
-            'name': pItem.name,
-            'description': pItem.description,
-            'details_json': jsonEncode(shopDetails),
-            'price': pItem.price,
-            'status': pItem.status,
-            'rating_avg': pItem.ratingAvg,
-            'rating_count': pItem.ratingCount,
-            'created_at': nowIso,
-            'updated_at': nowIso,
-          },
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+        batch.insert('products', {
+          'id': pItem.id,
+          'shop_id': pItem.shopId,
+          'shop_name': 'متجر',
+          'category_id': pItem.categoryId,
+          'category_name': pItem.categoryName,
+          'name': pItem.name,
+          'description': pItem.description,
+          'details_json': jsonEncode(shopDetails),
+          'price': pItem.price,
+          'status': pItem.status,
+          'rating_avg': pItem.ratingAvg,
+          'rating_count': pItem.ratingCount,
+          'created_at': nowIso,
+          'updated_at': nowIso,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
 
         batch.delete(
           'product_variants',
@@ -1589,20 +1542,14 @@ class LocalDatabase {
           whereArgs: [pItem.id],
         );
         for (final v in pItem.variants) {
-          batch.insert(
-            'product_variants',
-            {
-              'id': v.id.isNotEmpty
-                  ? v.id
-                  : '${pItem.id}_${v.color}_${v.size}',
-              'product_id': pItem.id,
-              'color': v.color,
-              'size': v.size,
-              'stock': v.stock,
-              'is_active': v.isActive ? 1 : 0,
-            },
-            conflictAlgorithm: ConflictAlgorithm.replace,
-          );
+          batch.insert('product_variants', {
+            'id': v.id.isNotEmpty ? v.id : '${pItem.id}_${v.color}_${v.size}',
+            'product_id': pItem.id,
+            'color': v.color,
+            'size': v.size,
+            'stock': v.stock,
+            'is_active': v.isActive ? 1 : 0,
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
         }
 
         batch.delete(
@@ -1612,17 +1559,13 @@ class LocalDatabase {
         );
         for (var i = 0; i < pItem.images.length; i++) {
           final img = pItem.images[i];
-          batch.insert(
-            'product_images',
-            {
-              'id': img.id.isNotEmpty ? img.id : '${pItem.id}_img_$i',
-              'product_id': pItem.id,
-              'file_path': img.filePath,
-              'kind': img.kind,
-              'sort_order': i,
-            },
-            conflictAlgorithm: ConflictAlgorithm.replace,
-          );
+          batch.insert('product_images', {
+            'id': img.id.isNotEmpty ? img.id : '${pItem.id}_img_$i',
+            'product_id': pItem.id,
+            'file_path': img.filePath,
+            'kind': img.kind,
+            'sort_order': i,
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
         }
       }
 
@@ -1633,7 +1576,8 @@ class LocalDatabase {
     );
   }
 
-  Future<PaginatedPage<customer_models.CustomerProduct>> getCustomerProductsPage({
+  Future<PaginatedPage<customer_models.CustomerProduct>>
+  getCustomerProductsPage({
     String? customerId,
     String? categoryId,
     String? shopId,
@@ -1739,7 +1683,10 @@ class LocalDatabase {
         [
           for (final p in mapped) ...[
             p.coverImage,
-            if (isVisual) ...p.images.where((i) => i.kind != '3d_model').map((i) => i.filePath),
+            if (isVisual)
+              ...p.images
+                  .where((i) => i.kind != '3d_model')
+                  .map((i) => i.filePath),
           ],
         ],
         downloadIfMissing: false,
@@ -2244,10 +2191,7 @@ class LocalDatabase {
     await _writeLock.synchronized(() async {
       await db.update(
         'products',
-        {
-          'status': status,
-          'updated_at': DateTime.now().toIso8601String(),
-        },
+        {'status': status, 'updated_at': DateTime.now().toIso8601String()},
         where: 'id = ?',
         whereArgs: [productId],
       );
@@ -2264,21 +2208,15 @@ class LocalDatabase {
     await _writeLock.synchronized(() async {
       final batch = db.batch();
       for (final r in reviews) {
-        batch.insert(
-          'product_reviews',
-          {
-            'id': r.id.isNotEmpty
-                ? r.id
-                : '${r.productId}_${r.customerId}',
-            'product_id': productId,
-            'customer_id': r.customerId,
-            'customer_name': r.customerName,
-            'rating': r.rating,
-            'comment': r.comment,
-            'created_at': r.createdAt.toIso8601String(),
-          },
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+        batch.insert('product_reviews', {
+          'id': r.id.isNotEmpty ? r.id : '${r.productId}_${r.customerId}',
+          'product_id': productId,
+          'customer_id': r.customerId,
+          'customer_name': r.customerName,
+          'rating': r.rating,
+          'comment': r.comment,
+          'created_at': r.createdAt.toIso8601String(),
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       await batch.commit(noResult: true);
     });
@@ -2324,19 +2262,15 @@ class LocalDatabase {
     if (db == null) return;
 
     await _writeLock.synchronized(() async {
-      await db.insert(
-        'product_reviews',
-        {
-          'id': '${productId}_$customerId',
-          'product_id': productId,
-          'customer_id': customerId,
-          'customer_name': customerName,
-          'rating': rating,
-          'comment': comment,
-          'created_at': DateTime.now().toIso8601String(),
-        },
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
+      await db.insert('product_reviews', {
+        'id': '${productId}_$customerId',
+        'product_id': productId,
+        'customer_id': customerId,
+        'customer_name': customerName,
+        'rating': rating,
+        'comment': comment,
+        'created_at': DateTime.now().toIso8601String(),
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
     });
   }
 
@@ -2344,7 +2278,10 @@ class LocalDatabase {
   // 6. FAVORITES
   // ===========================================================================
 
-  Future<void> saveFavoriteIds(String customerId, Set<String> productIds) async {
+  Future<void> saveFavoriteIds(
+    String customerId,
+    Set<String> productIds,
+  ) async {
     final db = await database;
     if (db == null) return;
 
@@ -2357,15 +2294,11 @@ class LocalDatabase {
       );
       final nowIso = DateTime.now().toIso8601String();
       for (final pid in productIds) {
-        batch.insert(
-          'favorites',
-          {
-            'customer_id': customerId,
-            'product_id': pid,
-            'created_at': nowIso,
-          },
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+        batch.insert('favorites', {
+          'customer_id': customerId,
+          'product_id': pid,
+          'created_at': nowIso,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       await batch.commit(noResult: true);
     });
@@ -2406,15 +2339,11 @@ class LocalDatabase {
         );
         return false;
       } else {
-        await db.insert(
-          'favorites',
-          {
-            'customer_id': customerId,
-            'product_id': productId,
-            'created_at': DateTime.now().toIso8601String(),
-          },
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+        await db.insert('favorites', {
+          'customer_id': customerId,
+          'product_id': productId,
+          'created_at': DateTime.now().toIso8601String(),
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
         return true;
       }
     });
@@ -2505,20 +2434,16 @@ class LocalDatabase {
           'image_path': item.imagePath,
           'max_stock': item.maxStock,
         });
-        batch.insert(
-          'cart_items',
-          {
-            'customer_id': customerId,
-            'product_id': item.productId,
-            'variant_id': item.variantId,
-            'color': item.color,
-            'size': item.size,
-            'quantity': item.quantity,
-            'encrypted_blob': encrypted,
-            'updated_at': nowIso,
-          },
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+        batch.insert('cart_items', {
+          'customer_id': customerId,
+          'product_id': item.productId,
+          'variant_id': item.variantId,
+          'color': item.color,
+          'size': item.size,
+          'quantity': item.quantity,
+          'encrypted_blob': encrypted,
+          'updated_at': nowIso,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       await batch.commit(noResult: true);
     });
@@ -2567,20 +2492,16 @@ class LocalDatabase {
         'max_stock': maxStock,
       });
 
-      await db.insert(
-        'cart_items',
-        {
-          'customer_id': customerId,
-          'product_id': productId,
-          'variant_id': variantId,
-          'color': color,
-          'size': size,
-          'quantity': quantity,
-          'encrypted_blob': encrypted,
-          'updated_at': DateTime.now().toIso8601String(),
-        },
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
+      await db.insert('cart_items', {
+        'customer_id': customerId,
+        'product_id': productId,
+        'variant_id': variantId,
+        'color': color,
+        'size': size,
+        'quantity': quantity,
+        'encrypted_blob': encrypted,
+        'updated_at': DateTime.now().toIso8601String(),
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
     });
   }
 
@@ -2634,7 +2555,8 @@ class LocalDatabase {
           final m = OfflineSecurityService.instance.decryptMap(blob);
           items.add(
             CartItem(
-              id: m['id']?.toString() ??
+              id:
+                  m['id']?.toString() ??
                   '${r['product_id']}_${r['color']}_${r['size']}',
               productId: m['product_id']?.toString() ?? '',
               productName: m['product_name']?.toString() ?? 'منتج',
@@ -2678,15 +2600,11 @@ class LocalDatabase {
       );
       final nowIso = DateTime.now().toIso8601String();
       for (final pItem in products) {
-        batch.insert(
-          'comparison_items',
-          {
-            'customer_id': customerId,
-            'product_id': pItem.id,
-            'created_at': nowIso,
-          },
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+        batch.insert('comparison_items', {
+          'customer_id': customerId,
+          'product_id': pItem.id,
+          'created_at': nowIso,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       await batch.commit(noResult: true);
     });
@@ -2727,15 +2645,11 @@ class LocalDatabase {
     final db = await database;
     if (db == null) return;
     await _writeLock.synchronized(() async {
-      await db.insert(
-        'comparison_items',
-        {
-          'customer_id': customerId,
-          'product_id': productId,
-          'created_at': DateTime.now().toIso8601String(),
-        },
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
+      await db.insert('comparison_items', {
+        'customer_id': customerId,
+        'product_id': productId,
+        'created_at': DateTime.now().toIso8601String(),
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
     });
   }
 
@@ -2789,6 +2703,12 @@ class LocalDatabase {
           'status': order.status,
           'total': order.total,
           'subtotal': order.effectiveSubtotal,
+          'dispatch': order.dispatch,
+          'refund_amount': order.refunded,
+          'changed_mind': order.changedMind,
+          'returned_fee': order.returnCost,
+          'disputed': order.disputed,
+          'received_at': order.receivedAt?.toIso8601String(),
           'delivery_fee': order.deliveryFee,
           'delivery_mode': order.deliveryMode,
           'delivery_address': order.deliveryAddress,
@@ -2804,21 +2724,17 @@ class LocalDatabase {
           'created_at': order.createdAt.toIso8601String(),
         });
 
-        batch.insert(
-          'orders',
-          {
-            'id': order.id,
-            'customer_id': order.customerId,
-            'shop_id': order.shopId,
-            'shop_name': order.shopName,
-            'status': order.status,
-            'total': order.total,
-            'is_offline_pending': isOfflinePending ? 1 : 0,
-            'encrypted_blob': encryptedOrder,
-            'created_at': order.createdAt.toIso8601String(),
-          },
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+        batch.insert('orders', {
+          'id': order.id,
+          'customer_id': order.customerId,
+          'shop_id': order.shopId,
+          'shop_name': order.shopName,
+          'status': order.status,
+          'total': order.total,
+          'is_offline_pending': isOfflinePending ? 1 : 0,
+          'encrypted_blob': encryptedOrder,
+          'created_at': order.createdAt.toIso8601String(),
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
 
         batch.delete(
           'order_items',
@@ -2840,25 +2756,21 @@ class LocalDatabase {
             'image_path': item.imagePath,
           });
 
-          batch.insert(
-            'order_items',
-            {
-              'id': item.id.isNotEmpty
-                  ? item.id
-                  : '${order.id}_${item.productId}_${item.variantId ?? ''}',
-              'order_id': order.id,
-              'product_id': item.productId,
-              'variant_id': item.variantId,
-              'product_name': item.productName,
-              'variant_info': item.variantInfo,
-              'unit_price': item.unitPrice,
-              'quantity': item.quantity,
-              'total_price': item.totalPrice,
-              'image_path': item.imagePath,
-              'encrypted_blob': encryptedItem,
-            },
-            conflictAlgorithm: ConflictAlgorithm.replace,
-          );
+          batch.insert('order_items', {
+            'id': item.id.isNotEmpty
+                ? item.id
+                : '${order.id}_${item.productId}_${item.variantId ?? ''}',
+            'order_id': order.id,
+            'product_id': item.productId,
+            'variant_id': item.variantId,
+            'product_name': item.productName,
+            'variant_info': item.variantInfo,
+            'unit_price': item.unitPrice,
+            'quantity': item.quantity,
+            'total_price': item.totalPrice,
+            'image_path': item.imagePath,
+            'encrypted_blob': encryptedItem,
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
         }
       }
 
@@ -2885,6 +2797,8 @@ class LocalDatabase {
           'status': o.status,
           'total': o.total,
           'subtotal': o.effectiveSubtotal,
+          'dispatch': o.dispatch,
+          'platform_commission': o.commission,
           'delivery_fee': o.deliveryFee,
           'delivery_mode': o.deliveryMode,
           'delivery_address': o.deliveryAddress,
@@ -2900,23 +2814,19 @@ class LocalDatabase {
           'created_at': o.createdAt.toIso8601String(),
         });
 
-        batch.insert(
-          'orders',
-          {
-            'id': o.id,
-            'customer_id': o.customerId ?? '',
-            'customer_email': o.customerEmail,
-            'customer_name': o.customerName,
-            'shop_id': shopId,
-            'shop_name': 'متجر',
-            'status': o.status,
-            'total': o.total,
-            'is_offline_pending': 0,
-            'encrypted_blob': encryptedOrder,
-            'created_at': o.createdAt.toIso8601String(),
-          },
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+        batch.insert('orders', {
+          'id': o.id,
+          'customer_id': o.customerId ?? '',
+          'customer_email': o.customerEmail,
+          'customer_name': o.customerName,
+          'shop_id': shopId,
+          'shop_name': 'متجر',
+          'status': o.status,
+          'total': o.total,
+          'is_offline_pending': 0,
+          'encrypted_blob': encryptedOrder,
+          'created_at': o.createdAt.toIso8601String(),
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       await batch.commit(noResult: true);
     });
@@ -2974,9 +2884,7 @@ class LocalDatabase {
     return _decodeCustomerOrderRow(rows.first);
   }
 
-  Future<CustomerOrder?> _decodeCustomerOrderRow(
-    Map<String, Object?> r,
-  ) async {
+  Future<CustomerOrder?> _decodeCustomerOrderRow(Map<String, Object?> r) async {
     final db = await database;
     if (db == null) return null;
 
@@ -3026,36 +2934,39 @@ class LocalDatabase {
       orderBy: 'created_at DESC',
     );
 
-    return rows.map((r) {
-      Map<String, dynamic>? blobMap;
-      try {
-        final blob = r['encrypted_blob'] as String?;
-        if (blob != null && blob.isNotEmpty) {
-          blobMap = OfflineSecurityService.instance.decryptMap(blob);
-        }
-      } catch (_) {}
-      if (blobMap != null) {
-        return shop_models.ShopOrder.fromMap({
-          ...blobMap,
-          'profiles': {
-            'email': blobMap['customer_email'] ?? r['customer_email'],
-            'full_name': blobMap['customer_name'] ?? r['customer_name'],
-            'phone': blobMap['phone'],
-          },
-        });
-      }
-      return shop_models.ShopOrder(
-        id: r['id']?.toString() ?? '',
-        status: r['status']?.toString() ?? 'pending',
-        total: (r['total'] as num?)?.toDouble() ?? 0.0,
-        createdAt:
-            DateTime.tryParse(r['created_at']?.toString() ?? '') ??
-            DateTime.now(),
-        customerId: r['customer_id']?.toString(),
-        customerEmail: r['customer_email']?.toString(),
-        customerName: r['customer_name']?.toString(),
-      );
-    }).toList();
+    return rows
+        .map((r) {
+          Map<String, dynamic>? blobMap;
+          try {
+            final blob = r['encrypted_blob'] as String?;
+            if (blob != null && blob.isNotEmpty) {
+              blobMap = OfflineSecurityService.instance.decryptMap(blob);
+            }
+          } catch (_) {}
+          if (blobMap != null) {
+            return shop_models.ShopOrder.fromMap({
+              ...blobMap,
+              'profiles': {
+                'email': blobMap['customer_email'] ?? r['customer_email'],
+                'full_name': blobMap['customer_name'] ?? r['customer_name'],
+                'phone': blobMap['phone'],
+              },
+            });
+          }
+          return shop_models.ShopOrder(
+            id: r['id']?.toString() ?? '',
+            status: r['status']?.toString() ?? 'pending',
+            total: (r['total'] as num?)?.toDouble() ?? 0.0,
+            createdAt:
+                DateTime.tryParse(r['created_at']?.toString() ?? '') ??
+                DateTime.now(),
+            customerId: r['customer_id']?.toString(),
+            customerEmail: r['customer_email']?.toString(),
+            customerName: r['customer_name']?.toString(),
+          );
+        })
+        .where((o) => o.isPaymentVerified)
+        .toList();
   }
 
   Future<List<AdminOrder>> getAdminOrders() async {
@@ -3102,10 +3013,7 @@ class LocalDatabase {
 
       await db.update(
         'orders',
-        {
-          'status': status,
-          'encrypted_blob': reEncrypted,
-        },
+        {'status': status, 'encrypted_blob': reEncrypted},
         where: 'id = ?',
         whereArgs: [orderId],
       );
@@ -3123,26 +3031,22 @@ class LocalDatabase {
     await _writeLock.synchronized(() async {
       final batch = db.batch();
       for (final n in notifications) {
-        batch.insert(
-          'notifications',
-          {
-            'id': n.id,
-            'title': n.title,
-            'body': n.body,
-            'audience': n.audience,
-            'shop_id': n.shopId,
-            'created_by': n.createdBy,
-            'sender_role': n.senderRole,
-            'target_scope': n.targetScope,
-            'target_user_id': n.targetUserId,
-            'target_region': n.targetRegion,
-            'metadata_json': n.metadata.isNotEmpty
-                ? jsonEncode(n.metadata)
-                : null,
-            'created_at': n.createdAt.toIso8601String(),
-          },
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+        batch.insert('notifications', {
+          'id': n.id,
+          'title': n.title,
+          'body': n.body,
+          'audience': n.audience,
+          'shop_id': n.shopId,
+          'created_by': n.createdBy,
+          'sender_role': n.senderRole,
+          'target_scope': n.targetScope,
+          'target_user_id': n.targetUserId,
+          'target_region': n.targetRegion,
+          'metadata_json': n.metadata.isNotEmpty
+              ? jsonEncode(n.metadata)
+              : null,
+          'created_at': n.createdAt.toIso8601String(),
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       await batch.commit(noResult: true);
     });
@@ -3234,15 +3138,11 @@ class LocalDatabase {
     await _writeLock.synchronized(() async {
       final batch = db.batch();
       for (final s in settings) {
-        batch.insert(
-          'platform_settings',
-          {
-            'key': s.key,
-            'value': s.value,
-            'label': s.label,
-          },
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+        batch.insert('platform_settings', {
+          'key': s.key,
+          'value': s.value,
+          'label': s.label,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       await batch.commit(noResult: true);
     });
@@ -3348,61 +3248,72 @@ class LocalDatabase {
       );
     }
 
-    final customers = Sqflite.firstIntValue(
+    final customers =
+        Sqflite.firstIntValue(
           await db.rawQuery(
             "SELECT COUNT(*) FROM profiles WHERE role = 'customer'",
           ),
         ) ??
         0;
-    final shops = Sqflite.firstIntValue(
+    final shops =
+        Sqflite.firstIntValue(
           await db.rawQuery(
             "SELECT COUNT(*) FROM shops WHERE status != 'draft'",
           ),
         ) ??
         0;
-    final pendingShops = Sqflite.firstIntValue(
+    final pendingShops =
+        Sqflite.firstIntValue(
           await db.rawQuery(
             "SELECT COUNT(*) FROM shops WHERE status = 'pending'",
           ),
         ) ??
         0;
-    final approvedShops = Sqflite.firstIntValue(
+    final approvedShops =
+        Sqflite.firstIntValue(
           await db.rawQuery(
             "SELECT COUNT(*) FROM shops WHERE status = 'approved'",
           ),
         ) ??
         0;
-    final suspendedShops = Sqflite.firstIntValue(
+    final suspendedShops =
+        Sqflite.firstIntValue(
           await db.rawQuery(
             "SELECT COUNT(*) FROM shops WHERE status = 'suspended'",
           ),
         ) ??
         0;
-    final products = Sqflite.firstIntValue(
+    final products =
+        Sqflite.firstIntValue(
           await db.rawQuery(
             "SELECT COUNT(*) FROM products WHERE status != 'deleted'",
           ),
         ) ??
         0;
-    final hiddenProducts = Sqflite.firstIntValue(
+    final hiddenProducts =
+        Sqflite.firstIntValue(
           await db.rawQuery(
             "SELECT COUNT(*) FROM products WHERE status = 'hidden'",
           ),
         ) ??
         0;
-    final orders = Sqflite.firstIntValue(
+    final orders =
+        Sqflite.firstIntValue(
           await db.rawQuery('SELECT COUNT(*) FROM orders'),
         ) ??
         0;
-    final categories = Sqflite.firstIntValue(
+    final categories =
+        Sqflite.firstIntValue(
           await db.rawQuery('SELECT COUNT(*) FROM categories'),
         ) ??
         0;
-    final banners = Sqflite.firstIntValue(
+    final banners =
+        Sqflite.firstIntValue(
           await db.rawQuery('SELECT COUNT(*) FROM banners'),
         ) ??
         0;
-    final notifications = Sqflite.firstIntValue(
+    final notifications =
+        Sqflite.firstIntValue(
           await db.rawQuery('SELECT COUNT(*) FROM notifications'),
         ) ??
         0;
@@ -3450,21 +3361,17 @@ class LocalDatabase {
         createdAtMs: createdAtMs,
       );
 
-      await db.insert(
-        'sync_outbox',
-        {
-          'id': id,
-          'user_id': userId,
-          'action_type': actionType,
-          'entity_id': entityId,
-          'encrypted_payload': encryptedPayload,
-          'hmac_signature': signature,
-          'status': 'pending',
-          'retry_count': 0,
-          'created_at_ms': createdAtMs,
-        },
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
+      await db.insert('sync_outbox', {
+        'id': id,
+        'user_id': userId,
+        'action_type': actionType,
+        'entity_id': entityId,
+        'encrypted_payload': encryptedPayload,
+        'hmac_signature': signature,
+        'status': 'pending',
+        'retry_count': 0,
+        'created_at_ms': createdAtMs,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
     });
   }
 

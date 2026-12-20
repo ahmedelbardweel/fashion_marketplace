@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import '../../../../core/theme/app_design.dart';
 import '../../../../core/utils/app_haptics.dart';
@@ -12,9 +11,7 @@ import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_empty.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/app_skeleton.dart';
-import '../../../../core/widgets/app_text_field.dart';
 import '../../../../core/widgets/loading_fixtures.dart';
-import '../../../../core/widgets/receipt_image_viewer.dart';
 import '../../domain/models/shop_product.dart';
 import '../providers/shop_catalog_providers.dart';
 import '../widgets/shop_components.dart';
@@ -80,272 +77,7 @@ class _ShopOrderDetailsScreenState
     showAppSnackBar(context, 'تم تحديث حالة الطلب بنجاح'.tr);
   }
 
-  Future<void> _verifyPayment(ShopOrder order, {required bool approved}) async {
-    String? issueNote;
-    if (!approved) {
-      final ctrl = TextEditingController();
-      final result = await AppBottomSheet.show<String>(
-        context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        child: AppBottomSheetScaffold(
-          title: 'الإبلاغ عن مشكلة في الحوالة'.tr,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AppTextField(
-                controller: ctrl,
-                label: 'سبب المشكلة للعميل *'.tr,
-                hint: 'مثال: المبلغ المحوّل ناقص أو صورة الإشعار غير واضحة'.tr,
-                maxLines: 3,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              AppButton(
-                label: 'إرسال للعميل'.tr,
-                onPressed: () {
-                  final text = ctrl.text.trim();
-                  if (text.isEmpty) {
-                    showAppSnackBar(
-                      context,
-                      'يرجى كتابة سبب المشكلة'.tr,
-                      isError: true,
-                    );
-                    return;
-                  }
-                  Navigator.of(context).pop(text);
-                },
-              ),
-            ],
-          ),
-        ),
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 250));
-      ctrl.dispose();
-      if (result == null || !mounted) return;
-      issueNote = result;
-    }
-
-    final actions = ref.read(shopCatalogActionProvider.notifier);
-    final ok = await actions.verifyOrderPayment(
-      orderId: order.id,
-      approved: approved,
-      issueNote: issueNote,
-    );
-    if (!mounted) return;
-    if (!ok) {
-      final err = ref.read(shopCatalogActionProvider).error;
-      showAppSnackBar(
-        context,
-        err == null ? 'تعذر تحديث حالة الحوالة'.tr : actions.errorMessage(err),
-        isError: true,
-      );
-      return;
-    }
-    AppHaptics.success();
-    showAppSnackBar(
-      context,
-      approved
-          ? 'تم تأكيد استلام الحوالة بنجاح'.tr
-          : 'تم إشعار العميل بالمشكلة لإعادة رفع الإشعار'.tr,
-    );
-  }
-
-  Future<void> _openScheduleSheet(ShopOrder order) async {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    DateTime? selectedDate = order.scheduledDeliveryAt != null
-        ? DateTime(
-            order.scheduledDeliveryAt!.year,
-            order.scheduledDeliveryAt!.month,
-            order.scheduledDeliveryAt!.day,
-          )
-        : today;
-    String selectedWindow = order.deliveryTimeWindow?.trim() ?? '';
-    final noteCtrl = TextEditingController(
-      text: order.shopOrderNote?.trim() ?? '',
-    );
-    var saving = false;
-
-    const windows = [
-      'خلال ساعتين',
-      'صباحاً (10 ص - 1 م)',
-      'ظهراً (1 م - 4 م)',
-      'مساءً (4 م - 8 م)',
-    ];
-
-    await AppBottomSheet.show<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      child: StatefulBuilder(
-        builder: (sheetCtx, setSheetState) {
-          bool isSameDay(DateTime? a, DateTime b) =>
-              a != null && a.year == b.year && a.month == b.month && a.day == b.day;
-
-          final tomorrow = today.add(const Duration(days: 1));
-          final afterTomorrow = today.add(const Duration(days: 2));
-          final isCustomDate =
-              selectedDate != null &&
-              !isSameDay(selectedDate, today) &&
-              !isSameDay(selectedDate, tomorrow) &&
-              !isSameDay(selectedDate, afterTomorrow);
-
-          return AppBottomSheetScaffold(
-            title: 'تحديد موعد التسليم'.tr,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'يوم التسليم'.tr,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: AppFont.bold,
-                    color: AppColors.text,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    ChoiceChip(
-                      label: Text('اليوم'.tr),
-                      selected: isSameDay(selectedDate, today),
-                      onSelected: saving
-                          ? null
-                          : (_) => setSheetState(() => selectedDate = today),
-                    ),
-                    ChoiceChip(
-                      label: Text('غداً'.tr),
-                      selected: isSameDay(selectedDate, tomorrow),
-                      onSelected: saving
-                          ? null
-                          : (_) => setSheetState(() => selectedDate = tomorrow),
-                    ),
-                    ChoiceChip(
-                      label: Text('بعد غد'.tr),
-                      selected: isSameDay(selectedDate, afterTomorrow),
-                      onSelected: saving
-                          ? null
-                          : (_) => setSheetState(
-                              () => selectedDate = afterTomorrow,
-                            ),
-                    ),
-                    ChoiceChip(
-                      label: Text(
-                        isCustomDate
-                            ? DateFormat('dd/MM/yyyy').format(selectedDate!)
-                            : 'تاريخ آخر'.tr,
-                      ),
-                      selected: isCustomDate,
-                      onSelected: saving
-                          ? null
-                          : (_) async {
-                              final picked = await showDatePicker(
-                                context: sheetCtx,
-                                initialDate: selectedDate ?? today,
-                                firstDate: today,
-                                lastDate: today.add(const Duration(days: 30)),
-                              );
-                              if (picked != null) {
-                                setSheetState(() => selectedDate = picked);
-                              }
-                            },
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Text(
-                  'الفترة الزمنية'.tr,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: AppFont.bold,
-                    color: AppColors.text,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final w in windows)
-                      ChoiceChip(
-                        label: Text(w.tr),
-                        selected: selectedWindow == w,
-                        onSelected: saving
-                            ? null
-                            : (_) => setSheetState(() {
-                                selectedWindow = selectedWindow == w ? '' : w;
-                              }),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.md),
-                AppTextField(
-                  controller: noteCtrl,
-                  label: 'ملاحظة للعميل (اختياري)'.tr,
-                  hint: 'مثال: سيتواصل معك المندوب قبل الوصول بنصف ساعة'.tr,
-                  maxLines: 2,
-                  enabled: !saving,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                AppButton(
-                  label: 'حفظ وإشعار العميل'.tr,
-                  isLoading: saving,
-                  onPressed: () async {
-                    setSheetState(() => saving = true);
-                    final actions = ref.read(
-                      shopCatalogActionProvider.notifier,
-                    );
-                    final ok = await actions.setOrderDeliverySchedule(
-                      orderId: order.id,
-                      scheduledAt: selectedDate,
-                      timeWindow: selectedWindow,
-                      shopNote: noteCtrl.text,
-                    );
-                    if (!mounted) return;
-                    if (!ok) {
-                      if (sheetCtx.mounted) {
-                        setSheetState(() => saving = false);
-                      }
-                      final err = ref.read(shopCatalogActionProvider).error;
-                      showAppSnackBar(
-                        context,
-                        err == null
-                            ? 'تعذر حفظ موعد التسليم'.tr
-                            : actions.errorMessage(err),
-                        isError: true,
-                      );
-                      return;
-                    }
-                    if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
-                    AppHaptics.success();
-                    showAppSnackBar(
-                      context,
-                      'تم حفظ موعد التسليم وإشعار العميل'.tr,
-                    );
-                  },
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-    await Future<void>.delayed(const Duration(milliseconds: 250));
-    noteCtrl.dispose();
-  }
-
   Future<void> _openOtherStatusSheet(ShopOrder order) async {
-    const steps = [
-      ('confirmed', 'تأكيد الطلب'),
-      ('processing', 'جاري التجهيز'),
-      ('shipped', 'تم الشحن / جاهز للاستلام'),
-      ('delivered', 'تم التسليم'),
-    ];
-
     final chosen = await AppBottomSheet.show<String>(
       context: context,
       useSafeArea: true,
@@ -355,26 +87,6 @@ class _ShopOrderDetailsScreenState
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final step in steps)
-              if (step.$1 != order.status)
-                ListTile(
-                  dense: true,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                  title: Text(
-                    step.$2.tr,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: AppFont.semiBold,
-                      color: AppColors.text,
-                    ),
-                  ),
-                  trailing: Icon(
-                    AppIcons.forward,
-                    size: 15,
-                    color: AppColors.textMuted,
-                  ),
-                  onTap: () => Navigator.of(context).pop(step.$1),
-                ),
             if (order.isActive) ...[
               const Divider(height: 16),
               ListTile(
@@ -398,23 +110,6 @@ class _ShopOrderDetailsScreenState
 
     if (chosen != null && mounted) {
       await _updateStatus(order, chosen);
-    }
-  }
-
-  String _nextStepLabel(ShopOrder order, String nextStep) {
-    switch (nextStep) {
-      case 'confirmed':
-        return 'تأكيد الطلب'.tr;
-      case 'processing':
-        return 'بدء التجهيز'.tr;
-      case 'shipped':
-        return order.isCustomerPickup
-            ? 'تحديد كجاهز للاستلام'.tr
-            : 'تم الشحن مع المندوب'.tr;
-      case 'delivered':
-        return 'تأكيد التسليم'.tr;
-      default:
-        return nextStep;
     }
   }
 
@@ -466,40 +161,31 @@ class _ShopOrderDetailsScreenState
             : 'عميل'.tr;
         final customerPhone = order.phone?.trim() ?? '';
         final customerAddress = order.deliveryAddress?.trim() ?? '';
-        final nextStep = nextLogicalOrderStatus(order.status);
-        final needsPaymentCheck =
-            order.requiresPaymentVerification && order.isActive;
-        final scheduleSummary = formatDeliveryScheduleSummary(
-          scheduledAt: order.scheduledDeliveryAt,
-          timeWindow: order.deliveryTimeWindow,
-        );
+        final nextStep = shopNextStep(order);
 
         return ShopScaffold(
           title: 'طلب #$shortId'.tr,
           showBottomNav: false,
           showNotifications: false,
-          bottom: order.isActive
+          bottom: order.isActive && order.status != "shipped"
               ? _ShopOrderStickyBar(
                   order: order,
                   busy: busy,
-                  needsPaymentCheck: needsPaymentCheck,
-                  primaryLabel: needsPaymentCheck
-                      ? 'تأكيد استلام الحوالة'.tr
-                      : (nextStep != null
-                            ? _nextStepLabel(order, nextStep)
-                            : null),
-                  onPrimaryPressed: needsPaymentCheck
-                      ? () => _verifyPayment(order, approved: true)
-                      : (nextStep != null
-                            ? () => _updateStatus(order, nextStep)
-                            : null),
+                  needsPaymentCheck: false,
+                  primaryLabel: nextStep == null
+                      ? null
+                      : nextStep == 'shipped'
+                      ? 'سلّمت الطرد للمندوب'.tr
+                      : orderActionLabel(nextStep).tr,
+                  onPrimaryPressed: nextStep == null
+                      ? null
+                      : () => _updateStatus(order, nextStep),
                   onMorePressed: () => _openOtherStatusSheet(order),
                 )
               : null,
           body: AppRefreshIndicator(
-            onRefresh: () => ref.refresh(
-              shopOrderDetailsProvider(widget.orderId).future,
-            ),
+            onRefresh: () =>
+                ref.refresh(shopOrderDetailsProvider(widget.orderId).future),
             child: SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(
@@ -563,104 +249,6 @@ class _ShopOrderDetailsScreenState
                           ],
                         ),
                       ],
-                    ),
-                  ),
-
-                  const SizedBox(height: AppSpacing.md),
-
-                  // ── 2) موعد التسليم وملاحظة للعميل ──────────────────────────
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'موعد التسليم'.tr,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: AppFont.bold,
-                            color: AppColors.text,
-                          ),
-                        ),
-                      ),
-                      if (order.hasDeliverySchedule)
-                        AppStatusBadge(
-                          label: 'محدد',
-                          tone: BadgeTone.success,
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  AppCard(
-                    padding: EdgeInsets.zero,
-                    onTap: busy || !order.isActive
-                        ? null
-                        : () => _openScheduleSheet(order),
-                    borderColor: order.hasDeliverySchedule
-                        ? AppColors.success.withValues(alpha: 0.35)
-                        : null,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.schedule_rounded,
-                                size: 17,
-                                color: order.hasDeliverySchedule
-                                    ? AppColors.success
-                                    : AppColors.textMuted,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  order.hasDeliverySchedule
-                                      ? scheduleSummary
-                                      : 'اضغط لتحديد يوم وفترة التسليم وإشعار العميل'
-                                            .tr,
-                                  style: TextStyle(
-                                    fontSize: order.hasDeliverySchedule
-                                        ? 13
-                                        : 12,
-                                    fontWeight: order.hasDeliverySchedule
-                                        ? AppFont.bold
-                                        : AppFont.regular,
-                                    color: order.hasDeliverySchedule
-                                        ? AppColors.text
-                                        : AppColors.textMuted,
-                                  ),
-                                ),
-                              ),
-                              if (order.isActive) ...[
-                                const SizedBox(width: 6),
-                                Text(
-                                  (order.hasDeliverySchedule ? 'تعديل' : 'تحديد')
-                                      .tr,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: AppFont.bold,
-                                    color: AppColors.primary,
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                          if (order.hasShopNote) ...[
-                            const Divider(height: 14),
-                            Text(
-                              order.shopOrderNote!.trim(),
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppColors.textSecondary,
-                                height: 1.35,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
                     ),
                   ),
 
@@ -744,10 +332,8 @@ class _ShopOrderDetailsScreenState
                                   child: _ShopContactBtn(
                                     label: 'اتصال'.tr,
                                     icon: AppIcons.phone,
-                                    onTap: () => launchPhoneCall(
-                                      context,
-                                      customerPhone,
-                                    ),
+                                    onTap: () =>
+                                        launchPhoneCall(context, customerPhone),
                                   ),
                                 ),
                               ],
@@ -772,120 +358,6 @@ class _ShopOrderDetailsScreenState
                       ],
                     ),
                   ),
-
-                  // ── 4) الحوالة المالية وإشعار الدفع ─────────────────────────
-                  if (order.hasReceipt ||
-                      order.paymentStatus != 'not_required') ...[
-                    const SizedBox(height: AppSpacing.md),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'الحوالة المالية'.tr,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: AppFont.bold,
-                              color: AppColors.text,
-                            ),
-                          ),
-                        ),
-                        AppStatusBadge(
-                          label: order.paymentStatusLabel,
-                          tone: order.isPaymentVerified
-                              ? BadgeTone.success
-                              : order.hasPaymentIssue
-                              ? BadgeTone.error
-                              : BadgeTone.warning,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    AppCard(
-                      padding: const EdgeInsets.all(AppSpacing.sm),
-                      borderColor: order.hasPaymentIssue
-                          ? AppColors.error.withValues(alpha: 0.4)
-                          : order.isPaymentVerified
-                          ? AppColors.success.withValues(alpha: 0.35)
-                          : null,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (order.paymentMethodName?.trim().isNotEmpty ??
-                              false)
-                            Text(
-                              order.paymentMethodName!.trim(),
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: AppFont.bold,
-                                color: AppColors.text,
-                              ),
-                            ),
-                          if (order.isGroupedPayment) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              AppLang.isEn
-                                  ? 'Combined transfer (${order.groupShopsCount} shops): ${AppFormat.price(order.effectiveGroupTotal)} · Your share: ${AppFormat.price(order.total)}'
-                                  : 'حوالة مجمّعة (${order.groupShopsCount} متاجر): ${AppFormat.price(order.effectiveGroupTotal)} · حصتك: ${AppFormat.price(order.total)}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                          if (order.hasReceipt) ...[
-                            const SizedBox(height: 8),
-                            ReceiptThumbnailCard(
-                              imageUrl: order.paymentReceiptUrl!,
-                              subtitle: '${'إشعار حوالة طلب'.tr} #$shortId',
-                              height: 150,
-                            ),
-                          ],
-                          if (order.hasPaymentIssue &&
-                              (order.paymentIssueNote?.trim().isNotEmpty ??
-                                  false)) ...[
-                            const SizedBox(height: 8),
-                            Text(
-                              order.paymentIssueNote!.trim(),
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppColors.error,
-                              ),
-                            ),
-                          ],
-                          if (needsPaymentCheck) ...[
-                            const SizedBox(height: 10),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: AppButton(
-                                    label: 'تأكيد الحوالة'.tr,
-                                    isLoading: busy,
-                                    onPressed: () =>
-                                        _verifyPayment(order, approved: true),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: AppButton(
-                                    label: 'مشكلة في الإشعار'.tr,
-                                    variant: AppButtonVariant.secondary,
-                                    onPressed: busy
-                                        ? null
-                                        : () => _verifyPayment(
-                                            order,
-                                            approved: false,
-                                          ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
-
-                  const SizedBox(height: AppSpacing.md),
 
                   // ── 5) القطع المطلوبة والملخص المالي ───────────────────────
                   Text(
@@ -922,21 +394,17 @@ class _ShopOrderDetailsScreenState
                           label: 'قيمة المنتجات'.tr,
                           value: AppFormat.price(order.effectiveSubtotal),
                         ),
-                        if (order.isShopDelivery) ...[
-                          const SizedBox(height: 5),
-                          _ShopSummaryRow(
-                            label: 'التوصيل'.tr,
-                            value: order.deliveryFee > 0
-                                ? AppFormat.price(order.deliveryFee)
-                                : 'مجاناً'.tr,
-                          ),
-                        ],
+                        _ShopSummaryRow(
+                          label: 'عمولة المنصة'.tr,
+                          value: AppFormat.price(order.commission),
+                        ),
+
                         const Divider(height: 16),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              'الإجمالي'.tr,
+                              'مستحقاتك'.tr,
                               style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: AppFont.bold,
@@ -944,7 +412,7 @@ class _ShopOrderDetailsScreenState
                               ),
                             ),
                             Text(
-                              AppFormat.price(order.total),
+                              AppFormat.price(order.netAmount),
                               style: TextStyle(
                                 fontSize: 16.5,
                                 fontWeight: AppFont.extraBold,
@@ -1160,7 +628,8 @@ class _ShopOrderItemRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hasImage = item.imagePath != null && item.imagePath!.trim().isNotEmpty;
+    final hasImage =
+        item.imagePath != null && item.imagePath!.trim().isNotEmpty;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [

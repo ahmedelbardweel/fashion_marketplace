@@ -321,11 +321,7 @@ class _ShopCompleteProfileScreenState
       } catch (error) {
         if (mounted) {
           setState(() => _uploadingReceipt = false);
-          showAppSnackBar(
-            context,
-            actions.errorMessage(error),
-            isError: true,
-          );
+          showAppSnackBar(context, actions.errorMessage(error), isError: true);
         }
         return;
       }
@@ -409,7 +405,7 @@ class _ShopCompleteProfileScreenState
         ),
       ],
       body: shopAsync.skeletonWhen(
-              onRetry: () => ref.invalidate(myShopProvider),
+        onRetry: () => ref.invalidate(myShopProvider),
         placeholder: LoadingFixtures.shop,
         skipLoadingOnReload: true,
         error: (error, _) => ListView(
@@ -719,7 +715,10 @@ class _ShopCompleteProfileScreenState
                 ],
               ),
               const Divider(height: AppSpacing.sm),
-              _ReviewLine(label: 'اسم المحل'.tr, value: _shopNameController.text),
+              _ReviewLine(
+                label: 'اسم المحل'.tr,
+                value: _shopNameController.text,
+              ),
               _ReviewLine(label: 'المدينة'.tr, value: _cityController.text),
               _ReviewLine(label: 'العنوان'.tr, value: _addressController.text),
               _ReviewLine(
@@ -802,7 +801,12 @@ class _ShopCompleteProfileScreenState
                 value: AppFormat.price(planPrice),
                 highlight: true,
               ),
-              _ReviewLine(label: 'العمولة على المبيعات'.tr, value: '0%'.tr),
+              _ReviewLine(
+                label: 'العمولة على المبيعات'.tr,
+                value:
+                    ref.watch(marketRateProvider).valueOrNull ??
+                    'حسب النسبة المعتمدة'.tr,
+              ),
               _ReviewLine(label: 'تم التحويل إلى'.tr, value: pmName),
               if (_pickedReceipt != null) ...[
                 const SizedBox(height: AppSpacing.xs),
@@ -861,7 +865,7 @@ class _ShopCompleteProfileScreenState
               _NextInfoRow(
                 number: '3',
                 text:
-                    'يُفتح متجرك وتبدأ بنشر منتجاتك ومتابعة كشفك المالي الكامل (100% بدون عمولة).'
+                    'يُفتح متجرك وتبدأ بنشر منتجاتك ومتابعة كشفك المالي الكامل.'
                         .tr,
               ),
             ],
