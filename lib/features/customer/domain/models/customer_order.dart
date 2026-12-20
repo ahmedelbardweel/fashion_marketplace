@@ -213,13 +213,14 @@ class CustomerOrder {
       isCustomerPickup ? 'توصيل من الزبون' : 'توصيل المنصة';
 
   String get paymentStatusLabel {
+    if (isCancelled) return 'ملغي';
     switch (paymentStatus) {
       case 'pending_verification':
         return 'بانتظار مراجعة الإشعار';
       case 'verified':
         return 'تم تأكيد الحوالة';
       case 'issue_reported':
-        return 'مشكلة في إشعار الحوالة';
+        return 'بانتظار استكمال الدفع أو تصحيح الإثبات';
       default:
         return 'دفع عادي';
     }

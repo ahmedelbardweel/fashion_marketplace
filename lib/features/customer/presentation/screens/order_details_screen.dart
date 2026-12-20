@@ -1,3 +1,4 @@
+import '../../../operations/transfer_summary.dart';
 import '../../../operations/operations_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,7 +21,7 @@ import '../../../../core/widgets/app_text_field.dart';
 import '../../../../core/widgets/loading_fixtures.dart';
 import '../../../../core/widgets/receipt_image_viewer.dart';
 import '../../../../router/routes.dart';
-import '../../../admin/presentation/providers/admin_providers.dart';
+
 import '../../domain/models/customer_order.dart';
 import '../providers/customer_providers.dart';
 import '../widgets/customer_shell.dart';
@@ -64,7 +65,7 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
       return order.statusLabel.tr;
     }
     if (order.isCancelled) return 'تم إلغاء هذا الطلب'.tr;
-    if (order.hasPaymentIssue) return 'يلزم تحديث إشعار الحوالة'.tr;
+    if (order.hasPaymentIssue) return 'بانتظار إثبات دفعة جديدة'.tr;
     switch (order.status) {
       case 'pending':
         return order.isPaymentPending
@@ -104,13 +105,15 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
         contentType: picked.contentType,
       );
       await repo.resubmitPaymentReceipt(orderId: order.id, receiptUrl: url);
+      if (!mounted) return;
+      ref.invalidate(transferSummaryProvider(order.id));
       ref.invalidate(customerOrderDetailsProvider(widget.orderId));
       ref.invalidate(customerOrdersProvider);
       if (!mounted) return;
       AppHaptics.success();
       showAppSnackBar(
         context,
-        'تم رفع إشعار الحوالة الجديد وإرساله للمتجر للمراجعة'.tr,
+        'تم إرسال إثبات الدفعة الجديدة للإدارة للمراجعة'.tr,
       );
     } catch (error) {
       if (!mounted) return;
@@ -340,8 +343,6 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     final orderAsync = ref.watch(customerOrderDetailsProvider(widget.orderId));
-    final activeMethods =
-        ref.watch(activePaymentMethodsProvider).asData?.value ?? const [];
 
     return orderAsync.skeletonWhen(
       placeholder: LoadingFixtures.order,
@@ -378,9 +379,12 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
           title: 'طلب #$shortId'.tr,
           showBottomNav: false,
           body: AppRefreshIndicator(
-            onRefresh: () => ref.refresh(
-              customerOrderDetailsProvider(widget.orderId).future,
-            ),
+            onRefresh: () {
+              ref.invalidate(transferSummaryProvider(order.id));
+              return ref.refresh(
+                customerOrderDetailsProvider(widget.orderId).future,
+              );
+            },
             child: SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(
@@ -407,6 +411,8 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
                         ref.invalidate(customerOrderDetailsProvider(order.id));
                       },
                     ),
+                  if (order.paymentStatus != 'not_required')
+                    TransferSummaryCard(orderId: order.id),
                   // ── 1) تنبيه مشكلة الحوالة (إن وجدت) ───────────────────────
                   if (order.hasPaymentIssue && order.isActive) ...[
                     AppCard(
@@ -417,7 +423,7 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
-                            'توجد مشكلة في إشعار الحوالة'.tr,
+                            'متابعة الدفع'.tr,
                             style: TextStyle(
                               fontSize: 13.5,
                               fontWeight: AppFont.bold,
@@ -511,21 +517,6 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
                               ),
                             ],
                           ),
-                          if (activeMethods.isNotEmpty) ...[
-                            const SizedBox(height: 6),
-                            Text(
-                              order.isGroupedPayment
-                                  ? (AppLang.isEn
-                                        ? 'Combined transfer (${order.groupShopsCount} shops): ${AppFormat.price(order.effectiveGroupTotal)}'
-                                        : 'الحوالة المجمّعة (${order.groupShopsCount} متاجر): ${AppFormat.price(order.effectiveGroupTotal)}')
-                                  : '${'المبلغ المطلوب'.tr}: ${AppFormat.price(order.total)}',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ],
                         ],
                       ),
                     ),

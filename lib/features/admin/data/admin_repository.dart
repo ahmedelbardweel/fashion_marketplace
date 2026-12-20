@@ -790,26 +790,25 @@ class AdminRepository {
     );
   }
 
-  Future<int> verifyOrderPayment({
+  Future<Map<String, dynamic>> verifyOrderPayment({
     required String orderId,
-    required bool approved,
+    required String? proof,
+    int? receivedCents,
+    String? reference,
     String? issueNote,
-    bool applyToGroup = true,
   }) async {
     await NetworkGuard.ensureOnline();
     final data = await _client.rpc(
-      'review_transfer',
+      'record_order_deposit',
       params: {
         'p_order_id': orderId,
-        'p_approved': approved,
-        'p_issue_note': (issueNote?.trim().isEmpty ?? true)
-            ? null
-            : issueNote!.trim(),
-        'p_apply_to_group': applyToGroup,
+        'p_proof': proof,
+        'p_received': receivedCents == null ? null : receivedCents / 100,
+        'p_reference': reference?.trim(),
+        'p_issue': issueNote?.trim(),
       },
     );
-    final map = asStringMap(data);
-    return (map['updated_count'] as num?)?.toInt() ?? 1;
+    return asStringMap(data);
   }
 
   Future<List<GazaRegion>> fetchGazaRegions({bool activeOnly = false}) async {

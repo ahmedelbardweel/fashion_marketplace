@@ -246,8 +246,10 @@ class _CustomerOrdersScreenState extends ConsumerState<CustomerOrdersScreen> {
                                         : BadgeTone.primary,
                                   ),
                                   AppStatusBadge(
-                                    label: order.hasPaymentIssue
-                                        ? 'مشكلة في الحوالة — اضغط للتحديث'
+                                    label: order.isCancelled
+                                        ? 'ملغي'.tr
+                                        : order.hasPaymentIssue
+                                        ? 'راجع تفاصيل الدفع'
                                         : order.paymentStatusLabel,
                                     tone: order.hasPaymentIssue
                                         ? BadgeTone.error

@@ -1,3 +1,4 @@
+import 'transfer_summary.dart';
 import '../../core/widgets/receipt_image_viewer.dart';
 import '../../core/widgets/app_bottom_sheet.dart';
 import '../../core/widgets/app_text_field.dart';
@@ -22,7 +23,10 @@ final operationCountsProvider = StreamProvider.autoDispose
     .family<RowData, bool>((ref, admin) async* {
       while (true) {
         try {
-          yield await _db.rpc('operation_counts', params: {'is_admin': admin})
+          yield await _db.rpc(
+                'operation_counts_with_differences',
+                params: {'is_admin': admin},
+              )
               as RowData;
         } on Exception {
           yield {};
@@ -30,10 +34,15 @@ final operationCountsProvider = StreamProvider.autoDispose
         await Future<void>.delayed(const Duration(seconds: 40));
       }
     });
-final _data = FutureProvider.autoDispose.family<RowData, bool>(
-  (ref, admin) async =>
-      await _db.rpc('operations_data', params: {'is_admin': admin}) as RowData,
-);
+final _data = FutureProvider.autoDispose.family<RowData, bool>((
+  ref,
+  admin,
+) async {
+  final data =
+      await _db.rpc('operations_data', params: {'is_admin': admin}) as RowData;
+  if (!admin) return data;
+  return {...data, 'differences': await _db.rpc('admin_transfer_differences')};
+});
 const stages = {
   'ready': 'بانتظار التنسيق',
   'coordinated': 'بانتظار المندوب',
@@ -242,7 +251,14 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
           return;
         }
       }
-      if (['pay', 'carrier', 'refund', 'return_customer'].contains(op)) {
+      if ([
+        'pay',
+        'carrier',
+        'refund',
+        'return_customer',
+        'excess',
+        'partial_cancel',
+      ].contains(op)) {
         final file = await ImagePicker().pickImage(
           source: ImageSource.gallery,
           maxWidth: 1800,
@@ -267,18 +283,31 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
             );
         if (orders != null) amount ??= cents(orders, 'amount') / 100;
       }
-      await _db.rpc(
-        'operations_act',
-        params: {
-          'op': op,
-          'target': id,
-          'detail': op == 'account' ? v.join(' • ') : v.firstOrNull ?? detail,
-          'value_num': amount,
-          'ids': orders?.map((r) => r['id']).toList(),
-          'proof_path': proof,
-          'expected_account': op == 'pay' ? detail : null,
-        },
-      );
+      if (op == 'excess' || op == 'partial_cancel') {
+        await _db.rpc(
+          'refund_transfer_difference',
+          params: {
+            'p_batch': id,
+            'p_kind': op,
+            'p_amount': amount,
+            'p_reference': v.first,
+            'p_proof': proof,
+          },
+        );
+      } else {
+        await _db.rpc(
+          'operations_act',
+          params: {
+            'op': op,
+            'target': id,
+            'detail': op == 'account' ? v.join(' • ') : v.firstOrNull ?? detail,
+            'value_num': amount,
+            'ids': orders?.map((r) => r['id']).toList(),
+            'proof_path': proof,
+            'expected_account': op == 'pay' ? detail : null,
+          },
+        );
+      }
       if (mounted) {
         notice(context, 'تم الحفظ');
         ref.invalidate(_data(admin));
@@ -567,9 +596,72 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
     );
   }
 
+  Widget differenceCard(RowData d) {
+    final ids = (d['ids'] as List).cast<String>();
+    final excess = transferCents(d['excess']);
+    final missing = transferCents(d['missing']);
+    final returned = transferCents(d['returned']);
+    final isExtra = excess > 0;
+    final amount = isExtra ? excess : transferCents(d['received']);
+    final canRefund =
+        returned == 0 &&
+        (isExtra ? d['released'] == true : d['awaiting_customer'] == true);
+    final label = returned > 0
+        ? 'تم الرد'
+        : isExtra
+        ? 'زيادة للرد'
+        : canRefund
+        ? 'بانتظار الاستكمال'
+        : 'دفعة قيد المراجعة';
+    return card(
+      '${d['customer'] ?? "عميل"} • $label',
+      '${ids.map((i) => "#${i.substring(0, 8)}").join("، ")} • ${d["phone"] ?? ""}\n'
+          'المطلوب ${money(d["required_amount"])} • المستلم ${money(d["received"])}\n'
+          '${returned > 0
+              ? "أُعيد ${transferMoney(returned)} • ${d["return_reference"]}"
+              : isExtra
+              ? "المبلغ الزائد ${transferMoney(excess)}"
+              : "المتبقي للعميل دفعه ${transferMoney(missing)}"}',
+      [
+        button(
+          'تفاصيل الدفعات',
+          () => AppBottomSheet.show<void>(
+            context: context,
+            child: AppBottomSheetScaffold(
+              title: 'كشف الحوالة'.tr,
+              child: SingleChildScrollView(
+                child: TransferSummaryCard(orderId: ids.first, admin: true),
+              ),
+            ),
+          ),
+        ),
+        if (canRefund)
+          button(
+            isExtra ? 'توثيق رد الزيادة' : 'رد الدفعات وإلغاء الطلب',
+            () => act(
+              isExtra ? 'excess' : 'partial_cancel',
+              isExtra
+                  ? 'أعد ${transferMoney(amount)} إلى مصدر الحوالة، ثم أرفق الإثبات. سيبقى الطلب معتمدًا.'
+                  : 'بعد إرجاع ${transferMoney(amount)} للعميل أرفق الإثبات. سيُلغى كل الطلبات المرتبطة (${ids.length}) وتعود الكميات للمخزون.',
+              id: d['batch'],
+              fixedAmount: amount / 100,
+              fields: {'رقم عملية الرد': ''},
+            ),
+          ),
+        if (returned > 0)
+          button(
+            'إثبات الرد',
+            () => viewDifferenceProof(context, d['return_proof']),
+          ),
+      ],
+    );
+  }
+
   Widget paymentCard(RowData p) {
     final kind = const {
       'income': 'حوالة عميل',
+      'excess': 'رد زيادة حوالة',
+      'partial_cancel': 'رد دفعات طلب ملغى',
       'carrier': 'شركة التوصيل',
       'refund': 'استرداد للعميل',
       'shop': 'حوالة محل',
@@ -609,6 +701,14 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
     final orders = list('orders'),
         shops = list('shops'),
         transfers = list('transfers');
+    final differences = admin ? list('differences') : <RowData>[];
+    final excessDue = cents(
+      differences.where((d) => d['returned'] == null),
+      'excess',
+    );
+    final short = differences
+        .where((d) => d['returned'] == null && d['missing'] > 0)
+        .length;
     final charges = list('charges');
     final unpaid = charges.where((c) => c['payment_id'] == null).toList();
     final settings = data['settings'];
@@ -620,7 +720,7 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
             'الحوالات',
             'الطلبات',
             'الاعتراضات والإرجاع',
-            if (admin) ...['شركة التوصيل', 'سجل المدفوعات'],
+            if (admin) ...['شركة التوصيل', 'سجل المدفوعات', 'فروقات الحوالات'],
           ];
     bool matches(RowData r) =>
         query.isEmpty ||
@@ -671,6 +771,15 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
         ),
       );
       cards.addAll(movements.where(matches).map(paymentCard));
+    } else if (admin && tab == 6) {
+      cards.add(
+        card(
+          'فروقات الحوالات',
+          'الزيادات المطلوب ردّها ${transferMoney(excessDue)} • حوالات ناقصة $short',
+          [],
+        ),
+      );
+      cards.addAll(differences.where(matches).map(differenceCard));
     } else {
       for (final r in orders.where(matches)) {
         final issue =
@@ -755,6 +864,10 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
               'المتاح ${money(shops.fold<num>(0, (sum, s) => sum + netDue(orders, s).clamp(0, double.infinity)) / 100)} • المحوّل ${money(cents(transfers, "amount") / 100)}\nتتاح قيمة المنتجات بعد 48 ساعة من التسليم.${admin ? '\nالاشتراكات ${money(data["subscriptions"])} • عمولات مسلّمة ${money(cents(orders.where((r) => r["status"] == "delivered" && !r["refund"] && !r["held"]), "commission") / 100)}\nرسوم التوصيل ${money(cents(orders.where((r) => !r["refund"] || r["changed"]), "fee") / 100)} • التكاليف المسجلة ${money(cents(charges, "amount") / 100)}' : ''}',
               [
                 if (admin) ...[
+                  button(
+                    'فروقات الحوالات • للرد ${transferMoney(excessDue)}',
+                    () => setState(() => tab = 6),
+                  ),
                   button(
                     'نسبة العمولة ${settings["rate"]}%',
                     () => act(

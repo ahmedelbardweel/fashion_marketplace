@@ -663,25 +663,27 @@ class AdminActionController extends StateNotifier<AsyncValue<void>> {
     });
   }
 
-  Future<int?> verifyOrderPayment({
+  Future<Map<String, dynamic>?> verifyOrderPayment({
     required String orderId,
-    required bool approved,
+    required String? proof,
+    int? receivedCents,
+    String? reference,
     String? issueNote,
-    bool applyToGroup = true,
   }) async {
     state = const AsyncValue.loading();
     try {
-      final count = await _repo.verifyOrderPayment(
+      final review = await _repo.verifyOrderPayment(
         orderId: orderId,
-        approved: approved,
+        proof: proof,
+        receivedCents: receivedCents,
+        reference: reference,
         issueNote: issueNote,
-        applyToGroup: applyToGroup,
       );
       _ref.invalidate(adminOrdersProvider);
       _ref.invalidate(adminStatsProvider);
       _ref.invalidate(adminSubscriptionPayoutOverviewProvider);
       state = const AsyncValue.data(null);
-      return count;
+      return review;
     } catch (error, stack) {
       state = AsyncValue.error(error, stack);
       return null;

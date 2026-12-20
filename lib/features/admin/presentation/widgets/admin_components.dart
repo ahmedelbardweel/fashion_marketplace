@@ -1,3 +1,4 @@
+import '../../../operations/transfer_summary.dart';
 import '../../../operations/operations_screen.dart';
 import 'package:fashion_marketplace/core/utils/app_haptics.dart';
 import 'package:flutter/material.dart';
@@ -855,58 +856,89 @@ Future<void> showAdminOrderStatusSheet(
                   ),
                   child: Text(
                     AppLang.isEn
-                        ? 'This order is part of a combined transfer for ${order.groupShopsCount} shops (${AppFormat.price(order.effectiveGroupTotal)} total). Verifying here confirms all linked shop orders at once.'
-                        : 'هذا الطلب جزء من حوالة واحدة مجمّعة لـ ${order.groupShopsCount} متاجر بإجمالي ${AppFormat.price(order.effectiveGroupTotal)} — تأكيد الحوالة هنا يعتمد جميع الطلبات المرتبطة دفعة واحدة.',
+                        ? 'This order is part of a combined transfer for ${order.groupShopsCount} shops (${AppFormat.price(order.effectiveGroupTotal)} total). Orders are released only after full payment.'
+                        : 'هذا الطلب جزء من حوالة واحدة مجمّعة لـ ${order.groupShopsCount} متاجر بإجمالي ${AppFormat.price(order.effectiveGroupTotal)} — تصل الطلبات للمحلات عند اكتمال المبلغ فقط.',
                     style: Theme.of(sheetCtx).textTheme.bodySmall?.copyWith(
                       color: AppColors.textSecondary,
                     ),
                   ),
                 ),
               ],
+              if (order.paymentStatus != 'not_required')
+                TransferSummaryCard(orderId: order.id, admin: true),
               if (order.hasReceipt) ...[
                 const SizedBox(height: AppSpacing.md),
                 ReceiptThumbnailCard(
                   imageUrl: order.paymentReceiptUrl!,
-                  subtitle: order.isGroupedPayment
-                      ? '${'إشعار حوالة مجمّعة'.tr} — ${AppFormat.price(order.effectiveGroupTotal)}'
-                      : '${'إشعار حوالة طلب'.tr} #$shortId — ${AppFormat.price(order.total)}',
+                  subtitle: 'آخر إثبات مرفق • #$shortId',
                   height: 150,
                 ),
               ],
               if (order.isPaymentPending && order.status != 'cancelled') ...[
                 const SizedBox(height: AppSpacing.sm),
                 AppButton(
-                  label: order.isGroupedPayment
-                      ? (AppLang.isEn
-                            ? 'Verify Transfer for All (${order.groupShopsCount} Shops)'
-                            : 'تأكيد الحوالة للكل (${order.groupShopsCount} متاجر)')
-                      : 'تأكيد استلام الحوالة'.tr,
+                  label: 'تسجيل دفعة مستلمة'.tr,
                   isLoading: saving,
                   onPressed: saving
                       ? null
                       : () async {
-                          final reference = await prompt(
+                          final input = await prompt(
                             sheetCtx,
-                            'تأكيد وصول المبلغ إلى حساب الإدارة',
-                            {'رقم عملية التحويل': ''},
+                            'أدخل المبلغ الذي وصل فعلًا في هذه الدفعة',
+                            {'المبلغ المستلم بالشيكل': '', 'رقم العملية': ''},
                           );
-                          if (reference == null ||
+                          if (input == null ||
                               !sheetCtx.mounted ||
-                              !context.mounted) {
+                              !context.mounted)
+                            return;
+                          final amount = enteredCents(input.first);
+                          if (amount == null) {
+                            showAppSnackBar(
+                              context,
+                              'أدخل مبلغًا موجبًا حتى منزلتين عشريتين'.tr,
+                              isError: true,
+                            );
                             return;
                           }
+                          final balance = ref
+                              .read(transferSummaryProvider(order.id))
+                              .valueOrNull;
+                          if (balance == null) {
+                            showAppSnackBar(
+                              context,
+                              'انتظر تحميل تفاصيل الحوالة'.tr,
+                              isError: true,
+                            );
+                            return;
+                          }
+                          final delta =
+                              amount - transferCents(balance['missing']);
+                          final resultText = delta < 0
+                              ? 'سيتبقى ${transferMoney(-delta)} ولن يصل الطلب للمحل بعد.'
+                              : delta > 0
+                              ? 'سيُعتمد الطلب ويلزم إرجاع ${transferMoney(delta)} للعميل.'
+                              : 'اكتمل المبلغ وسيصل الطلب للمحل.';
+                          final accepted = await prompt(
+                            sheetCtx,
+                            'تسجيل ${transferMoney(amount)} • ${input.last}\n$resultText',
+                            {},
+                          );
+                          if (accepted == null ||
+                              !sheetCtx.mounted ||
+                              !context.mounted)
+                            return;
                           setSheetState(() => saving = true);
                           final actions = ref.read(
                             adminActionProvider.notifier,
                           );
-                          final count = await actions.verifyOrderPayment(
+                          final review = await actions.verifyOrderPayment(
                             orderId: order.id,
-                            approved: true,
-                            issueNote: reference.first,
-                            applyToGroup: true,
+                            proof: order.paymentReceiptUrl,
+                            receivedCents: amount,
+                            reference: input.last,
                           );
                           if (!context.mounted) return;
-                          if (count == null) {
+                          if (review == null) {
                             if (sheetCtx.mounted) {
                               setSheetState(() => saving = false);
                             }
@@ -920,14 +952,15 @@ Future<void> showAdminOrderStatusSheet(
                             );
                             return;
                           }
+                          ref.invalidate(transferSummaryProvider(order.id));
                           ref.invalidate(operationCountsProvider(true));
                           if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
                           showAppSnackBar(
                             context,
-                            count > 1
-                                ? (AppLang.isEn
-                                      ? 'Transfer verified for $count linked orders'
-                                      : 'تم تأكيد الحوالة لجميع الطلبات المرتبطة ($count طلبات)')
+                            transferCents(review['missing']) > 0
+                                ? 'تم حفظ الدفعة وإشعار العميل بالمتبقي'
+                                : transferCents(review['excess']) > 0
+                                ? 'اعتُمد الطلب وسُجّلت الزيادة في المالية'
                                 : 'تم تأكيد استلام الحوالة بنجاح'.tr,
                           );
                         },
@@ -1000,14 +1033,13 @@ Future<void> showAdminOrderStatusSheet(
                           final actions = ref.read(
                             adminActionProvider.notifier,
                           );
-                          final count = await actions.verifyOrderPayment(
+                          final review = await actions.verifyOrderPayment(
                             orderId: order.id,
-                            approved: false,
+                            proof: order.paymentReceiptUrl,
                             issueNote: noteText,
-                            applyToGroup: true,
                           );
                           if (!context.mounted) return;
-                          if (count == null) {
+                          if (review == null) {
                             if (sheetCtx.mounted) {
                               setSheetState(() => saving = false);
                             }
@@ -1021,6 +1053,7 @@ Future<void> showAdminOrderStatusSheet(
                             );
                             return;
                           }
+                          ref.invalidate(operationCountsProvider(true));
                           if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
                           showAppSnackBar(
                             context,
