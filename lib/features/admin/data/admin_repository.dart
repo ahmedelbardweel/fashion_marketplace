@@ -811,6 +811,18 @@ class AdminRepository {
     return asStringMap(data);
   }
 
+  Future<Map<String, dynamic>> correctOrderDeposit({
+    required String orderId,
+    required int newAmountCents,
+  }) async {
+    await NetworkGuard.ensureOnline();
+    final data = await _client.rpc(
+      'admin_correct_order_deposit',
+      params: {'p_order_id': orderId, 'p_new_amount': newAmountCents / 100},
+    );
+    return asStringMap(data);
+  }
+
   Future<List<GazaRegion>> fetchGazaRegions({bool activeOnly = false}) async {
     return retryCatalogRead(() async {
       final readFallback = ReadFallback();

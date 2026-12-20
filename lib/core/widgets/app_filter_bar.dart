@@ -259,8 +259,7 @@ class _AppSearchFieldState extends State<AppSearchField> {
         ? AppPalette.ink
         : InputDesign.cursor;
 
-    return AnimatedContainer(
-      duration: AppMotion.fast,
+    return Container(
       height: AppBarDesign.searchHeight,
       decoration: BoxDecoration(
         color: resolvedFill,
@@ -1529,15 +1528,19 @@ class _CircleToolbarButton extends StatelessWidget {
       message: tooltip,
       child: Material(
         color: resolvedFill,
-        shape: const CircleBorder(),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.button),
+        ),
         child: InkWell(
-          customBorder: const CircleBorder(),
+          customBorder: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadii.button),
+          ),
           onTap: AppHaptics.action(onTap),
           child: Container(
             width: AppBarDesign.searchHeight,
             height: AppBarDesign.searchHeight,
             decoration: BoxDecoration(
-              shape: BoxShape.circle,
+              borderRadius: BorderRadius.circular(AppRadii.button),
               border: Border.all(color: resolvedBorder),
             ),
             alignment: Alignment.center,

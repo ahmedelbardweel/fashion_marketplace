@@ -50,6 +50,7 @@ class AppRoutes {
   static const shopOrders = '/shop/orders';
   static const shopOrderDetails = '/shop/orders/:orderId';
   static const shopSales = '/shop/sales';
+  static const shopSubscriptionRenew = '/shop/subscription-renew';
   static const shopNotifications = '/shop/notifications';
   static const shopProfile = '/shop/profile';
 

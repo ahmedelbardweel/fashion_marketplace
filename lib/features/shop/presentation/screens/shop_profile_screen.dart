@@ -578,42 +578,7 @@ class _ShopProfileScreenState extends ConsumerState<ShopProfileScreen> {
 
                   const SizedBox(height: AppSpacing.md),
 
-                  // 3) Operations & Promotions (2 rows)
-                  Text(
-                    'التشغيل والترويج'.tr,
-                    style: TextStyle(
-                      fontSize: SectionDesign.titleSize,
-                      fontWeight: SectionDesign.titleWeight,
-                      color: AppColors.text,
-                    ),
-                  ),
-                  const SizedBox(height: SectionDesign.spacingBelow),
-
-                  AppCard(
-                    padding: EdgeInsets.zero,
-                    child: Column(
-                      children: [
-                        ShopProfileMenuRow(
-                          icon: AppIcons.offers,
-                          title: 'العروض',
-                          subtitle: 'إدارة العروض والخصومات',
-                          onTap: () => context.push(AppRoutes.shopOffers),
-                        ),
-                        const Divider(height: 1),
-                        ShopProfileMenuRow(
-                          icon: AppIcons.banners,
-                          title: 'بنرات المتجر',
-                          subtitle:
-                              'التحكم في بنرات العروض والإعلانات الظاهرة للعملاء',
-                          onTap: () => context.go(AppRoutes.shopBanners),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: AppSpacing.md),
-
-                  // 4) App Settings (3 rows)
+                  // 3) App Settings (3 rows)
                   Text(
                     'إعدادات التطبيق'.tr,
                     style: TextStyle(

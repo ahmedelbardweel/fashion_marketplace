@@ -1233,7 +1233,7 @@ class _ShopStarDistributionBar extends StatelessWidget {
         const SizedBox(width: 8),
         Expanded(
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: BorderRadius.circular(0),
             child: Container(
               height: 6,
               color: AppColors.border.withValues(alpha: 0.45),
@@ -1243,7 +1243,7 @@ class _ShopStarDistributionBar extends StatelessWidget {
                 child: Container(
                   decoration: BoxDecoration(
                     color: const Color(0xFFF59E0B),
-                    borderRadius: BorderRadius.circular(999),
+                    borderRadius: BorderRadius.circular(0),
                   ),
                 ),
               ),

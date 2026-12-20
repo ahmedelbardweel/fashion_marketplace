@@ -17,7 +17,7 @@ class PromoBannerCarousel extends StatefulWidget {
     required this.banners,
     required this.onBannerTap,
     this.topOverlap = 0,
-    this.bottomSheetCapRadius = 8,
+    this.bottomSheetCapRadius = 0,
   });
 
   final List<AdminBanner> banners;

@@ -445,7 +445,7 @@ class _ProductArTryonScreenState extends ConsumerState<ProductArTryonScreen>
                           ),
                           decoration: BoxDecoration(
                             color: AppColors.primary,
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(0),
                           ),
                           child: Text(
                             suggestedSize,
@@ -606,7 +606,7 @@ class _ProductArTryonScreenState extends ConsumerState<ProductArTryonScreen>
                       ),
                       decoration: BoxDecoration(
                         color: Colors.black.withValues(alpha: 0.65),
-                        borderRadius: BorderRadius.circular(20),
+                        borderRadius: BorderRadius.circular(0),
                         border: Border.all(
                           color: _bodyStatus == _BodyStatus.detected
                               ? TryOnDesign.detectedStroke
@@ -684,7 +684,7 @@ class _ProductArTryonScreenState extends ConsumerState<ProductArTryonScreen>
                           color: (_bodyStatus == _BodyStatus.detected)
                               ? AppColors.error.withValues(alpha: 0.85)
                               : AppColors.primary.withValues(alpha: 0.9),
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(0),
                         ),
                         child: Text(
                           (_bodyStatus == _BodyStatus.detected)

@@ -418,9 +418,9 @@ class AppLang {
     'وجّه الكاميرا نحو القدمين والكاحلين في إضاءة واضحة.':
         'Keep your feet and ankles visible in good light.',
     // --- App & Navigation ---
-    'ملابسي': 'Inshow',
-    'وصلة': 'Inshow',
-    'Inshow': 'Inshow',
+    'ملابسي': 'INSHOW',
+    'وصلة': 'INSHOW',
+    'Inshow': 'INSHOW',
     'مشاركة المنتج': 'Share Product',
     'تعذر مشاركة المنتج حالياً': 'Unable to share product right now',
     'أو': 'OR',
@@ -2228,6 +2228,160 @@ class AppLang {
     'هناك بنرات صمّمتها المحلات وتنتظر موافقة الإدارة لنشرها للعملاء.':
         'Shops have designed banners that are waiting for your approval to go live.',
     'مراجعة البنرات': 'Review banners',
+    'لا توجد بنرات بانتظار الموافقة حالياً': 'No banners awaiting approval right now',
+    'لا توجد بنرات مرفوضة حالياً': 'No rejected banners right now',
+    'لا توجد بنرات قيد مراجعة الإدارة حالياً':
+        'No banners under admin review right now',
+    'بنرات تحتاج تعديل': 'Banners needing edits',
+    'بنرات بانتظار موافقة الإدارة': 'Banners awaiting admin approval',
+    'اضغط على أي بنر معلّق للموافقة عليه ونشره أو رفضه مع توضيح السبب.':
+        'Tap any pending banner to approve and publish it, or reject it with a reason.',
+    'عرض المعلّقة': 'Show pending',
+    'اضغط على البنر المرفوض لمعرفة سبب الرفض وتعديله وإعادة إرساله للمراجعة.':
+        'Tap the rejected banner to see the reason, edit it, and resubmit for review.',
+    'عرض المرفوضة': 'Show rejected',
+    'سيظهر البنر للعملاء تلقائياً فور موافقة الإدارة عليه.':
+        'Your banner will automatically appear to customers once approved by admin.',
+    'معاينة ظهور الشعار لدى العميل': 'Preview logo as seen by customers',
+    'اسم متجرك': 'Your store name',
+    'معاينة الشعار لدى العميل': 'Customer Logo Preview',
+    'هكذا سيظهر شعار متجرك للعملاء في التطبيق دون تفريغ الخلفية:':
+        'This is how your store logo appears to customers without background removal:',
+    '1. الشريط الرئيسي للعميل': '1. Customer Home Strip',
+    '2. قائمة المتاجر': '2. Stores Directory',
+    '3. صفحة المتجر العامة': '3. Public Store Page',
+    'اعتماد ورفع الشعار': 'Confirm & Upload Logo',
+    'اختيار صورة أخرى': 'Choose Another Image',
+    'تغيير الشعار': 'Change Logo',
+    'مستحقاتي': 'Earnings',
+    'المستحقات': 'Earnings',
+    'الحوالات': 'Transfers',
+    'الاعتراضات والإرجاع': 'Disputes & Returns',
+    'بيانات التحويل': 'Payout Details',
+    'تعديل بيانات التحويل': 'Edit Payout Details',
+    'حساب استلام المستحقات': 'Payout Account',
+    'اسم المستلم': 'Recipient Name',
+    'وسيلة التحويل': 'Transfer Method',
+    'رقم التحويل': 'Transfer Number',
+    'اعتماد الحساب': 'Approve Account',
+    'كشف الطلبات': 'Orders Breakdown',
+    'توثيق التحويل': 'Record Transfer',
+    'رقم العملية': 'Reference Number',
+    'سجل المدفوعات': 'Payment History',
+    'أسعار مناطق التوصيل': 'Delivery Zone Rates',
+    'إعدادات التوصيل': 'Delivery Settings',
+    'أضف رقم الشركة': 'Add carrier number',
+    'تم الاستلام': 'Received',
+    'مشكلة بالحوالة': 'Transfer Issue',
+    'الإثبات': 'Proof',
+    'تأكيد الاستلام': 'Confirm Receipt',
+    'إبلاغ عن مشكلة': 'Report Issue',
+    'إعادة طلب التأكيد': 'Request Reconfirmation',
+    'أكمل البيانات': 'Complete the required fields',
+    'اعتراض خلال 48 ساعة': 'Dispute within 48h',
+    'تأكيد استلام الطلب': 'Confirm Order Delivery',
+    'العمولة': 'Commission',
+    'بانتظار الاعتماد': 'Pending Approval',
+    'المتاح': 'Available',
+    'معلّق': 'Pending',
+    'طلبات مستحقة': 'Due Orders',
+    'خصم مرتجعات سابقة': 'Prior Returns Deduction',
+    'لم تُضف بيانات التحويل': 'No payout details added yet',
+    'كشف الحوالة': 'Transfer Breakdown',
+    'شركة التوصيل': 'Delivery Carrier',
+    'التسوية الأسبوعية': 'Weekly Settlement',
+    'الخميس': 'Thursday',
+    'المحوّل': 'Transferred',
+    'عمولات مسلّمة': 'Delivered Commissions',
+    'تتاح قيمة المنتجات بعد 48 ساعة من التسليم.':
+        'Order earnings become available 48 hours after delivery.',
+    'فروقات الحوالات': 'Transfer Differences',
+    'نسبة العمولة': 'Commission Rate',
+    'لا توجد نتائج': 'No results found',
+    'المالية': 'Finance',
+    'تعذر تحميل الإثبات': 'Could not load proof',
+    'صافي المتبقي للمحل': 'Net Remaining for Store',
+    'سيظهر هنا الكشف المالي الكامل لكل محل.':
+        'Full financial statements for each store will appear here.',
+    'اشتراك المتجر مع نسبة على المبيعات': 'Store subscription with sales commission',
+    'أدخل مبلغًا موجبًا حتى منزلتين عشريتين':
+        'Enter a positive amount up to 2 decimal places',
+    'انتظر تحميل تفاصيل الحوالة': 'Wait for transfer details to load',
+    'سيتم مراجعة إشعار الحوالة وتأكيده ليبدأ المتجر بالتجهيز وتنسّق الإدارة التوصيل، وسيصلك إشعار بكل تحديث.':
+        'Your transfer receipt will be reviewed so the store starts preparing and the platform coordinates delivery. You will be notified at every step.',
+    'توصيل المنصة': 'Platform Delivery',
+    'إذا غيّرت رأيك بعد الشحن، تُخصم رسوم الذهاب وتكلفة الإرجاع من المبلغ المسترد.':
+        'If you change your mind after shipping, delivery and return fees are deducted from the refund.',
+    'رسوم توصيل المنصة': 'Platform Delivery Fee',
+    'بانتظار إثبات دفعة جديدة': 'Awaiting new payment proof',
+    'بانتظار مراجعة الحوالة من الإدارة': 'Awaiting admin transfer review',
+    'تأكد الدفع وبانتظار بدء التجهيز من المحل':
+        'Payment confirmed; waiting for store preparation',
+    'تم إرسال إثبات الدفعة الجديدة للإدارة للمراجعة':
+        'New payment proof submitted for admin review',
+    'متابعة الدفع': 'Track Payment',
+    'مراجعة توفر القطع وقبول الطلب': 'Checking item availability and accepting order',
+    'إثبات رد الحوالة': 'Refund Proof',
+    'تعذر عرض الإثبات': 'Could not display proof',
+    'إعادة تحميل تفاصيل الحوالة': 'Reload transfer details',
+    'عرض إثبات الرد': 'View Refund Proof',
+    'إثبات الدفعة': 'Payment Proof',
+    'فتح المتجر وتفعيل الاشتراك': 'Open store & activate subscription',
+    'نشر المنتجات واستقبال الطلبات': 'Publish products & receive orders',
+    'حسب النسبة المعتمدة': 'Per approved rate',
+    'يُفتح متجرك وتبدأ بنشر منتجاتك ومتابعة كشفك المالي الكامل.':
+        'Your store opens so you can publish products and track your full financial statement.',
+    'سلّمت الطرد للمندوب': 'Handed parcel to courier',
+    'عمولة المنصة': 'Platform Commission',
+    'مستحقاتك': 'Your Earnings',
+    'المتبقي لك لدى المنصة': 'Remaining Balance Owed to You',
+    'بعد العمولة': 'After Commission',
+    'صافي المستحقات': 'Net Earnings',
+    'ستظهر هنا جميع طلبات متجرك وتفاصيل مستحقاتك الكاملة.':
+        'All your store orders and full earnings details will appear here.',
+    'تخضع للتسوية': 'Subject to Settlement',
+    'اشتراك المتجر مع عمولة على قيمة المنتجات':
+        'Store subscription with product commission',
+    'يُحسب صافي المستحقات بعد خصم العمولة':
+        'Net earnings are calculated after deducting commission',
+    'مراجعة الحوالات': 'Review Transfers',
+    'متبقي للمحلات': 'Owed to Stores',
+    'إدارة طلبات الانضمام': 'Manage Applications',
+    'إدارة البنرات': 'Manage Banners',
+    'إدارة العملاء': 'Manage Customers',
+    'إدارة التصنيفات': 'Manage Categories',
+    'مراجعة إشعارات الاشتراك وكشف مستحقات المحلات':
+        'Review subscription receipts and store earnings statements',
+    'تعذر التحقق من الحفظ، حدّث الصفحة قبل المحاولة مجدداً':
+        'Could not verify save. Refresh the page and try again.',
+    'إدارة العروض والخصومات': 'Manage Offers & Discounts',
+    'يرجى إكمال بيانات المالك وحساب استلام المستحقات':
+        'Please complete owner details and payout account information',
+    'يرجى إدخال بيانات حساب استلام المستحقات بالكامل':
+        'Please enter all payout account fields',
+    'يُحفظ مرة واحدة لتحويل أرباح متجرك الأسبوعية عليه (كل خميس).':
+        'Saved once to receive your store weekly earnings every Thursday.',
+    'الاسم الكامل لصاحب الحساب أو المحفظة':
+        'Full name of the account or wallet holder',
+    'مثال: بنك فلسطين، جوال باي، Reflect...':
+        'e.g. Bank of Palestine, Jawwal Pay, Reflect...',
+    'رقم الحساب أو المحفظة أو الآيبان': 'Account, wallet number, or IBAN',
+    'بدون باقة نشطة': 'No active plan',
+    'ينتهي في': 'Expires on',
+    'الأيام المتبقية': 'Days remaining',
+    'تجديد أو تفعيل الاشتراك': 'Renew or Activate Subscription',
+    'تم إرسال إشعار تجديد الاشتراك بنجاح':
+        'Subscription renewal receipt submitted successfully',
+    'العودة إلى مستحقاتي': 'Back to Earnings',
+    'اختر باقة الاشتراك': 'Choose Subscription Plan',
+    'تم الاختيار': 'Selected',
+    'تفعيل اشتراك المتجر': 'Activate Store Subscription',
+    'طلب الاشتراك قيد مراجعة الإدارة': 'Subscription Request Under Admin Review',
+    'تم استلام إشعار التحويل بنجاح. سيُفتح حساب متجرك تلقائياً فور موافقة الإدارة.':
+        'Transfer receipt received. Your store will unlock automatically once approved by admin.',
+    'اشتراك المتجر غير مفعّل': 'Store Subscription Inactive',
+    'لا يمكن استخدام لوحة المتجر قبل اختيار باقة الاشتراك وإرفاق إشعار التحويل واعتماده من الإدارة.':
+        'You must choose a subscription plan, upload your transfer receipt, and get admin approval before accessing the store dashboard.',
     'بنر إعلاني جديد': 'New Promo Banner',
     'العنوان الرئيسي *': 'Main Title *',
     'مثال: خصم 30% على تشكيلة الموسم': 'e.g. 30% off seasonal collection',
@@ -2306,7 +2460,6 @@ class AppLang {
     'تم إعادة تفعيل المحل': 'Shop reactivated',
     'تعذر تحميل المحلات': 'Failed to load shops',
     'معتمد': 'Approved',
-    'معلّق': 'Suspended',
     'تعذر تحميل طلبات الانضمام': 'Failed to load shop applications',
     'لا توجد طلبات انضمام بعد': 'No Shop Applications Yet',
     'ستظهر هنا طلبات المتاجر الجديدة لمراجعة بياناتها ووثائقها.':
@@ -3899,6 +4052,43 @@ class AppLang {
     'تم نسخ تفاصيل المنتج': 'Product details copied',
     'مشاركة بالصورة': 'Share Photo',
     'مشاركة عبر تطبيق آخر': 'Share via Another App',
+    'أدخل المبلغ الذي وصل فعلًا في هذه الدفعة':
+        'Enter the amount actually received in this payment',
+    'المبلغ المستلم بالشيكل': 'Received Amount (ILS)',
+    'تسجيل': 'Record',
+    'تم حفظ الدفعة وإشعار العميل بالمتبقي':
+        'Payment saved and customer notified of remaining balance',
+    'اعتُمد الطلب وسُجّلت الزيادة في المالية':
+        'Order approved and excess amount recorded in Finance',
+    'يرجى كتابة سبب المشكلة في الحوالة':
+        'Please enter the reason for the transfer issue',
+    'بيانات الطلب': 'Order Details',
+    'تفاصيل الدفع والحوالة': 'Payment & Transfer Details',
+    'آخر إثبات مرفق': 'Latest Attached Receipt',
+    'لا توجد دفعة مسجلة لتصحيحها': 'No recorded payment to correct',
+    'أدخل المبلغ الصحيح لآخر دفعة مسجّلة (شامل رسوم التوصيل)':
+        'Enter the correct amount for the latest recorded payment (including delivery fee)',
+    'المبلغ الصحيح بالشيكل': 'Correct Amount (ILS)',
+    'تصحيح المبلغ إلى': 'Correct amount to',
+    'تعذر تصحيح المبلغ': 'Could not correct payment amount',
+    'تم تصحيح المبلغ وتحديث المتبقي':
+        'Amount corrected and remaining balance updated',
+    'تم تصحيح المبلغ واعتماد الطلب بنجاح':
+        'Amount corrected and order approved successfully',
+    'تصحيح المبلغ المستلم': 'Correct Received Amount',
+    'اشتراكات المحلات': 'Shop Subscriptions',
+    'حالة المحلات': 'Shop Statuses',
+    'ستظهر هنا حالة اشتراك كل محل وباقته الحالية.':
+        'Each shop subscription status and current plan will appear here.',
+    'بدون باقة': 'No Plan',
+    'ينتهي': 'Ends',
+    'تعذر تحميل بيانات الاشتراكات': 'Failed to load subscription data',
+    'مراجعة إشعارات الاشتراك وحالة اشتراكات المتاجر':
+        'Review subscription receipts and shop subscription statuses',
+    'المحفظة': 'Wallet',
+    'إدارة السوق': 'Marketplace Management',
+    'الاشتراكات والمدفوعات': 'Subscriptions & Payments',
+    'تقارير الأداء والمبيعات': 'Performance & sales reports',
   };
 }
 

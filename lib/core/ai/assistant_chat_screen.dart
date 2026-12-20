@@ -468,7 +468,7 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: AppColors.primarySoft,
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(0),
                 border: Border.all(color: AppColors.primaryBorder),
               ),
               child: Padding(
@@ -490,7 +490,7 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
           padding: const EdgeInsets.all(AppSpacing.md),
           decoration: BoxDecoration(
             color: AppColors.errorSoft,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(0),
           ),
           child: Text(
             _controller.error!,
@@ -710,15 +710,15 @@ class _DeepChatBodyState extends ConsumerState<_DeepChatBody> {
                               vertical: 10,
                             ),
                             border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(24),
+                              borderRadius: BorderRadius.circular(0),
                               borderSide: BorderSide.none,
                             ),
                             enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(24),
+                              borderRadius: BorderRadius.circular(0),
                               borderSide: BorderSide(color: AppColors.border),
                             ),
                             focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(24),
+                              borderRadius: BorderRadius.circular(0),
                               borderSide: BorderSide(
                                 color: AppColors.primaryBorder,
                                 width: 1.2,
@@ -1105,7 +1105,7 @@ class _ChatBubble extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
               color: AppColors.primary,
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(0),
             ),
             child: Text(
               message.text,
@@ -1138,7 +1138,7 @@ class _ChatBubble extends StatelessWidget {
                 ),
                 decoration: BoxDecoration(
                   color: AppColors.surfaceAlt,
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(0),
                   border: Border.all(color: AppColors.border),
                 ),
                 child: Text.rich(
@@ -1240,7 +1240,7 @@ class _CompactProductDetailsCard extends StatelessWidget {
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(0),
         border: Border.all(color: AppColors.border),
       ),
       child: Column(
@@ -1702,7 +1702,7 @@ class _PinnedShopActionShelf extends StatelessWidget {
                               ),
                               decoration: BoxDecoration(
                                 color: Colors.black.withValues(alpha: 0.68),
-                                borderRadius: BorderRadius.circular(6),
+                                borderRadius: BorderRadius.circular(0),
                               ),
                               child: Text(
                                 '${photos.length}/6',
@@ -2051,7 +2051,7 @@ class _PinnedShopActionShelf extends StatelessWidget {
                   ),
                   decoration: BoxDecoration(
                     color: AppColors.surfaceAlt,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(0),
                     border: Border.all(color: AppColors.border),
                   ),
                   child: Text(

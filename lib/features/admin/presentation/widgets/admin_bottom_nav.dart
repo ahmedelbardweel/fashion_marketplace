@@ -20,29 +20,53 @@ class AdminBottomNav extends ConsumerWidget {
         AppIcons.dashboard,
         AppIcons.dashboardActive,
         AppRoutes.adminHome,
+        null,
+      ),
+      (
+        'المحلات',
+        AppIcons.shop,
+        AppIcons.shopActive,
+        AppRoutes.adminShopsManage,
+        null,
+      ),
+      (
+        'البنرات',
+        AppIcons.banners,
+        AppIcons.bannersActive,
+        AppRoutes.adminBanners,
+        null,
       ),
       (
         'الطلبات',
         AppIcons.orders,
         AppIcons.ordersActive,
         AppRoutes.adminOrders,
+        '1',
       ),
       (
         'التوصيل',
         AppIcons.truck,
         AppIcons.truckActive,
         AppRoutes.adminDelivery,
+        '2',
       ),
       (
-        'المالية',
+        'المحفظة',
         AppIcons.wallet,
         AppIcons.walletActive,
         AppRoutes.adminFinance,
+        '3',
       ),
-      ('المزيد', AppIcons.grid, AppIcons.gridActive, AppRoutes.adminSettings),
+      (
+        'المزيد',
+        AppIcons.grid,
+        AppIcons.gridActive,
+        AppRoutes.adminSettings,
+        null,
+      ),
     ];
     final found = tabs.indexWhere((t) => location.startsWith(t.$4));
-    final current = found < 0 ? 4 : found;
+    final current = found < 0 ? 6 : found;
     final counts = ref.watch(operationCountsProvider(true)).valueOrNull;
     return LiquidGlassBottomNav(
       currentIndex: current,
@@ -52,7 +76,7 @@ class AdminBottomNav extends ConsumerWidget {
             label: t.$1.tr,
             icon: t.$2,
             activeIcon: t.$3,
-            badgeCount: counts?['$i'] ?? 0,
+            badgeCount: t.$5 == null ? 0 : (counts?[t.$5] as int? ?? 0),
             onTap: () => AppRefreshIndicator.handleBottomNavTap(
               targetRoute: t.$4,
               selected: current == i,

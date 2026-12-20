@@ -39,16 +39,57 @@ class CategoryDepartmentGrid extends StatelessWidget {
                   double.infinity,
                 );
             const gap = HomeDesign.departmentGridGap;
-            final computedWidth =
-                (availableWidth - ((roots.length - 1) * gap)) / roots.length;
-            final needsScroll = computedWidth < HomeDesign.departmentSquareSize;
-            final sixSlotWidth =
-                ((availableWidth - (5 * gap)) / 6).clamp(
-                  HomeDesign.departmentSquareSize,
-                  68.0,
-                );
-            final tileWidth = needsScroll ? sixSlotWidth : computedWidth;
             final tileHeight = compact ? 32.0 : 46.0;
+            final perRow = (!compact && !inAppBar && roots.length > 5)
+                ? 5
+                : roots.length;
+            final computedWidth =
+                (availableWidth - ((perRow - 1) * gap)) / perRow;
+            final wrapped = perRow < roots.length;
+
+            if (wrapped) {
+              final rows = <List<CatalogCategory>>[];
+              for (var i = 0; i < roots.length; i += perRow) {
+                final end = i + perRow > roots.length
+                    ? roots.length
+                    : i + perRow;
+                rows.add(roots.sublist(i, end));
+              }
+              return Padding(
+                padding: AppSpacing.pageHorizontal,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var r = 0; r < rows.length; r++) ...[
+                      if (r > 0) const SizedBox(height: AppSpacing.sm),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (var i = 0; i < rows[r].length; i++) ...[
+                            if (i > 0) const SizedBox(width: gap),
+                            _tile(
+                              context,
+                              rows[r][i],
+                              tileWidth: computedWidth,
+                              tileHeight: tileHeight,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              );
+            }
+
+            final needsScroll =
+                computedWidth < HomeDesign.departmentSquareSize;
+            final sixSlotWidth = ((availableWidth - (5 * gap)) / 6).clamp(
+              HomeDesign.departmentSquareSize,
+              68.0,
+            );
+            final tileWidth = needsScroll ? sixSlotWidth : computedWidth;
 
             final row = Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -94,7 +135,7 @@ class CategoryDepartmentGrid extends StatelessWidget {
     final tileBorder = useLightAppBar ? AppPalette.gray200 : AppColors.border;
     final iconColor = useLightAppBar ? AppPalette.gray900 : AppColors.primary;
     final textColor = useLightAppBar ? AppPalette.gray900 : AppColors.text;
-    final radius = compact ? 10.0 : HomeDesign.departmentCornerRadius;
+    final radius = HomeDesign.departmentCornerRadius;
     final iconSize = compact ? 20.0 : HomeDesign.departmentIconSize;
 
     final labelStyle = TextStyle(
@@ -357,7 +398,7 @@ class _DepartmentIcon extends CustomPainter {
         canvas.drawRRect(
           RRect.fromRectAndRadius(
             const Rect.fromLTWH(23, 9, 19, 23),
-            const Radius.circular(7),
+            const Radius.circular(0),
           ),
           fillStroke,
         );

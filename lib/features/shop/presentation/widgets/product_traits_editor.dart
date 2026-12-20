@@ -109,7 +109,7 @@ class ProductTraitsEditor extends StatelessWidget {
             padding: const EdgeInsets.all(AppSpacing.sm),
             decoration: BoxDecoration(
               color: AppColors.primarySoft,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(0),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

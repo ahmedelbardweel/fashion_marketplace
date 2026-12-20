@@ -278,7 +278,7 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
           margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(0),
             side: BorderSide(color: accentColor.withValues(alpha: 0.35)),
           ),
           content: Row(
@@ -289,7 +289,7 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                 height: 36,
                 decoration: BoxDecoration(
                   color: accentColor.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(0),
                 ),
                 child: Icon(icon, color: accentColor, size: 20),
               ),

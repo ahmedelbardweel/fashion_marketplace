@@ -377,7 +377,7 @@ class _ProductShareSheetState extends State<_ProductShareSheet> {
             child: Row(
               children: [
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(0),
                   child: Container(
                     width: 58,
                     height: 58,
@@ -442,7 +442,7 @@ class _ProductShareSheetState extends State<_ProductShareSheet> {
                               ),
                               decoration: BoxDecoration(
                                 color: AppColors.error,
-                                borderRadius: BorderRadius.circular(999),
+                                borderRadius: BorderRadius.circular(0),
                               ),
                               child: Text(
                                 '-${product.discountPercent}%',
@@ -507,7 +507,7 @@ class _ProductShareSheetState extends State<_ProductShareSheet> {
                 const SizedBox(width: 8),
                 InkWell(
                   onTap: () => _copyLink(closeAfter: false),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(0),
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 160),
                     padding: const EdgeInsets.symmetric(
@@ -518,7 +518,7 @@ class _ProductShareSheetState extends State<_ProductShareSheet> {
                       color: _copiedLink
                           ? AppColors.success
                           : AppColors.primary,
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(0),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -639,7 +639,7 @@ class _ShareActionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: isLoading ? null : onTap,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(0),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
         child: Column(

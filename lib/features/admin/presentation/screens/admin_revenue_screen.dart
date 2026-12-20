@@ -70,7 +70,7 @@ class AdminRevenueScreen extends ConsumerStatefulWidget {
 }
 
 class _AdminRevenueScreenState extends ConsumerState<AdminRevenueScreen> {
-  int _selectedTab = 0; // 0: Shop statements, 1: Subscription Requests
+  int _selectedTab = 0; // 0: Subscription Requests, 1: Shop Subscriptions
   String _shopSearch = '';
   String _subFilter = 'all'; // 'all' | 'pending' | 'approved' | 'rejected'
 
@@ -169,285 +169,23 @@ class _AdminRevenueScreenState extends ConsumerState<AdminRevenueScreen> {
     );
   }
 
-  Future<void> _openRecordPayoutSheet({
-    required String shopId,
-    required String shopName,
-    required double remainingOwed,
-  }) async {
-    context.go(AppRoutes.adminFinance);
-  }
-
-  Future<void> _openShopStatementSheet(ShopFinancialSummary shop) async {
-    await AppBottomSheet.show<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      maxHeightFactor: 0.94,
-      child: Consumer(
-        builder: (sheetCtx, sheetRef, _) {
-          final stmtAsync = sheetRef.watch(
-            adminShopFinancialStatementProvider(shop.shopId),
-          );
-          return AppBottomSheetScaffold(
-            title: '${'الكشف المالي'.tr}: ${shop.shopName}',
-            child: stmtAsync.when(
-              loading: () => const Column(
-                children: [
-                  AppSkeleton(
-                    enabled: true,
-                    child: SizedBox(height: 110, width: double.infinity),
-                  ),
-                  SizedBox(height: AppSpacing.sm),
-                  AppSkeleton(
-                    enabled: true,
-                    child: SizedBox(height: 80, width: double.infinity),
-                  ),
-                ],
-              ),
-              error: (err, _) => AdminNoticeBanner(
-                title: 'تعذر تحميل كشف المحل'.tr,
-                message: sheetRef.read(adminRepositoryProvider).mapError(err),
-                tone: BadgeTone.error,
-                actionLabel: 'إعادة المحاولة'.tr,
-                onAction: () => sheetRef.invalidate(
-                  adminShopFinancialStatementProvider(shop.shopId),
-                ),
-              ),
-              data: (stmt) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Summary KPIs
-                    Row(
-                      children: [
-                        Expanded(
-                          child: AdminKpiCard(
-                            label: 'صافي المستحقات',
-                            value: AppFormat.price(stmt.verifiedSales),
-                            subtitle:
-                                '${stmt.deliveredOrders}/${stmt.totalOrders} ${'مكتمل'.tr}',
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.xs),
-                        Expanded(
-                          child: AdminKpiCard(
-                            label: 'تم تحويله',
-                            value: AppFormat.price(stmt.totalPaidOut),
-                            subtitle: '${stmt.payouts.length} ${'حوالة'.tr}',
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Container(
-                      padding: const EdgeInsets.all(AppSpacing.md),
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceAlt,
-                        borderRadius: BorderRadius.circular(AppRadii.md),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'صافي المتبقي للمحل'.tr,
-                                  style: Theme.of(sheetCtx).textTheme.bodySmall
-                                      ?.copyWith(color: AppColors.textMuted),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  AppFormat.price(stmt.remainingOwed),
-                                  style: Theme.of(sheetCtx)
-                                      .textTheme
-                                      .headlineSmall
-                                      ?.copyWith(
-                                        fontWeight: AppFont.extraBold,
-                                        color: stmt.remainingOwed > 0
-                                            ? AppColors.primary
-                                            : AppColors.success,
-                                      ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          ElevatedButton(
-                            onPressed: () {
-                              Navigator.of(sheetCtx).pop();
-                              _openRecordPayoutSheet(
-                                shopId: stmt.shopId,
-                                shopName: stmt.shopName,
-                                remainingOwed: stmt.remainingOwed,
-                              );
-                            },
-                            child: Text('تسجيل تحويل'.tr),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-
-                    // Payouts History
-                    Text(
-                      '${'التحويلات المسجلة للمحل'.tr} (${stmt.payouts.length})',
-                      style: Theme.of(sheetCtx).textTheme.titleSmall?.copyWith(
-                        fontWeight: AppFont.bold,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    if (stmt.payouts.isEmpty)
-                      Text(
-                        'لم يتم تسجيل أي تحويلات لهذا المحل بعد.'.tr,
-                        style: Theme.of(sheetCtx).textTheme.bodySmall?.copyWith(
-                          color: AppColors.textMuted,
-                        ),
-                      )
-                    else
-                      for (final p in stmt.payouts.take(15)) ...[
-                        Container(
-                          padding: const EdgeInsets.all(AppSpacing.sm),
-                          margin: const EdgeInsets.only(bottom: AppSpacing.xs),
-                          decoration: BoxDecoration(
-                            color: AppColors.surface,
-                            borderRadius: BorderRadius.circular(AppRadii.sm),
-                            border: Border.all(color: AppColors.border),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      '${p.paymentMethodLabel} · ${_formatDateTime(p.paidAt ?? p.createdAt)}',
-                                      style: Theme.of(sheetCtx)
-                                          .textTheme
-                                          .bodySmall
-                                          ?.copyWith(
-                                            fontWeight: AppFont.semiBold,
-                                          ),
-                                    ),
-                                  ),
-                                  Text(
-                                    AppFormat.price(p.amount),
-                                    style: Theme.of(sheetCtx)
-                                        .textTheme
-                                        .titleSmall
-                                        ?.copyWith(
-                                          fontWeight: AppFont.extraBold,
-                                          color: AppColors.success,
-                                        ),
-                                  ),
-                                ],
-                              ),
-                              if (p.referenceNo?.isNotEmpty ?? false)
-                                Text(
-                                  '${'المرجع'.tr}: ${p.referenceNo!}',
-                                  style: Theme.of(sheetCtx).textTheme.labelSmall
-                                      ?.copyWith(color: AppColors.textMuted),
-                                ),
-                              if (p.receiptUrl?.isNotEmpty ?? false) ...[
-                                const SizedBox(height: 6),
-                                ReceiptThumbnailCard(
-                                  imageUrl: p.receiptUrl!,
-                                  subtitle: 'إشعار تحويل المستحقات'.tr,
-                                  height: 110,
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ],
-                    const SizedBox(height: AppSpacing.md),
-
-                    // Orders Breakdown
-                    Text(
-                      '${'طلبات المحل'.tr} (${stmt.orders.length})',
-                      style: Theme.of(sheetCtx).textTheme.titleSmall?.copyWith(
-                        fontWeight: AppFont.bold,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    if (stmt.orders.isEmpty)
-                      Text(
-                        'لا توجد طلبات مسجلة لهذا المحل بعد.'.tr,
-                        style: Theme.of(sheetCtx).textTheme.bodySmall?.copyWith(
-                          color: AppColors.textMuted,
-                        ),
-                      )
-                    else
-                      for (final o in stmt.orders.take(25)) ...[
-                        Container(
-                          padding: const EdgeInsets.all(AppSpacing.sm),
-                          margin: const EdgeInsets.only(bottom: AppSpacing.xs),
-                          decoration: BoxDecoration(
-                            color: AppColors.surface,
-                            borderRadius: BorderRadius.circular(AppRadii.sm),
-                            border: Border.all(color: AppColors.border),
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      o.customerName,
-                                      style: Theme.of(sheetCtx)
-                                          .textTheme
-                                          .bodySmall
-                                          ?.copyWith(fontWeight: AppFont.bold),
-                                    ),
-                                    Text(
-                                      '${_formatDateTime(o.createdAt)} · ${o.statusLabel}',
-                                      style: Theme.of(sheetCtx)
-                                          .textTheme
-                                          .labelSmall
-                                          ?.copyWith(
-                                            color: AppColors.textMuted,
-                                          ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Text(
-                                AppFormat.price(o.total),
-                                style: Theme.of(sheetCtx).textTheme.titleSmall
-                                    ?.copyWith(
-                                      fontWeight: AppFont.extraBold,
-                                      color: o.isCountedInBalance
-                                          ? AppColors.success
-                                          : AppColors.textMuted,
-                                    ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                  ],
-                );
-              },
-            ),
-          );
-        },
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final overviewAsync = ref.watch(adminSubscriptionPayoutOverviewProvider);
     final busy = ref.watch(adminActionProvider).isLoading;
 
     return AdminScaffold(
-      title: 'الاشتراكات والكشف المالي'.tr,
+      title: 'اشتراكات المحلات'.tr,
       actions: [
         AppBarCircleButton(
-          tooltip: 'باقات الاشتراك'.tr,
-          icon: AppIcons.wallet,
+          tooltip: 'إدارة باقات الاشتراك'.tr,
+          icon: AppIcons.payment,
           onTap: () => context.push(AppRoutes.adminSubscriptionPlans),
+        ),
+        AppBarCircleButton(
+          tooltip: 'حسابات التحويل'.tr,
+          icon: IconsaxPlusLinear.bank,
+          onTap: () => context.push(AppRoutes.adminPaymentMethods),
         ),
       ],
       body: overviewAsync.skeletonWhen(
@@ -458,7 +196,7 @@ class _AdminRevenueScreenState extends ConsumerState<AdminRevenueScreen> {
           padding: AppSpacing.page,
           children: [
             AdminNoticeBanner(
-              title: 'تعذر تحميل بيانات الاشتراكات والمالية',
+              title: 'تعذر تحميل بيانات الاشتراكات',
               message: ref.read(adminRepositoryProvider).mapError(err),
               tone: BadgeTone.error,
               actionLabel: 'إعادة المحاولة',
@@ -498,14 +236,14 @@ class _AdminRevenueScreenState extends ConsumerState<AdminRevenueScreen> {
                     tone: BadgeTone.warning,
                     actionLabel: 'مراجعة الإشعارات'.tr,
                     onAction: () => setState(() {
-                      _selectedTab = 1;
+                      _selectedTab = 0;
                       _subFilter = 'pending';
                     }),
                   ),
                   const SizedBox(height: AppSpacing.md),
                 ],
 
-                // Top KPIs Row
+                // Top KPIs Row (Subscriptions only)
                 Row(
                   children: [
                     Expanded(
@@ -521,53 +259,10 @@ class _AdminRevenueScreenState extends ConsumerState<AdminRevenueScreen> {
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: AdminKpiCard(
-                        label: 'متبقي للمحلات',
-                        value: AppFormat.price(overview.totalOwedToShops),
+                        label: 'بانتظار المراجعة',
+                        value: '${overview.pendingSubscriptionsCount}',
                         subtitle:
-                            '${'محوّل'.tr}: ${AppFormat.price(overview.totalPaidToShops)}',
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.sm),
-
-                // Quick Management Shortcuts
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () =>
-                            context.push(AppRoutes.adminSubscriptionPlans),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.text,
-                          side: BorderSide(color: AppColors.borderStrong),
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(AppRadii.md),
-                          ),
-                        ),
-                        icon: const Icon(Icons.layers_outlined, size: 18),
-                        label: Text('إدارة باقات الاشتراك'.tr),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () =>
-                            context.push(AppRoutes.adminPaymentMethods),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.text,
-                          side: BorderSide(color: AppColors.borderStrong),
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(AppRadii.md),
-                          ),
-                        ),
-                        icon: const Icon(
-                          Icons.account_balance_outlined,
-                          size: 18,
-                        ),
-                        label: Text('حسابات التحويل'.tr),
+                            '${'إجمالي الطلبات'.tr}: ${overview.subscriptions.length}',
                       ),
                     ),
                   ],
@@ -579,7 +274,7 @@ class _AdminRevenueScreenState extends ConsumerState<AdminRevenueScreen> {
                   padding: const EdgeInsets.all(4),
                   decoration: BoxDecoration(
                     color: AppColors.surfaceAlt,
-                    borderRadius: BorderRadius.circular(AppRadii.md),
+                    borderRadius: BorderRadius.zero,
                     border: Border.all(color: AppColors.border),
                   ),
                   child: Row(
@@ -587,7 +282,7 @@ class _AdminRevenueScreenState extends ConsumerState<AdminRevenueScreen> {
                       Expanded(
                         child: _AdminSegmentBtn(
                           label:
-                              '${'الكشف المالي للمحلات'.tr} (${overview.shops.length})',
+                              '${'إشعارات الاشتراكات'.tr} (${overview.subscriptions.length})',
                           selected: _selectedTab == 0,
                           onTap: () {
                             if (_selectedTab == 0) {
@@ -602,7 +297,7 @@ class _AdminRevenueScreenState extends ConsumerState<AdminRevenueScreen> {
                       Expanded(
                         child: _AdminSegmentBtn(
                           label:
-                              '${'إشعارات الاشتراكات'.tr} (${overview.subscriptions.length})',
+                              '${'حالة المحلات'.tr} (${overview.shops.length})',
                           selected: _selectedTab == 1,
                           onTap: () {
                             if (_selectedTab == 1) {
@@ -620,67 +315,58 @@ class _AdminRevenueScreenState extends ConsumerState<AdminRevenueScreen> {
                 const SizedBox(height: AppSpacing.md),
 
                 if (_selectedTab == 0) ...[
-                  AppTextField(
-                    label: 'بحث باسم المحل أو المدينة...'.tr,
-                    prefixIcon: AppIcons.search,
-                    onChanged: (v) => setState(() => _shopSearch = v),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  if (filteredShops.isEmpty)
-                    AppEmpty(
-                      icon: AppIcons.shop,
-                      title: 'لا توجد محلات مطابقة'.tr,
-                      message: 'سيظهر هنا الكشف المالي الكامل لكل محل.'.tr,
-                    )
-                  else
-                    for (final shop in filteredShops) ...[
-                      _AdminShopFinanceCard(
-                        shop: shop,
-                        formatDate: _formatDate,
-                        onOpenStatement: () => _openShopStatementSheet(shop),
-                        onRecordPayout: busy
-                            ? null
-                            : () => _openRecordPayoutSheet(
-                                shopId: shop.shopId,
-                                shopName: shop.shopName,
-                                remainingOwed: shop.remainingOwed,
-                              ),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                    ],
-                ] else ...[
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: Row(
                       children: [
-                        ChoiceChip(
-                          label: Text('الكل'.tr),
-                          selected: _subFilter == 'all',
-                          onSelected: (_) => setState(() => _subFilter = 'all'),
-                        ),
-                        const SizedBox(width: AppSpacing.xs),
-                        ChoiceChip(
-                          label: Text(
+                        for (final entry in <(String, String)>[
+                          ('all', 'الكل'.tr),
+                          (
+                            'pending',
                             '${'بانتظار المراجعة'.tr} (${overview.pendingSubscriptionsCount})',
                           ),
-                          selected: _subFilter == 'pending',
-                          onSelected: (_) =>
-                              setState(() => _subFilter = 'pending'),
-                        ),
-                        const SizedBox(width: AppSpacing.xs),
-                        ChoiceChip(
-                          label: Text('معتمدة'.tr),
-                          selected: _subFilter == 'approved',
-                          onSelected: (_) =>
-                              setState(() => _subFilter = 'approved'),
-                        ),
-                        const SizedBox(width: AppSpacing.xs),
-                        ChoiceChip(
-                          label: Text('مرفوضة'.tr),
-                          selected: _subFilter == 'rejected',
-                          onSelected: (_) =>
-                              setState(() => _subFilter = 'rejected'),
-                        ),
+                          ('approved', 'معتمدة'.tr),
+                          ('rejected', 'مرفوضة'.tr),
+                        ]) ...[
+                          InkWell(
+                            onTap: () {
+                              AppHaptics.selection();
+                              setState(() => _subFilter = entry.$1);
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.md,
+                                vertical: 8,
+                              ),
+                              margin: const EdgeInsetsDirectional.only(
+                                end: AppSpacing.xs,
+                              ),
+                              decoration: BoxDecoration(
+                                color: _subFilter == entry.$1
+                                    ? AppColors.primary
+                                    : AppColors.surfaceAlt,
+                                borderRadius: BorderRadius.zero,
+                                border: Border.all(
+                                  color: _subFilter == entry.$1
+                                      ? AppColors.primary
+                                      : AppColors.border,
+                                ),
+                              ),
+                              child: Text(
+                                entry.$2,
+                                style: Theme.of(context).textTheme.labelMedium
+                                    ?.copyWith(
+                                      color: _subFilter == entry.$1
+                                          ? AppColors.onPrimary
+                                          : AppColors.text,
+                                      fontWeight: _subFilter == entry.$1
+                                          ? AppFont.bold
+                                          : AppFont.medium,
+                                    ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -707,6 +393,27 @@ class _AdminRevenueScreenState extends ConsumerState<AdminRevenueScreen> {
                       ),
                       const SizedBox(height: AppSpacing.sm),
                     ],
+                ] else ...[
+                  AppTextField(
+                    label: 'بحث باسم المحل أو المدينة...'.tr,
+                    prefixIcon: AppIcons.search,
+                    onChanged: (v) => setState(() => _shopSearch = v),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  if (filteredShops.isEmpty)
+                    AppEmpty(
+                      icon: AppIcons.shop,
+                      title: 'لا توجد محلات مطابقة'.tr,
+                      message: 'ستظهر هنا حالة اشتراك كل محل وباقته الحالية.'.tr,
+                    )
+                  else
+                    for (final shop in filteredShops) ...[
+                      _AdminShopSubscriptionCard(
+                        shop: shop,
+                        formatDate: _formatDate,
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                    ],
                 ],
               ],
             ),
@@ -717,18 +424,14 @@ class _AdminRevenueScreenState extends ConsumerState<AdminRevenueScreen> {
   }
 }
 
-class _AdminShopFinanceCard extends StatelessWidget {
-  const _AdminShopFinanceCard({
+class _AdminShopSubscriptionCard extends StatelessWidget {
+  const _AdminShopSubscriptionCard({
     required this.shop,
     required this.formatDate,
-    required this.onOpenStatement,
-    required this.onRecordPayout,
   });
 
   final ShopFinancialSummary shop;
   final String Function(DateTime?) formatDate;
-  final VoidCallback onOpenStatement;
-  final VoidCallback? onRecordPayout;
 
   @override
   Widget build(BuildContext context) {
@@ -744,7 +447,6 @@ class _AdminShopFinanceCard extends StatelessWidget {
                     : 'غير مشترك'.tr));
 
     return AppCard(
-      onTap: onOpenStatement,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -760,112 +462,66 @@ class _AdminShopFinanceCard extends StatelessWidget {
                         fontWeight: AppFont.bold,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      [
-                        if (shop.shopCity?.isNotEmpty ?? false) shop.shopCity!,
-                        if (shop.ownerName?.isNotEmpty ?? false)
-                          shop.ownerName!,
-                        if (shop.subscriptionPlanName?.isNotEmpty ?? false)
-                          shop.subscriptionPlanName!,
-                      ].join(' · '),
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColors.textMuted,
+                    if ([
+                      if (shop.shopCity?.isNotEmpty ?? false) shop.shopCity!,
+                      if (shop.ownerName?.isNotEmpty ?? false) shop.ownerName!,
+                    ].isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        [
+                          if (shop.shopCity?.isNotEmpty ?? false)
+                            shop.shopCity!,
+                          if (shop.ownerName?.isNotEmpty ?? false)
+                            shop.ownerName!,
+                        ].join(' · '),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: AppColors.textMuted,
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),
               AppStatusBadge(label: subLabel, tone: subTone),
             ],
           ),
-          if (shop.subscriptionEndsAt != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              '${'ينتهي الاشتراك'.tr}: ${formatDate(shop.subscriptionEndsAt)}',
-              style: Theme.of(
-                context,
-              ).textTheme.labelSmall?.copyWith(color: AppColors.textMuted),
+          if ((shop.subscriptionPlanName?.isNotEmpty ?? false) ||
+              shop.subscriptionEndsAt != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.sm,
+                vertical: AppSpacing.xs,
+              ),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceAlt,
+                borderRadius: BorderRadius.zero,
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      shop.subscriptionPlanName?.isNotEmpty ?? false
+                          ? '${shop.subscriptionPlanName!}${shop.subscriptionPrice != null ? ' · ${AppFormat.price(shop.subscriptionPrice!)}' : ''}'
+                          : 'بدون باقة'.tr,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        fontWeight: AppFont.semiBold,
+                        color: AppColors.text,
+                      ),
+                    ),
+                  ),
+                  if (shop.subscriptionEndsAt != null)
+                    Text(
+                      '${'ينتهي'.tr}: ${formatDate(shop.subscriptionEndsAt)}',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                ],
+              ),
             ),
           ],
-          const Divider(height: AppSpacing.md),
-          Row(
-            children: [
-              Expanded(
-                child: _MiniMetric(
-                  label: 'الطلبات'.tr,
-                  value: '${shop.totalOrders} (${shop.deliveredOrders} ✓)',
-                ),
-              ),
-              Expanded(
-                child: _MiniMetric(
-                  label: 'مبيعات'.tr,
-                  value: AppFormat.price(shop.verifiedSales),
-                ),
-              ),
-              Expanded(
-                child: _MiniMetric(
-                  label: 'تم تحويله'.tr,
-                  value: AppFormat.price(shop.totalPaidOut),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.sm,
-              vertical: AppSpacing.xs,
-            ),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceAlt,
-              borderRadius: BorderRadius.circular(AppRadii.sm),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'المتبقي للمحل'.tr,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(fontWeight: AppFont.bold),
-                  ),
-                ),
-                Text(
-                  AppFormat.price(shop.remainingOwed),
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: AppFont.extraBold,
-                    color: shop.remainingOwed > 0
-                        ? AppColors.primary
-                        : AppColors.success,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: onOpenStatement,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.text,
-                    side: BorderSide(color: AppColors.borderStrong),
-                  ),
-                  child: Text('كشف الحساب'.tr),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: ElevatedButton(
-                  onPressed: onRecordPayout,
-                  child: Text('تحويل مستحقات'.tr),
-                ),
-              ),
-            ],
-          ),
         ],
       ),
     );
@@ -1004,37 +660,6 @@ class _AdminSubscriptionRequestCard extends StatelessWidget {
           ],
         ],
       ),
-    );
-  }
-}
-
-class _MiniMetric extends StatelessWidget {
-  const _MiniMetric({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: Theme.of(
-            context,
-          ).textTheme.labelSmall?.copyWith(color: AppColors.textMuted),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(
-            context,
-          ).textTheme.bodySmall?.copyWith(fontWeight: AppFont.bold),
-        ),
-      ],
     );
   }
 }

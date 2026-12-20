@@ -648,7 +648,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
                     height: 4,
                     decoration: BoxDecoration(
                       color: AppColors.gray300,
-                      borderRadius: BorderRadius.circular(4),
+                      borderRadius: BorderRadius.circular(0),
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -748,7 +748,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
                     height: 4,
                     decoration: BoxDecoration(
                       color: Colors.white24,
-                      borderRadius: BorderRadius.circular(4),
+                      borderRadius: BorderRadius.circular(0),
                     ),
                   ),
                 ),
@@ -793,7 +793,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
                     backgroundColor: AppColors.primary,
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(0),
                     ),
                     padding: const EdgeInsets.symmetric(vertical: 12),
                   ),
@@ -944,7 +944,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
                     height: 44,
                     decoration: BoxDecoration(
                       color: AppColors.surfaceAlt,
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(0),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -952,7 +952,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
                     child: Container(
                       decoration: BoxDecoration(
                         color: AppColors.surfaceAlt,
-                        borderRadius: BorderRadius.circular(18),
+                        borderRadius: BorderRadius.circular(0),
                       ),
                     ),
                   ),
@@ -1201,13 +1201,16 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
                               alignment: AlignmentDirectional.centerStart,
                               child: Material(
                                 color: Colors.black.withValues(alpha: 0.48),
-                                shape: StadiumBorder(
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(0),
                                   side: BorderSide(
                                     color: Colors.white.withValues(alpha: 0.16),
                                   ),
                                 ),
                                 child: InkWell(
-                                  customBorder: const StadiumBorder(),
+                                  customBorder: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(0),
+                                  ),
                                   onTap: () => _openBodyZoneModal(context),
                                   child: Padding(
                                     padding: const EdgeInsets.symmetric(
@@ -1297,7 +1300,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
                                                 ? const Color(0xFFF59E0B)
                                                 : Colors.black)
                                             .withValues(alpha: 0.72),
-                                    borderRadius: BorderRadius.circular(20),
+                                    borderRadius: BorderRadius.circular(0),
                                     border: Border.all(
                                       color: Colors.white.withValues(
                                         alpha: 0.22,
@@ -1353,7 +1356,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
                                 ),
                                 decoration: BoxDecoration(
                                   color: Colors.black.withValues(alpha: 0.65),
-                                  borderRadius: BorderRadius.circular(20),
+                                  borderRadius: BorderRadius.circular(0),
                                   border: Border.all(
                                     color: Colors.white.withValues(alpha: 0.16),
                                   ),
@@ -1400,7 +1403,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
                         padding: const EdgeInsets.all(22),
                         decoration: BoxDecoration(
                           color: const Color(0xFF121212),
-                          borderRadius: BorderRadius.circular(22),
+                          borderRadius: BorderRadius.circular(0),
                           border: Border.all(color: const Color(0xFF262626)),
                         ),
                         child: Column(
@@ -1469,7 +1472,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
                                         vertical: 12,
                                       ),
                                       shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(12),
+                                        borderRadius: BorderRadius.circular(0),
                                       ),
                                     ),
                                     onPressed: _returnToBodyMap,
@@ -1713,7 +1716,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
           padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
             color: Colors.black.withValues(alpha: 0.56),
-            borderRadius: BorderRadius.circular(24),
+            borderRadius: BorderRadius.circular(0),
             border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
           ),
           child: Row(
@@ -1735,7 +1738,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
                       color: isPresetSelected(preset)
                           ? AppColors.primary
                           : Colors.transparent,
-                      borderRadius: BorderRadius.circular(18),
+                      borderRadius: BorderRadius.circular(0),
                     ),
                     child: Text(
                       formatZoom(preset),
@@ -1769,7 +1772,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.64),
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(0),
         border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
       ),
       child: Row(
@@ -1777,7 +1780,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
           // Hanger / Colors & Garments Toggle
           Expanded(
             child: InkWell(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(0),
               onTap: canInteract
                   ? () => setState(() => _showGarments = !_showGarments)
                   : null,
@@ -1787,7 +1790,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
                   color: _showGarments
                       ? AppColors.primary
                       : Colors.white.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(0),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -1829,7 +1832,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
                 ),
                 minimumSize: const Size(0, 40),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(0),
                 ),
               ),
               onPressed: _stopAndExitToProduct,
@@ -1849,7 +1852,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
           // Compare / Original Camera Toggle
           Expanded(
             child: InkWell(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(0),
               onTap: state.isConnected
                   ? () {
                       final next = !_showOriginal;
@@ -1866,7 +1869,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
                   color: _showOriginal
                       ? AppColors.primary
                       : Colors.white.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(0),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -1917,7 +1920,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
           color: AppColors.surface,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(0),
           border: Border.all(color: AppColors.border),
         ),
         child: Row(
@@ -1946,7 +1949,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
               builder: (context, mode, _) {
                 final isSaver = mode == TryonBandwidthMode.dataSaver;
                 return InkWell(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(0),
                   onTap: () {
                     final next = isSaver
                         ? TryonBandwidthMode.highQuality
@@ -1960,7 +1963,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
                     ),
                     decoration: BoxDecoration(
                       color: AppColors.surfaceAlt,
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(0),
                       border: Border.all(color: AppColors.border),
                     ),
                     child: Row(
@@ -2008,7 +2011,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
           decoration: BoxDecoration(
             color: Colors.black.withValues(alpha: 0.68),
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(0),
             border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
           ),
           child: Column(
@@ -2037,7 +2040,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
                         padding: const EdgeInsets.all(2),
                         decoration: BoxDecoration(
                           color: Colors.white.withValues(alpha: 0.10),
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(0),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -2104,7 +2107,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
           color: selected ? Colors.white : Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(0),
         ),
         child: Text(
           label,
@@ -2134,7 +2137,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
       selected: selected,
       label: label,
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(0),
         onTap: () => _controller.selectGarmentImage(imageUrl),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
@@ -2142,7 +2145,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
           padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(0),
             border: Border.all(
               color: selected ? Colors.white : Colors.white30,
               width: selected ? 2.4 : 1,
@@ -2152,7 +2155,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
             children: [
               Positioned.fill(
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(0),
                   child: AppNetworkImage(
                     imageUrl,
                     fit: BoxFit.contain,
@@ -2196,7 +2199,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
       selected: selected,
       label: product.name,
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(0),
         onTap: () {
           _controller.selectGarment(product);
           if (product.tryonReferenceImages.length > 1) {
@@ -2210,7 +2213,7 @@ class _DecartTryonScreenState extends ConsumerState<DecartTryonScreen>
             color: selected
                 ? tileColor.withValues(alpha: 0.22)
                 : Colors.white.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(0),
             border: Border.all(
               color: selected
                   ? tileColor
@@ -2345,7 +2348,7 @@ class _ScreenRingLightPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
-    const innerCornerRadius = Radius.circular(36);
+    const innerCornerRadius = Radius.circular(0);
     const frameThickness = 22.0;
 
     // Crisp pure-white frame around all four edges of the screen with zero inner shadow.

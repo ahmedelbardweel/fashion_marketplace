@@ -28,7 +28,7 @@ abstract final class AssistantDesign {
   static const double thumbnailSize = 52;
   static const int thumbnailCacheSize = 160;
   static const double quickBlurSigma = 10;
-  static const double quickCardRadius = 24;
+  static const double quickCardRadius = 0;
   static const double quickThumbSize = 42;
   static const int quickThumbCacheSize = 120;
   static const double appBarProgressSize = 42;
@@ -44,7 +44,7 @@ abstract final class AssistantDesign {
   static const double edgePillDockedInset = 8;
   static const double edgePillTuckedVisible = 20;
   static const double edgePillTuckedHeight = 44;
-  static const double edgePillTuckedRadius = 14;
+  static const double edgePillTuckedRadius = 0;
   static const double edgePillBlurSigma = 10;
   static const double edgePillProgressStroke = 2.0;
 }
@@ -457,37 +457,35 @@ abstract final class AppFont {
 class AppRadii {
   AppRadii._();
 
-  /// حواف صغيرة (شارات، عناصر صغيرة).
-  static const double xs = 6;
-
-  /// الحواف الافتراضية للعناصر الصغيرة والحاويات.
-  static const double sm = 10;
-  static const double md = 14;
-  static const double lg = 20;
+  /// حواف حادة (0) لكل الواجهات والبطاقات والنتائج والأزرار والشرائح.
+  static const double xs = 0;
+  static const double sm = 0;
+  static const double md = 0;
+  static const double lg = 0;
 
   /// حواف البطاقات.
-  static const double card = 16;
+  static const double card = 0;
 
   /// حواف الصور داخل البطاقات والقوائم.
-  static const double image = 14;
+  static const double image = 0;
 
   /// حواف النوافذ الحوارية.
-  static const double dialog = 20;
+  static const double dialog = 0;
 
   /// حواف أعلى النافذة السفلية.
-  static const double bottomSheet = 8;
+  static const double bottomSheet = 0;
 
   /// حواف حقول الإدخال.
-  static const double input = 14;
+  static const double input = 0;
 
   /// حواف الأزرار.
-  static const double button = 14;
+  static const double button = 0;
 
   /// حواف الشرائح (Chips).
-  static const double chip = 12;
+  static const double chip = 0;
 
-  /// شكل كبسولة كامل.
-  static const double pill = 999;
+  /// حواف الشارات والأزرار الشريطية (0).
+  static const double pill = 0;
 }
 
 // =============================================================================
@@ -613,7 +611,7 @@ abstract final class AppBarDesign {
   static const double searchHeight = 44;
   static Color get searchBackground => AppColors.surfaceAlt;
   static const Color searchBorder = Colors.transparent;
-  static const double searchRadius = AppRadii.pill;
+  static const double searchRadius = AppRadii.input;
   static Color get searchIcon => AppColors.icon;
   static Color get searchHint => AppColors.textMuted;
   static String get searchHintText => AppLang.isEn
@@ -631,7 +629,7 @@ abstract final class AppBarDesign {
 abstract final class BottomNavDesign {
   static Color get background => AppColors.white;
   static Color get borderColor => AppColors.border;
-  static const double topRadius = 8;
+  static const double topRadius = 0;
   static const double height = 68;
   static const double iconSize = 22;
   static Color get selectedIcon => AppColors.icon;
@@ -646,16 +644,16 @@ abstract final class BottomNavDesign {
   static Color get indicator => AppColors.primarySoft;
   static const double indicatorWidth = 64;
   static const double indicatorHeight = 52;
-  static const double indicatorRadius = 20;
+  static const double indicatorRadius = 0;
 
   // --- Floating Pill Bottom Nav tokens ---
   static const double floatingHeight = 62;
   static const double floatingHorizontalMargin = 14;
   static const double floatingBottomMargin = 10;
-  static const double floatingRadius = 31;
+  static const double floatingRadius = 0;
   static const double glassBlurSigma = 20;
   static const double pillPadding = 5;
-  static const double pillRadius = 26;
+  static const double pillRadius = 0;
   static const double floatingIconSize = 21;
   static const double floatingLabelSize = 10.5;
   static Color get floatingSurface =>
@@ -722,7 +720,7 @@ abstract final class InputDesign {
 // -----------------------------------------------------------------------------
 abstract final class ChipDesign {
   static const double height = 38;
-  static const double radius = AppRadii.pill;
+  static const double radius = AppRadii.chip;
   static const EdgeInsets padding = EdgeInsets.symmetric(horizontal: 16);
   static Color get background => AppColors.surfaceAlt;
   static const Color border = Colors.transparent;
@@ -751,7 +749,7 @@ abstract final class CardDesign {
 //  شارات الحالة  —  STATUS BADGE
 // -----------------------------------------------------------------------------
 abstract final class BadgeDesign {
-  static const double radius = AppRadii.pill;
+  static const double radius = AppRadii.xs;
   static const EdgeInsets padding = EdgeInsets.symmetric(
     horizontal: 10,
     vertical: 4,
@@ -1094,7 +1092,7 @@ abstract final class GalleryViewerDesign {
 abstract final class HomeDesign {
   static const double departmentSquareSize = 52;
   static const double departmentGridGap = 8;
-  static const double departmentIconSize = 26;
+  static const double departmentIconSize = 36;
   static const double departmentCornerRadius = AppRadii.input;
   static const double departmentLabelSize = 11.5;
   static Color get pageBackground => AppColors.white;
@@ -1145,7 +1143,7 @@ abstract final class CatalogDesign {
   static Color get filterButtonBackground => AppColors.surfaceAlt;
   static Color get filterButtonIcon => AppColors.icon;
   static Color get filterActiveDot => AppColors.primary;
-  static const double filterButtonRadius = AppRadii.pill;
+  static const double filterButtonRadius = AppRadii.sm;
 }
 
 // -----------------------------------------------------------------------------
@@ -1174,7 +1172,7 @@ abstract final class CartDesign {
   static const FontWeight itemPriceWeight = AppFont.extraBold;
   static Color get removeIcon => AppColors.icon;
   static Color get stepperBackground => AppColors.surfaceAlt;
-  static const double stepperRadius = AppRadii.pill;
+  static const double stepperRadius = AppRadii.button;
   static Color get summaryBackground => AppColors.white;
   static Color get summaryBorder => AppColors.border;
   static const List<BoxShadow> summaryShadow = AppShadows.bar;
@@ -1295,7 +1293,7 @@ abstract final class AuthDesign {
   static const double logoSize = 76;
   static Color get logoBackground => AppColors.primary;
   static Color get logoIcon => AppColors.onPrimary;
-  static const double logoRadius = 22;
+  static const double logoRadius = 0;
   static const double titleSize = 26;
   static const FontWeight titleWeight = AppFont.extraBold;
   static Color get subtitleColor => AppColors.textMuted;
@@ -1376,42 +1374,70 @@ abstract final class AdminDesign {
   static Color get navUnselectedIcon => AppColors.iconMuted;
 }
 
-/// شارة شعار التطبيق بدون خلفية (للشريط العلوي وشاشة البداية وتسجيل الدخول)
-/// وتتلوّن تلقائياً بتدرّج النمط المختار (رجالي أزرق أو نسائي زهري).
+/// شارة شعار التطبيق النصي الموحّد **INSHOW** بنفس خط وعرض وامتداد شاشة البداية
+/// ومؤشر التحديث في كل أنحاء التطبيق (تسجيل الدخول، البداية، والتذييل).
 class AppLogoMark extends StatelessWidget {
   const AppLogoMark({
     super.key,
     this.size = AppBarDesign.logoSize,
     this.fit = BoxFit.contain,
     this.previewStyle,
+    this.color,
   });
 
   final double size;
   final BoxFit fit;
   final AppBrandStyle? previewStyle;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
-    // Subscribe to Theme changes so switching Men's/Women's style repaints every logo instantly.
     Theme.of(context);
-    final dpr = MediaQuery.devicePixelRatioOf(context);
-    final decodePx = (size * dpr).round().clamp(32, 512);
-    final colors = AppColors.logoGradientFor(style: previewStyle);
-    return ShaderMask(
-      blendMode: BlendMode.srcIn,
-      shaderCallback: (bounds) => LinearGradient(
-        begin: Alignment.bottomLeft,
-        end: Alignment.topRight,
-        colors: colors,
-      ).createShader(bounds),
-      child: Image.asset(
-        AppIcons.logoAsset,
-        width: size,
-        height: size,
-        fit: fit,
-        cacheWidth: decodePx,
-        gaplessPlayback: true,
-        filterQuality: FilterQuality.high,
+    final fontSize = (size * 0.40).clamp(10.5, 32.0);
+    final letterSpacing = fontSize * 0.229;
+    const horizontalStretch = 1.16;
+
+    final baseText = Directionality(
+      textDirection: TextDirection.ltr,
+      child: Text(
+        'INSHOW',
+        maxLines: 1,
+        softWrap: false,
+        style: TextStyle(
+          fontSize: fontSize,
+          fontWeight: FontWeight.w900,
+          letterSpacing: letterSpacing,
+          height: 1.0,
+          color: color ?? AppColors.text,
+        ),
+      ),
+    );
+
+    final Widget wordmark;
+    if (previewStyle != null) {
+      final colors = AppColors.logoGradientFor(style: previewStyle);
+      wordmark = ShaderMask(
+        blendMode: BlendMode.srcIn,
+        shaderCallback: (bounds) => LinearGradient(
+          begin: Alignment.bottomLeft,
+          end: Alignment.topRight,
+          colors: colors,
+        ).createShader(bounds),
+        child: baseText,
+      );
+    } else {
+      wordmark = baseText;
+    }
+
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: fontSize * 0.25),
+        child: Transform(
+          alignment: Alignment.center,
+          transform: Matrix4.diagonal3Values(horizontalStretch, 1.0, 1.0),
+          child: wordmark,
+        ),
       ),
     );
   }

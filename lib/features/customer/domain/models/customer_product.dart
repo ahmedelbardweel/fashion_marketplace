@@ -418,10 +418,10 @@ class CustomerProduct {
   }
 
   String? get coverImage {
-    final gallery = images.where((img) => img.kind == 'gallery').toList();
-    if (gallery.isNotEmpty) return gallery.first.filePath;
-    if (images.isNotEmpty) return images.first.filePath;
-    return null;
+    for (final image in images) {
+      if (image.kind == 'gallery') return image.filePath;
+    }
+    return images.firstOrNull?.filePath;
   }
 
   String? get arImage {

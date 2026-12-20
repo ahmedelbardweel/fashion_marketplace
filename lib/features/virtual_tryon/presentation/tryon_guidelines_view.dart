@@ -40,7 +40,7 @@ class _TryonGuidelinesViewState extends State<TryonGuidelinesView> {
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: AppColors.surface,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(0),
           border: Border.all(color: AppColors.border),
         ),
         child: Row(
@@ -51,7 +51,7 @@ class _TryonGuidelinesViewState extends State<TryonGuidelinesView> {
               height: 42,
               decoration: BoxDecoration(
                 color: AppColors.surfaceAlt,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(0),
                 border: Border.all(color: AppColors.border),
               ),
               child: Icon(icon, color: AppColors.primary, size: 21),
@@ -120,7 +120,7 @@ class _TryonGuidelinesViewState extends State<TryonGuidelinesView> {
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
                       color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(18),
+                      borderRadius: BorderRadius.circular(0),
                       border: Border.all(color: AppColors.border),
                     ),
                     child: Row(
@@ -131,7 +131,7 @@ class _TryonGuidelinesViewState extends State<TryonGuidelinesView> {
                           height: 42,
                           decoration: BoxDecoration(
                             color: AppColors.surfaceAlt,
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(0),
                             border: Border.all(color: AppColors.border),
                           ),
                           child: Icon(
@@ -203,7 +203,7 @@ class _TryonGuidelinesViewState extends State<TryonGuidelinesView> {
                     ),
                     decoration: BoxDecoration(
                       color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(0),
                       border: Border.all(color: AppColors.border),
                     ),
                     child: Row(
@@ -272,7 +272,7 @@ class _TryonGuidelinesViewState extends State<TryonGuidelinesView> {
                       disabledForegroundColor: AppColors.textMuted,
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(0),
                       ),
                     ),
                     onPressed: _accepted ? widget.onContinue : null,

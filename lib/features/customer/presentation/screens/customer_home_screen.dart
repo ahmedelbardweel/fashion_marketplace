@@ -19,10 +19,8 @@ import '../../../../core/widgets/loading_fixtures.dart';
 import '../../../../core/widgets/product_grid_card.dart';
 import '../../../../core/widgets/promo_banner_carousel.dart';
 import '../../../../router/routes.dart';
-import '../../../auth/domain/models/app_user.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../domain/models/customer_product.dart';
-import '../../domain/models/customer_shop.dart';
 import '../providers/customer_providers.dart';
 import '../widgets/customer_shell.dart';
 import '../widgets/category_department_grid.dart';
@@ -63,7 +61,6 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
     final homeOffersState = ref.watch(homeOffersPreviewProvider);
     final productsState = ref.watch(homeProductsProvider);
     final homeFilter = ref.watch(homeProductFilterProvider);
-    final currentUser = ref.watch(authControllerProvider).user;
     final bannersList = bannersAsync.asData?.value;
     final hasHomeError =
         productsState.initialError != null && productsState.items.isEmpty;
@@ -78,7 +75,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
 
     return CustomerScaffold(
       title: 'مرحباً'.tr,
-      titleWidget: _HomeGreetingHeader(user: currentUser),
+      titleWidget: const _HomeGreetingHeader(),
       currentNavIndex: 0,
       showBack: false,
       showProfile: true,
@@ -267,7 +264,19 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
 
                     if (hasHeroBanner) const AppRefreshInlineSlot(),
 
-                    // 2) Category Department Strip (scrolls naturally with the page)
+                    // 2) Global Fashion Brands Auto-Scrolling Marquee Strip
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                      child: GlobalBrandsMarquee(
+                        onBrandTap: (brandQuery) {
+                          ref.read(productFilterProvider.notifier).state =
+                              ProductFilter(search: brandQuery);
+                          context.push(AppRoutes.customerCatalog);
+                        },
+                      ),
+                    ),
+
+                    // 3) Category Department Strip (scrolls naturally with the page)
                     categoriesAsync.skeletonWhen(
                       onRetry: () =>
                           ref.invalidate(customerCategoriesProvider),
@@ -282,57 +291,6 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                       ),
                       error: (_, _) => const SizedBox.shrink(),
                     ),
-
-                    // 3) Approved Shops
-                    shopsAsync.skeletonWhen(
-                      onRetry: () => ref.invalidate(customerShopsProvider),
-                      placeholder: LoadingFixtures.customerShops,
-                      data: (shops) {
-                        if (shops.isEmpty) return const SizedBox.shrink();
-                        final rootCategoriesCount =
-                            (categoriesAsync.asData?.value ?? const [])
-                                .where((c) => c.parentId == null)
-                                .length;
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _HomeSectionHeader(title: 'المتاجر'.tr),
-                            Padding(
-                              padding: const EdgeInsets.only(
-                                top: AppSpacing.sm,
-                                bottom: AppSpacing.md,
-                              ),
-                              child: _ApprovedShopsStrip(
-                                shops: shops,
-                                referenceSlots: rootCategoriesCount >= 2
-                                    ? math.min(rootCategoriesCount, 6)
-                                    : 6,
-                                onSelected: (shop) => context.push(
-                                  AppRoutes.customerShopProfilePath(shop.id),
-                                ),
-                              ),
-                            ),
-                          ],
-                        );
-                      },
-                      error: (_, _) => const SizedBox.shrink(),
-                    ),
-
-                    // 4) Global Fashion Brands Auto-Scrolling Marquee Strip
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                      child: GlobalBrandsMarquee(
-                        onBrandTap: (brandQuery) {
-                          ref.read(productFilterProvider.notifier).state =
-                              ProductFilter(search: brandQuery);
-                          context.push(AppRoutes.customerCatalog);
-                        },
-                      ),
-                    ),
-
-                    // 5) Latest Products Vertical Grid (all products with offers interleaved every 20 items)
-                    _HomeSectionHeader(title: 'أحدث الأزياء'.tr),
-                    const SizedBox(height: AppSpacing.sm),
                   ],
                 ),
               ),
@@ -566,13 +524,12 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
   }
 }
 
-class _HomeGreetingHeader extends StatelessWidget {
-  const _HomeGreetingHeader({required this.user});
-
-  final AppUser? user;
+class _HomeGreetingHeader extends ConsumerWidget {
+  const _HomeGreetingHeader();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final user = ref.watch(authControllerProvider.select((state) => state.user));
     final heroScope = HeroTopBarOverlayScope.maybeOf(context);
     final overHero = heroScope?.useHeroForeground ?? false;
     final onWhiteBar = heroScope?.useLightSurfaceForeground ?? false;
@@ -700,183 +657,6 @@ class _HomeGreetingHeader extends StatelessWidget {
           ),
         ],
       ],
-    );
-  }
-}
-
-class _ApprovedShopsStrip extends StatelessWidget {
-  const _ApprovedShopsStrip({
-    required this.shops,
-    required this.referenceSlots,
-    required this.onSelected,
-  });
-
-  final List<CustomerShop> shops;
-  final int referenceSlots;
-  final ValueChanged<CustomerShop> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final isSkeleton = AppSkeleton.isActive(context);
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final availableWidth =
-            (constraints.maxWidth - (AppSpacing.pageGutter * 2)).clamp(
-              0.0,
-              double.infinity,
-            );
-        const gap = HomeDesign.departmentGridGap;
-        final refSlots = referenceSlots < 2 ? 6 : referenceSlots;
-        final computedWidth =
-            (availableWidth - ((refSlots - 1) * gap)) / refSlots;
-        final tileWidth = computedWidth < HomeDesign.departmentSquareSize
-            ? HomeDesign.departmentSquareSize
-            : computedWidth;
-        const tileHeight = 46.0;
-        final contentWidth =
-            (shops.length * tileWidth) + ((shops.length - 1) * gap);
-        final needsScroll = contentWidth > availableWidth + 0.5;
-
-        final row = Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (var i = 0; i < shops.length; i++) ...[
-              if (i > 0) const SizedBox(width: gap),
-              _buildTile(
-                context,
-                shops[i],
-                isSkeleton,
-                tileWidth: tileWidth,
-                tileHeight: tileHeight,
-              ),
-            ],
-          ],
-        );
-
-        if (!needsScroll) {
-          return Padding(
-            padding: AppSpacing.pageHorizontal,
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: row,
-            ),
-          );
-        }
-
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: AppSpacing.pageHorizontal,
-          child: row,
-        );
-      },
-    );
-  }
-
-  Widget _buildTile(
-    BuildContext context,
-    CustomerShop shop,
-    bool isSkeleton, {
-    required double tileWidth,
-    required double tileHeight,
-  }) {
-    final hasLogo = shop.logoPath != null && shop.logoPath!.trim().isNotEmpty;
-    final label = shop.localizedName.trim();
-    final labelStyle = TextStyle(
-      fontSize: HomeDesign.departmentLabelSize,
-      fontWeight: FontWeight.w700,
-      height: 1.2,
-      color: AppColors.text,
-    );
-
-    final labelWidget = isSkeleton
-        ? Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.clip,
-            textAlign: TextAlign.center,
-            style: labelStyle,
-          )
-        : label.contains(' ')
-        ? Text(
-            label,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: labelStyle,
-          )
-        : FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(label, maxLines: 1, style: labelStyle),
-          );
-
-    return SizedBox(
-      width: tileWidth,
-      child: Semantics(
-        button: true,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(
-            HomeDesign.departmentCornerRadius,
-          ),
-          onTap: isSkeleton
-              ? null
-              : AppHaptics.action(() => onSelected(shop)),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              isSkeleton
-                  ? Bone(
-                      width: tileWidth,
-                      height: tileHeight,
-                      borderRadius: BorderRadius.circular(
-                        HomeDesign.departmentCornerRadius,
-                      ),
-                    )
-                  : Container(
-                      width: tileWidth,
-                      height: tileHeight,
-                      padding: const EdgeInsets.all(5),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(
-                          HomeDesign.departmentCornerRadius,
-                        ),
-                        color: AppColors.surfaceAlt,
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(
-                          HomeDesign.departmentCornerRadius - 4,
-                        ),
-                        child: hasLogo
-                            ? AppNetworkImage(
-                                shop.logoPath!,
-                                fit: BoxFit.contain,
-                                width: double.infinity,
-                                height: double.infinity,
-                                errorBuilder: (_, _, _) => Center(
-                                  child: Icon(
-                                    AppIcons.shopActive,
-                                    size: HomeDesign.departmentIconSize - 2,
-                                    color: AppColors.primary,
-                                  ),
-                                ),
-                              )
-                            : Center(
-                                child: Icon(
-                                  AppIcons.shopActive,
-                                  size: HomeDesign.departmentIconSize - 2,
-                                  color: AppColors.primary,
-                                ),
-                              ),
-                      ),
-                    ),
-              const SizedBox(height: AppSpacing.xs),
-              labelWidget,
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

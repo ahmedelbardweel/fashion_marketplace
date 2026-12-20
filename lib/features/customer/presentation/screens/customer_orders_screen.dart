@@ -52,7 +52,7 @@ class _CustomerOrdersScreenState extends ConsumerState<CustomerOrdersScreen> {
 
     return CustomerScaffold(
       title: 'طلباتي'.tr,
-      currentNavIndex: 4,
+      currentNavIndex: 5,
       showBack: false,
       appBarBottom: loadedOrders.isEmpty
           ? null

@@ -418,7 +418,7 @@ class BannerManagementCard extends StatelessWidget {
           banner: banner,
           height: HomeDesign.bannerHeight,
           fallbackBadgeLabel: fallbackBadgeLabel ?? originLabel,
-          borderRadius: BorderRadius.circular(AppRadii.lg - 1),
+          borderRadius: BorderRadius.circular(AppRadii.lg),
           onTap: busy || isSkeleton ? null : () => _openActionsSheet(context),
         ),
       ),

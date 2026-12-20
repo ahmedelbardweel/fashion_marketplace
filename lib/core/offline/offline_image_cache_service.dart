@@ -91,7 +91,10 @@ class OfflineImageCacheService {
     final cleanUrl = url.trim();
     if (cleanUrl.isEmpty) return null;
 
-    final key = _keyForUrl(cleanUrl);
+    return _cachedFileForKey(_keyForUrl(cleanUrl));
+  }
+
+  File? _cachedFileForKey(String key) {
     if (!_cachedKeys.contains(key)) return null;
 
     final file = File(p.join(_cacheDir!.path, key));
@@ -114,12 +117,11 @@ class OfflineImageCacheService {
     }
     if (_cacheDir == null) return null;
 
-    final existing = getCachedFileSync(cleanUrl);
-    if (existing != null) return existing;
-
     final key = _keyForUrl(cleanUrl);
     final inflight = _inFlight[key];
     if (inflight != null) return inflight;
+    final existing = _cachedFileForKey(key);
+    if (existing != null) return existing;
 
     final future = _downloadAndSave(cleanUrl, key);
     _inFlight[key] = future;
@@ -134,15 +136,11 @@ class OfflineImageCacheService {
     if (_cacheDir == null) return null;
 
     final targetFile = File(p.join(_cacheDir!.path, key));
-    if (targetFile.existsSync()) {
-      final len = await targetFile.length();
-      if (len > 0) {
+    try {
+      if (await targetFile.exists() && await targetFile.length() > 0) {
         _cachedKeys.add(key);
         return targetFile;
       }
-    }
-
-    try {
       final uri = Uri.tryParse(url);
       if (uri == null) return null;
 

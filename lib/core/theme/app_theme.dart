@@ -435,16 +435,21 @@ class AppTheme {
         style: TextButton.styleFrom(
           foregroundColor: ButtonDesign.textForeground,
           iconColor: AppColors.icon,
+          shape: buttonShape,
           textStyle: textTheme.labelLarge,
         ),
       ),
       iconButtonTheme: IconButtonThemeData(
-        style: IconButton.styleFrom(foregroundColor: AppColors.icon),
+        style: IconButton.styleFrom(
+          foregroundColor: AppColors.icon,
+          shape: buttonShape,
+        ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: AppColors.primary,
         foregroundColor: AppColors.onPrimary,
         elevation: 2,
+        shape: buttonShape,
       ),
       chipTheme: ChipThemeData(
         backgroundColor: ChipDesign.background,

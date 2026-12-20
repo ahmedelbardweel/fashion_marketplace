@@ -1130,8 +1130,8 @@ class _OrderItemRow extends StatelessWidget {
       children: [
         if (hasImage) ...[
           ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: Image.network(
+            borderRadius: BorderRadius.circular(0),
+            child: AppNetworkImage(
               imageUrl!.trim(),
               width: 44,
               height: 44,

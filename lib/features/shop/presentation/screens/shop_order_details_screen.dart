@@ -635,8 +635,8 @@ class _ShopOrderItemRow extends StatelessWidget {
       children: [
         if (hasImage) ...[
           ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: Image.network(
+            borderRadius: BorderRadius.circular(0),
+            child: AppNetworkImage(
               item.imagePath!.trim(),
               width: 44,
               height: 44,

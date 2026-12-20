@@ -77,7 +77,7 @@ class _CustomerFavoritesScreenState
 
     return CustomerScaffold(
       title: 'المفضلة'.tr,
-      currentNavIndex: 3,
+      currentNavIndex: 4,
       showBack: false,
       appBarBottom: !showFavToolbar
           ? null

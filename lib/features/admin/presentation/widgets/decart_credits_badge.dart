@@ -37,7 +37,7 @@ class DecartCreditsAppBarChip extends ConsumerWidget {
         bg: AppColors.surfaceAlt,
         border: AppColors.border,
         fg: AppColors.textMuted,
-        label: '$shortName …',
+        label: '…',
         tooltip: '${'إجمالي توكن'.tr} ${activeProvider.displayName}',
         onTap: () => showDecartCreditsSheet(context),
       ),
@@ -45,7 +45,7 @@ class DecartCreditsAppBarChip extends ConsumerWidget {
         bg: AppColors.surfaceAlt,
         border: AppColors.border,
         fg: AppColors.textMuted,
-        label: shortName,
+        label: '--',
         tooltip: '${'إجمالي توكن'.tr} ${activeProvider.displayName}',
         onTap: () => showDecartCreditsSheet(context),
       ),
@@ -59,35 +59,33 @@ class DecartCreditsAppBarChip extends ConsumerWidget {
           bg = AppColors.warningSoft;
           border = AppColors.warning.withValues(alpha: 0.3);
           fg = AppColors.warning;
-          label = '$shortName !';
+          label = '!';
         } else if (!balance.configured) {
           bg = AppColors.surfaceAlt;
           border = AppColors.border;
           fg = AppColors.textMuted;
-          label = '$shortName --';
+          label = '--';
         } else if (balance.isInvalidKey || balance.isDepleted) {
           bg = AppColors.errorSoft;
           border = AppColors.error.withValues(alpha: 0.3);
           fg = AppColors.error;
-          label = balance.isInvalidKey
-              ? '$shortName · ${'منتهي'.tr}'
-              : '$shortName · 0';
+          label = '0';
         } else if (balance.hasBalance) {
           if (balance.isLow) {
             bg = AppColors.warningSoft;
             border = AppColors.warning.withValues(alpha: 0.3);
             fg = AppColors.warning;
           } else {
-            bg = AppColors.primarySoft;
-            border = AppColors.primaryBorder;
-            fg = AppColors.primaryDark;
+            bg = AppColors.surfaceAlt;
+            border = AppColors.border;
+            fg = AppBarDesign.iconColor;
           }
-          label = '$shortName · ${balance.formattedCredits}';
+          label = balance.formattedCredits;
         } else {
           bg = AppColors.surfaceAlt;
           border = AppColors.border;
           fg = AppColors.textMuted;
-          label = '$shortName --';
+          label = '--';
         }
 
         return _ChipContainer(
@@ -95,7 +93,8 @@ class DecartCreditsAppBarChip extends ConsumerWidget {
           border: border,
           fg: fg,
           label: label,
-          tooltip: '${'المحرك النشط:'.tr} ${activeProvider.displayName}',
+          tooltip:
+              '${'المحرك النشط:'.tr} ${activeProvider.displayName} ($shortName · $label)',
           onTap: () => showDecartCreditsSheet(context),
         );
       },
@@ -141,32 +140,44 @@ class _ChipContainer extends StatelessWidget {
         : onWhiteBar
         ? AppPalette.ink
         : fg;
+    final size = AppBarDesign.searchHeight;
 
     return Tooltip(
       message: tooltip,
       child: Material(
         color: resolvedBg,
-        borderRadius: BorderRadius.circular(AppRadii.pill),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.button),
+        ),
         child: InkWell(
-          borderRadius: BorderRadius.circular(AppRadii.pill),
+          customBorder: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadii.button),
+          ),
           onTap: AppHaptics.action(onTap),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            width: size,
+            height: size,
+            padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppRadii.pill),
+              borderRadius: BorderRadius.circular(AppRadii.button),
               border: Border.all(color: resolvedBorder),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(AppIcons.sparkles, size: 14, color: resolvedFg),
-                const SizedBox(width: 4),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: AppFont.bold,
-                    color: resolvedFg,
+                Icon(AppIcons.sparkles, size: 15, color: resolvedFg),
+                const SizedBox(height: 1.5),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: AppFont.extraBold,
+                      color: resolvedFg,
+                      height: 1.0,
+                    ),
                   ),
                 ),
               ],

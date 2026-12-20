@@ -197,16 +197,16 @@ class _InteractiveBodyZoneSelectorState
   Widget _addCompactButton({required Key cardKey}) {
     return Material(
       color: AppColors.surface,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(0),
       child: InkWell(
         key: cardKey,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(0),
         onTap: () => _openMeasurementEditor(),
         child: Container(
           width: 44,
           height: 44,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(0),
             border: Border.all(color: AppColors.border),
           ),
           child: Center(
@@ -224,16 +224,16 @@ class _InteractiveBodyZoneSelectorState
   Widget _emptyMeasurementBar() {
     return Material(
       color: AppColors.surface,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(0),
       child: InkWell(
         key: const ValueKey('edit-measurements'),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(0),
         onTap: () => _openMeasurementEditor(),
         child: Container(
           height: 44,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(0),
             border: Border.all(color: AppColors.border),
           ),
           child: Row(
@@ -256,7 +256,7 @@ class _InteractiveBodyZoneSelectorState
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: AppColors.surfaceAlt,
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(0),
                   border: Border.all(color: AppColors.border),
                 ),
                 child: Row(
@@ -293,16 +293,16 @@ class _InteractiveBodyZoneSelectorState
 
     return Material(
       color: isSelected ? AppColors.surfaceAlt : AppColors.surface,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(0),
       child: InkWell(
         key: ValueKey('profile-card-${item.id}'),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(0),
         onTap: () => _selectProfile(item),
         child: Container(
           height: 44,
           padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(0),
             border: Border.all(
               color: isSelected ? AppColors.borderStrong : AppColors.border,
               width: isSelected ? 1.5 : 1,
@@ -338,7 +338,7 @@ class _InteractiveBodyZoneSelectorState
                   ),
                   decoration: BoxDecoration(
                     color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: BorderRadius.circular(0),
                     border: Border.all(color: AppColors.border),
                   ),
                   child: Text(
@@ -356,7 +356,7 @@ class _InteractiveBodyZoneSelectorState
                 key: isSelected
                     ? const ValueKey('edit-measurements')
                     : ValueKey('edit-profile-${item.id}'),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(0),
                 onTap: () => _openMeasurementEditor(editing: item),
                 child: Padding(
                   padding: const EdgeInsets.all(4),
@@ -368,7 +368,7 @@ class _InteractiveBodyZoneSelectorState
                 ),
               ),
               InkWell(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(0),
                 onTap: () => _deleteProfile(item),
                 child: Tooltip(
                   message: isSelected
@@ -403,7 +403,7 @@ class _InteractiveBodyZoneSelectorState
           height: 44,
           decoration: BoxDecoration(
             color: AppColors.surfaceAlt,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(0),
           ),
         ),
       );
@@ -507,7 +507,7 @@ class _InteractiveBodyZoneSelectorState
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
           color: AppColors.surface,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(0),
           border: Border.all(color: AppColors.border),
         ),
         child: Row(
@@ -558,13 +558,13 @@ class _InteractiveBodyZoneSelectorState
                           ),
                           decoration: BoxDecoration(
                             color: AppColors.surface,
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(0),
                             border: Border.all(color: AppColors.border),
                           ),
                           child: Row(
                             children: [
                               ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
+                                borderRadius: BorderRadius.circular(0),
                                 child: SizedBox(
                                   width: 36,
                                   height: 36,
@@ -613,7 +613,7 @@ class _InteractiveBodyZoneSelectorState
                         ),
                         decoration: BoxDecoration(
                           color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(18),
+                          borderRadius: BorderRadius.circular(0),
                           border: Border.all(color: AppColors.border),
                         ),
                         child: SizedBox(
@@ -667,7 +667,7 @@ class _InteractiveBodyZoneSelectorState
                               materialTapTargetSize:
                                   MaterialTapTargetSize.shrinkWrap,
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
+                                borderRadius: BorderRadius.circular(0),
                               ),
                             ),
                         ],
@@ -702,7 +702,7 @@ class _InteractiveBodyZoneSelectorState
                         vertical: 12,
                       ),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(0),
                       ),
                     ),
                     onPressed: onContinue,
@@ -1187,7 +1187,7 @@ class _BodyZoneHighlightPainter extends CustomPainter {
         ..strokeJoin = StrokeJoin.round;
 
       for (final rect in rects) {
-        final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(12));
+        final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(0));
         canvas.drawRRect(
           rrect,
           Paint()

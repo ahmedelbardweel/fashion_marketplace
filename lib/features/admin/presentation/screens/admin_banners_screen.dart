@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/banners/banner_editor_screen.dart';
 import '../../../../core/banners/banner_management_card.dart';
-import '../../../../core/filtering/filter_models.dart';
 import '../../../../core/theme/app_design.dart';
 import '../../../../core/utils/snackbar_utils.dart';
 import '../../../../core/widgets/app_bar_circle_button.dart';
@@ -24,6 +23,8 @@ import '../widgets/admin_components.dart';
 
 enum _AdminPromoTab { banners, offers }
 
+enum _AdminBannerFilter { all, pending, active, paused, rejected }
+
 class AdminBannersScreen extends ConsumerStatefulWidget {
   const AdminBannersScreen({super.key});
 
@@ -33,8 +34,29 @@ class AdminBannersScreen extends ConsumerStatefulWidget {
 
 class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
   _AdminPromoTab _tab = _AdminPromoTab.banners;
-  CatalogListFilterState _filter = CatalogListFilterState.empty;
+  _AdminBannerFilter _filter = _AdminBannerFilter.all;
   String _offerSearch = '';
+
+  List<AdminBanner> _applyBannerFilter(List<AdminBanner> items) {
+    final sorted = List<AdminBanner>.from(items)
+      ..sort((a, b) {
+        if (a.isPendingApproval != b.isPendingApproval) {
+          return a.isPendingApproval ? -1 : 1;
+        }
+        return a.sortOrder.compareTo(b.sortOrder);
+      });
+    return switch (_filter) {
+      _AdminBannerFilter.all => sorted,
+      _AdminBannerFilter.pending =>
+        sorted.where((b) => b.isPendingApproval).toList(),
+      _AdminBannerFilter.active =>
+        sorted.where((b) => b.isApproved && b.isActive).toList(),
+      _AdminBannerFilter.paused =>
+        sorted.where((b) => b.isApproved && !b.isActive).toList(),
+      _AdminBannerFilter.rejected =>
+        sorted.where((b) => b.isRejected).toList(),
+    };
+  }
 
   Future<void> _openBannerForm({AdminBanner? banner}) async {
     final productsState = ref.read(adminProductsPaginatedProvider);
@@ -258,7 +280,7 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
     final originLabel = banner.isShopBanner
         ? (banner.isAutoOffer ? 'بنر عروض تلقائي' : 'بنر محل')
         : 'بنر الإدارة';
-    final canReview = banner.isShopBanner && !banner.isAutoOffer;
+    final canReview = banner.isShopBanner;
     await showBannerManagementActionsSheet(
       context: context,
       banner: banner,
@@ -347,8 +369,10 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
 
   Future<void> _openFilterSheet({
     required int totalCount,
+    required int pendingCount,
     required int activeCount,
     required int inactiveCount,
+    required int rejectedCount,
   }) async {
     await AppBottomSheet.show<void>(
       context: context,
@@ -360,13 +384,20 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
             _AdminBannerFilterRow(
               label: 'الكل'.tr,
               count: totalCount,
-              selected: _filter.activeFilter == ActiveStateFilter.all,
+              selected: _filter == _AdminBannerFilter.all,
               onTap: () {
-                setState(
-                  () => _filter = _filter.copyWith(
-                    activeFilter: ActiveStateFilter.all,
-                  ),
-                );
+                setState(() => _filter = _AdminBannerFilter.all);
+                Navigator.of(context).pop();
+              },
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            _AdminBannerFilterRow(
+              label: 'بانتظار الموافقة'.tr,
+              count: pendingCount,
+              dotColor: AppColors.warning,
+              selected: _filter == _AdminBannerFilter.pending,
+              onTap: () {
+                setState(() => _filter = _AdminBannerFilter.pending);
                 Navigator.of(context).pop();
               },
             ),
@@ -375,13 +406,9 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
               label: 'نشط'.tr,
               count: activeCount,
               dotColor: AppColors.success,
-              selected: _filter.activeFilter == ActiveStateFilter.active,
+              selected: _filter == _AdminBannerFilter.active,
               onTap: () {
-                setState(
-                  () => _filter = _filter.copyWith(
-                    activeFilter: ActiveStateFilter.active,
-                  ),
-                );
+                setState(() => _filter = _AdminBannerFilter.active);
                 Navigator.of(context).pop();
               },
             ),
@@ -390,13 +417,20 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
               label: 'متوقف'.tr,
               count: inactiveCount,
               dotColor: AppColors.textMuted,
-              selected: _filter.activeFilter == ActiveStateFilter.inactive,
+              selected: _filter == _AdminBannerFilter.paused,
               onTap: () {
-                setState(
-                  () => _filter = _filter.copyWith(
-                    activeFilter: ActiveStateFilter.inactive,
-                  ),
-                );
+                setState(() => _filter = _AdminBannerFilter.paused);
+                Navigator.of(context).pop();
+              },
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            _AdminBannerFilterRow(
+              label: 'مرفوض'.tr,
+              count: rejectedCount,
+              dotColor: AppColors.error,
+              selected: _filter == _AdminBannerFilter.rejected,
+              onTap: () {
+                setState(() => _filter = _AdminBannerFilter.rejected);
                 Navigator.of(context).pop();
               },
             ),
@@ -416,9 +450,19 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
     final offersCount = offersAsync.asData?.value.length ?? 0;
 
     final loadedBanners = bannersAsync.valueOrNull ?? const [];
-    final loadedFilteredBanners = filterAdminBanners(loadedBanners, _filter);
-    final loadedActiveBanners = loadedBanners.where((b) => b.isActive).length;
-    final loadedInactiveBanners = loadedBanners.length - loadedActiveBanners;
+    final loadedFilteredBanners = _applyBannerFilter(loadedBanners);
+    final loadedPendingBanners = loadedBanners
+        .where((b) => b.isPendingApproval)
+        .length;
+    final loadedActiveBanners = loadedBanners
+        .where((b) => b.isApproved && b.isActive)
+        .length;
+    final loadedInactiveBanners = loadedBanners
+        .where((b) => b.isApproved && !b.isActive)
+        .length;
+    final loadedRejectedBanners = loadedBanners
+        .where((b) => b.isRejected)
+        .length;
 
     final loadedOffers = offersAsync.valueOrNull ?? const [];
     final offerQ = _offerSearch.trim().toLowerCase();
@@ -453,13 +497,16 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
             AppBarCircleButton(
               tooltip: 'فلترة البنرات'.tr,
               icon: AppIcons.filter,
-              isActive: _filter.activeFilter != ActiveStateFilter.all,
-              badgeCount:
-                  _filter.activeFilter == ActiveStateFilter.all ? 0 : 1,
+              isActive: _filter != _AdminBannerFilter.all,
+              badgeCount: _filter != _AdminBannerFilter.all
+                  ? 1
+                  : loadedPendingBanners,
               onTap: () => _openFilterSheet(
                 totalCount: loadedBanners.length,
+                pendingCount: loadedPendingBanners,
                 activeCount: loadedActiveBanners,
                 inactiveCount: loadedInactiveBanners,
+                rejectedCount: loadedRejectedBanners,
               ),
             ),
           AppBarCircleButton(
@@ -528,9 +575,16 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
           );
         }
 
-        final filtered = filterAdminBanners(items, _filter);
+        final filtered = _applyBannerFilter(items);
+        final pendingCount = items.where((b) => b.isPendingApproval).length;
 
         if (filtered.isEmpty) {
+          final emptyMsg = switch (_filter) {
+            _AdminBannerFilter.pending => 'لا توجد بنرات بانتظار الموافقة حالياً'.tr,
+            _AdminBannerFilter.paused => 'لا توجد بنرات متوقفة حالياً'.tr,
+            _AdminBannerFilter.rejected => 'لا توجد بنرات مرفوضة حالياً'.tr,
+            _ => 'لا توجد بنرات نشطة حالياً'.tr,
+          };
           return AppRefreshIndicator(
             onRefresh: () => ref.refresh(adminBannersProvider.future),
             child: LayoutBuilder(
@@ -541,13 +595,10 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
                   child: Center(
                     child: AppEmpty(
                       icon: AppIcons.banners,
-                      message: _filter.activeFilter == ActiveStateFilter.inactive
-                          ? 'لا توجد بنرات متوقفة حالياً'.tr
-                          : 'لا توجد بنرات نشطة حالياً'.tr,
+                      message: emptyMsg,
                       actionLabel: 'عرض الكل'.tr,
-                      onAction: () => setState(
-                        () => _filter = CatalogListFilterState.empty,
-                      ),
+                      onAction: () =>
+                          setState(() => _filter = _AdminBannerFilter.all),
                     ),
                   ),
                 ),
@@ -565,7 +616,7 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
             padding: AppSpacing.withBottomClearance(context),
             children: [
               PromoBannerCarousel(
-                key: ValueKey('admin_banners_hero_${_filter.activeFilter.name}'),
+                key: ValueKey('admin_banners_hero_${_filter.name}'),
                 banners: filtered,
                 topOverlap: hasHeroBanner
                     ? heroTopBarHeight
@@ -573,6 +624,19 @@ class _AdminBannersScreenState extends ConsumerState<AdminBannersScreen> {
                 onBannerTap: _openBannerActions,
               ),
               if (hasHeroBanner) const AppRefreshInlineSlot(),
+              if (pendingCount > 0 && _filter != _AdminBannerFilter.pending)
+                Padding(
+                  padding: AppSpacing.page,
+                  child: AdminNoticeBanner(
+                    title: '${'بنرات محلات بانتظار الموافقة'.tr} ($pendingCount)',
+                    message:
+                        'اضغط على أي بنر معلّق للموافقة عليه ونشره أو رفضه مع توضيح السبب.',
+                    tone: BadgeTone.warning,
+                    actionLabel: 'عرض المعلّقة',
+                    onAction: () =>
+                        setState(() => _filter = _AdminBannerFilter.pending),
+                  ),
+                ),
             ],
           ),
         );

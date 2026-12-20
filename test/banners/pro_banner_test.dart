@@ -224,7 +224,7 @@ void main() {
                 child: PromoBannerSlideCard(
                   banner: banner,
                   height: 164,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(5),
                 ),
               ),
             ),

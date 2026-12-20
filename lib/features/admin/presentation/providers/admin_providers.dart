@@ -690,6 +690,27 @@ class AdminActionController extends StateNotifier<AsyncValue<void>> {
     }
   }
 
+  Future<Map<String, dynamic>?> correctOrderDeposit({
+    required String orderId,
+    required int newAmountCents,
+  }) async {
+    state = const AsyncValue.loading();
+    try {
+      final review = await _repo.correctOrderDeposit(
+        orderId: orderId,
+        newAmountCents: newAmountCents,
+      );
+      _ref.invalidate(adminOrdersProvider);
+      _ref.invalidate(adminStatsProvider);
+      _ref.invalidate(adminSubscriptionPayoutOverviewProvider);
+      state = const AsyncValue.data(null);
+      return review;
+    } catch (error, stack) {
+      state = AsyncValue.error(error, stack);
+      return null;
+    }
+  }
+
   Future<bool> upsertRegion({
     required String name,
     String? nameEn,

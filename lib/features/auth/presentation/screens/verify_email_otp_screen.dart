@@ -503,7 +503,7 @@ class _OtpCodeBoxes extends StatelessWidget {
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
                           color: bgColor,
-                          borderRadius: BorderRadius.circular(11),
+                          borderRadius: BorderRadius.circular(0),
                           border: Border.all(
                             color: borderColor,
                             width: borderWidth,
@@ -623,7 +623,7 @@ class _BlinkingCursorState extends State<_BlinkingCursor>
         height: 20,
         decoration: BoxDecoration(
           color: AppColors.primary,
-          borderRadius: BorderRadius.circular(2),
+          borderRadius: BorderRadius.circular(0),
         ),
       ),
     );

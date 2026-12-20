@@ -1,4 +1,5 @@
 import 'package:fashion_marketplace/core/utils/app_haptics.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
@@ -110,6 +111,8 @@ class _ProductGridCardState extends State<ProductGridCard> {
   late ProductTrendSnapshot _trendSnapshot = ProductTrendTracker.instance
       .snapshotFor(widget.productId);
   bool _subscribedToTracker = false;
+  ProductSpotlightStage? _stage;
+  EdgeInsets? _stagePadding;
 
   @override
   void initState() {
@@ -179,6 +182,46 @@ class _ProductGridCardState extends State<ProductGridCard> {
         setState(() => _togglingFavorite = false);
       }
     }
+  }
+
+  // Favorite and price changes should leave the image and spotlight subtree
+  // intact. A badge can change the space reserved below the garment.
+  Widget _buildStage(String url, EdgeInsets padding) {
+    final current = _stage;
+    if (current != null && current.imageUrl == url && _stagePadding == padding) {
+      return current;
+    }
+    _stagePadding = padding;
+    return _stage = ProductSpotlightStage(
+      imageUrl: url,
+      fixtureScale: 0.88,
+      // Avoid per-card viewport checks and physics ticks during Android flings.
+      reactToScroll: defaultTargetPlatform != TargetPlatform.android,
+      shadowBuilder: (_) => AppNetworkImage(
+        url,
+        fit: ProductCardDesign.imageFit,
+        contentPadding: padding,
+        width: double.infinity,
+        height: double.infinity,
+        cacheWidth: 96,
+        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+      ),
+      child: AppNetworkImage(
+        url,
+        fit: ProductCardDesign.imageFit,
+        contentPadding: padding,
+        width: double.infinity,
+        height: double.infinity,
+        cacheWidth: 420,
+        errorBuilder: (_, _, _) => Center(
+          child: Icon(
+            AppIcons.imageBroken,
+            size: 28,
+            color: ProductCardDesign.placeholderIcon,
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -276,39 +319,9 @@ class _ProductGridCardState extends State<ProductGridCard> {
                                                 .placeholderIcon,
                                           ),
                                         )
-                                      : ProductSpotlightStage(
-                                          imageUrl: widget.imageUrl,
-                                          fixtureScale: 0.88,
-                                          shadowBuilder: (_) => AppNetworkImage(
-                                            widget.imageUrl!,
-                                            fit: ProductCardDesign.imageFit,
-                                            alignment: Alignment.center,
-                                            contentPadding:
-                                                effectiveImagePadding,
-                                            width: double.infinity,
-                                            height: double.infinity,
-                                            cacheWidth: 96,
-                                            errorBuilder: (_, _, _) =>
-                                                const SizedBox.shrink(),
-                                          ),
-                                          child: AppNetworkImage(
-                                            widget.imageUrl!,
-                                            fit: ProductCardDesign.imageFit,
-                                            alignment: Alignment.center,
-                                            contentPadding:
-                                                effectiveImagePadding,
-                                            width: double.infinity,
-                                            height: double.infinity,
-                                            cacheWidth: 420,
-                                            errorBuilder: (_, _, _) => Center(
-                                              child: Icon(
-                                                AppIcons.imageBroken,
-                                                size: 28,
-                                                color: ProductCardDesign
-                                                    .placeholderIcon,
-                                              ),
-                                            ),
-                                          ),
+                                      : _buildStage(
+                                          widget.imageUrl!,
+                                          effectiveImagePadding,
                                         ),
                                 ),
 
@@ -366,7 +379,11 @@ class _ProductGridCardState extends State<ProductGridCard> {
                                           onTap: AppHaptics.action(
                                             _handleFavoriteTap,
                                           ),
-                                          customBorder: const CircleBorder(),
+                                          customBorder: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              AppRadii.button,
+                                            ),
+                                          ),
                                           child: Container(
                                             width:
                                                 ProductCardDesign.favoriteSize,
@@ -375,7 +392,10 @@ class _ProductGridCardState extends State<ProductGridCard> {
                                             decoration: BoxDecoration(
                                               color: ProductCardDesign
                                                   .favoriteBackground,
-                                              shape: BoxShape.circle,
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                AppRadii.button,
+                                              ),
                                               boxShadow: ProductCardDesign
                                                   .favoriteShadow,
                                             ),

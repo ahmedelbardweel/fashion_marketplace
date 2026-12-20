@@ -325,14 +325,14 @@ class _QuickTalkBodyState extends State<_QuickTalkBody>
                         padding: const EdgeInsets.all(6),
                         decoration: BoxDecoration(
                           color: AppColors.surfaceAlt,
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(0),
                           border: Border.all(color: AppColors.border),
                         ),
                         child: Row(
                           children: [
                             Bone.square(
                               size: 40,
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(0),
                             ),
                             const SizedBox(width: 8),
                             const Expanded(
@@ -605,7 +605,7 @@ class _QuickProductChip extends StatelessWidget {
                           color: AppColors.surface,
                           child: Icon(AppIcons.garment, size: 18),
                         )
-                      : Image.network(
+                      : AppNetworkImage(
                           product.coverImage!,
                           fit: BoxFit.cover,
                           cacheWidth: AssistantDesign.quickThumbCacheSize,

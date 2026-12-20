@@ -519,7 +519,7 @@ class BannerCanvasLayer {
       borderColorHex: (rawBorder == null || rawBorder.isEmpty)
           ? null
           : rawBorder,
-      borderRadius: numVal('br', 12.0).clamp(0.0, 99.0),
+      borderRadius: numVal('br', 5.0).clamp(0.0, 99.0),
       strokeWidth: numVal('sw', 0.0).clamp(0.0, 8.0),
       hasShadow: m['sh'] as bool? ?? false,
       showArrow: m['arw'] as bool? ?? true,
@@ -913,7 +913,7 @@ abstract final class BannerStudioTemplates {
               heightFactor: 0.84,
               colorHex: '#FFFFFF',
               strokeWidth: 1.0,
-              borderRadius: 14,
+              borderRadius: 5,
               opacity: 0.18,
             ),
             const BannerCanvasLayer(
@@ -993,7 +993,7 @@ abstract final class BannerStudioTemplates {
               fontWeight: 900,
               colorHex: '#FFFFFF',
               bgColorHex: '#EF4444',
-              borderRadius: 16,
+              borderRadius: 5,
               hasShadow: true,
             ),
             const BannerCanvasLayer(
@@ -1057,7 +1057,7 @@ abstract final class BannerStudioTemplates {
               heightFactor: 0.80,
               colorHex: '#FFFFFF',
               strokeWidth: 1.2,
-              borderRadius: 16,
+              borderRadius: 5,
               opacity: 0.28,
             ),
             const BannerCanvasLayer(
@@ -1192,7 +1192,7 @@ abstract final class BannerStudioTemplates {
               heightFactor: 0.68,
               colorHex: '#111318',
               opacity: 0.06,
-              borderRadius: 24,
+              borderRadius: 5,
             ),
             const BannerCanvasLayer(
               id: 'le_badge',

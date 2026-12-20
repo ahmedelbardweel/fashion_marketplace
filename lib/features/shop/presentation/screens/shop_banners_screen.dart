@@ -23,7 +23,7 @@ import '../providers/shop_providers.dart';
 import '../widgets/shop_components.dart';
 import '../widgets/shop_shell.dart';
 
-enum _ShopBannerFilter { all, active, paused }
+enum _ShopBannerFilter { all, pending, active, paused, rejected }
 
 class ShopBannersScreen extends ConsumerStatefulWidget {
   const ShopBannersScreen({super.key});
@@ -34,6 +34,19 @@ class ShopBannersScreen extends ConsumerStatefulWidget {
 
 class _ShopBannersScreenState extends ConsumerState<ShopBannersScreen> {
   _ShopBannerFilter _filter = _ShopBannerFilter.all;
+
+  List<AdminBanner> _applyFilter(List<AdminBanner> items) {
+    return switch (_filter) {
+      _ShopBannerFilter.all => items,
+      _ShopBannerFilter.pending =>
+        items.where((b) => b.isPendingApproval).toList(),
+      _ShopBannerFilter.active =>
+        items.where((b) => b.isApproved && b.isActive).toList(),
+      _ShopBannerFilter.paused =>
+        items.where((b) => b.isApproved && !b.isActive).toList(),
+      _ShopBannerFilter.rejected => items.where((b) => b.isRejected).toList(),
+    };
+  }
 
   Future<void> _openBannerSheet({AdminBanner? banner}) async {
     final shop = ref.read(myShopProvider).asData?.value;
@@ -221,8 +234,10 @@ class _ShopBannersScreenState extends ConsumerState<ShopBannersScreen> {
 
   Future<void> _openFilterSheet({
     required int totalCount,
+    required int pendingCount,
     required int activeCount,
     required int pausedCount,
+    required int rejectedCount,
   }) async {
     await AppBottomSheet.show<void>(
       context: context,
@@ -237,6 +252,17 @@ class _ShopBannersScreenState extends ConsumerState<ShopBannersScreen> {
               selected: _filter == _ShopBannerFilter.all,
               onTap: () {
                 setState(() => _filter = _ShopBannerFilter.all);
+                Navigator.of(context).pop();
+              },
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            _BannerFilterOptionRow(
+              label: 'قيد مراجعة الإدارة'.tr,
+              count: pendingCount,
+              dotColor: AppColors.warning,
+              selected: _filter == _ShopBannerFilter.pending,
+              onTap: () {
+                setState(() => _filter = _ShopBannerFilter.pending);
                 Navigator.of(context).pop();
               },
             ),
@@ -262,6 +288,17 @@ class _ShopBannersScreenState extends ConsumerState<ShopBannersScreen> {
                 Navigator.of(context).pop();
               },
             ),
+            const SizedBox(height: AppSpacing.xs),
+            _BannerFilterOptionRow(
+              label: 'مرفوض'.tr,
+              count: rejectedCount,
+              dotColor: AppColors.error,
+              selected: _filter == _ShopBannerFilter.rejected,
+              onTap: () {
+                setState(() => _filter = _ShopBannerFilter.rejected);
+                Navigator.of(context).pop();
+              },
+            ),
           ],
         ),
       ),
@@ -278,13 +315,19 @@ class _ShopBannersScreenState extends ConsumerState<ShopBannersScreen> {
     final busy = ref.watch(shopCatalogActionProvider).isLoading;
 
     final loadedBanners = bannersAsync.valueOrNull ?? const [];
-    final loadedActiveCount = loadedBanners.where((b) => b.isActive).length;
-    final loadedPausedCount = loadedBanners.length - loadedActiveCount;
-    final loadedFilteredBanners = loadedBanners.where((item) {
-      if (_filter == _ShopBannerFilter.active && !item.isActive) return false;
-      if (_filter == _ShopBannerFilter.paused && item.isActive) return false;
-      return true;
-    }).toList();
+    final loadedPendingCount = loadedBanners
+        .where((b) => b.isPendingApproval)
+        .length;
+    final loadedActiveCount = loadedBanners
+        .where((b) => b.isApproved && b.isActive)
+        .length;
+    final loadedPausedCount = loadedBanners
+        .where((b) => b.isApproved && !b.isActive)
+        .length;
+    final loadedRejectedCount = loadedBanners
+        .where((b) => b.isRejected)
+        .length;
+    final loadedFilteredBanners = _applyFilter(loadedBanners);
 
     final hasHeroBanner = approved && loadedFilteredBanners.isNotEmpty;
     final heroTopBarHeight =
@@ -305,8 +348,10 @@ class _ShopBannersScreenState extends ConsumerState<ShopBannersScreen> {
             badgeCount: _filter == _ShopBannerFilter.all ? 0 : 1,
             onTap: () => _openFilterSheet(
               totalCount: loadedBanners.length,
+              pendingCount: loadedPendingCount,
               activeCount: loadedActiveCount,
               pausedCount: loadedPausedCount,
+              rejectedCount: loadedRejectedCount,
             ),
           ),
         if (approved)
@@ -366,17 +411,21 @@ class _ShopBannersScreenState extends ConsumerState<ShopBannersScreen> {
                   );
                 }
 
-                final filtered = items.where((item) {
-                  if (_filter == _ShopBannerFilter.active && !item.isActive) {
-                    return false;
-                  }
-                  if (_filter == _ShopBannerFilter.paused && item.isActive) {
-                    return false;
-                  }
-                  return true;
-                }).toList();
+                final filtered = _applyFilter(items);
+                final pendingCount = items
+                    .where((b) => b.isPendingApproval)
+                    .length;
+                final rejectedCount = items.where((b) => b.isRejected).length;
 
                 if (filtered.isEmpty) {
+                  final emptyMsg = switch (_filter) {
+                    _ShopBannerFilter.pending =>
+                      'لا توجد بنرات قيد مراجعة الإدارة حالياً'.tr,
+                    _ShopBannerFilter.paused => 'لا توجد بنرات متوقفة حالياً'.tr,
+                    _ShopBannerFilter.rejected =>
+                      'لا توجد بنرات مرفوضة حالياً'.tr,
+                    _ => 'لا توجد بنرات نشطة حالياً'.tr,
+                  };
                   return AppRefreshIndicator(
                     onRefresh: () => ref.refresh(shopBannersProvider.future),
                     child: LayoutBuilder(
@@ -389,9 +438,7 @@ class _ShopBannersScreenState extends ConsumerState<ShopBannersScreen> {
                           child: Center(
                             child: AppEmpty(
                               icon: AppIcons.banners,
-                              message: _filter == _ShopBannerFilter.paused
-                                  ? 'لا توجد بنرات متوقفة حالياً'.tr
-                                  : 'لا توجد بنرات نشطة حالياً'.tr,
+                              message: emptyMsg,
                               actionLabel: 'عرض الكل'.tr,
                               onAction: () => setState(
                                 () => _filter = _ShopBannerFilter.all,
@@ -421,6 +468,34 @@ class _ShopBannersScreenState extends ConsumerState<ShopBannersScreen> {
                         onBannerTap: _openBannerActions,
                       ),
                       if (hasHeroBanner) const AppRefreshInlineSlot(),
+                      if (rejectedCount > 0 &&
+                          _filter != _ShopBannerFilter.rejected)
+                        Padding(
+                          padding: AppSpacing.page,
+                          child: ShopNoticeBanner(
+                            title:
+                                '${'بنرات تحتاج تعديل'.tr} ($rejectedCount)',
+                            message:
+                                'اضغط على البنر المرفوض لمعرفة سبب الرفض وتعديله وإعادة إرساله للمراجعة.',
+                            tone: BadgeTone.error,
+                            actionLabel: 'عرض المرفوضة',
+                            onAction: () => setState(
+                              () => _filter = _ShopBannerFilter.rejected,
+                            ),
+                          ),
+                        )
+                      else if (pendingCount > 0 &&
+                          _filter != _ShopBannerFilter.pending)
+                        Padding(
+                          padding: AppSpacing.page,
+                          child: ShopNoticeBanner(
+                            title:
+                                '${'بنرات بانتظار موافقة الإدارة'.tr} ($pendingCount)',
+                            message:
+                                'سيظهر البنر للعملاء تلقائياً فور موافقة الإدارة عليه.',
+                            tone: BadgeTone.warning,
+                          ),
+                        ),
                     ],
                   ),
                 );

@@ -50,6 +50,9 @@ class SessionGate {
 
     switch (shop.visibleStatus) {
       case ShopStatus.approved:
+        if (!shop.isSubscriptionActive) {
+          return AppRoutes.shopSubscriptionRenew;
+        }
         return AppRoutes.shopHome;
       case ShopStatus.draft:
         return AppRoutes.shopCompleteProfile;

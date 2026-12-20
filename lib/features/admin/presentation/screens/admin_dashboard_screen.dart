@@ -1,4 +1,3 @@
-import '../../../operations/operations_screen.dart';
 import 'package:fashion_marketplace/core/utils/app_haptics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,7 +9,6 @@ import '../../../../core/widgets/app_empty.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/app_skeleton.dart';
 import '../../../../core/widgets/loading_fixtures.dart';
-import '../../../../core/widgets/promo_banner_carousel.dart';
 import '../../../../router/routes.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../shop/presentation/providers/shop_providers.dart';
@@ -27,24 +25,17 @@ class AdminDashboardScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final user = ref.watch(authControllerProvider).user;
     final statsAsync = ref.watch(adminStatsProvider);
     final bannersAsync = ref.watch(adminBannersProvider);
     final ordersAsync = ref.watch(adminOrdersProvider);
     final subOverviewAsync = ref.watch(adminSubscriptionPayoutOverviewProvider);
-    final busy = ref.watch(adminActionProvider).isLoading;
+    final busy = ref.watch(adminActionProvider.select((state) => state.isLoading));
 
     final hasScreenError = statsAsync.hasError && !statsAsync.hasValue;
     final allLoadedBanners = bannersAsync.asData?.value ?? const [];
-    final activeBanners = allLoadedBanners
-        .where((b) => b.isApproved && b.isActive)
-        .toList();
     final pendingBannersCount = allLoadedBanners
         .where((b) => b.isPendingApproval)
         .length;
-    final hasHeroBanner = !hasScreenError && activeBanners.isNotEmpty;
-    final heroTopBarHeight =
-        MediaQuery.paddingOf(context).top + AppBarDesign.height;
 
     final pendingShopsCount = statsAsync.asData?.value.pendingShops ?? 0;
     final pendingSubsCount =
@@ -66,17 +57,16 @@ class AdminDashboardScreen extends ConsumerWidget {
 
     return AdminScaffold(
       title: 'لوحة الإدارة'.tr,
-      titleWidget: AdminGreetingHeader(user: user),
-      showBack: false,
-      extendBodyUnderTopCorners: !hasHeroBanner,
-      extendBodyBehindTopBar: hasHeroBanner,
-      actions: [
-        const Center(
-          child: Padding(
-            padding: EdgeInsetsDirectional.only(end: 2),
-            child: DecartCreditsAppBarChip(),
-          ),
+      titleWidget: Consumer(
+        builder: (context, ref, _) => AdminGreetingHeader(
+          user: ref.watch(authControllerProvider.select((state) => state.user)),
         ),
+      ),
+      showBack: false,
+      extendBodyUnderTopCorners: false,
+      extendBodyBehindTopBar: false,
+      actions: [
+        const DecartCreditsAppBarChip(),
         AppBarCircleButton(
           tooltip: 'الإشعارات'.tr,
           icon: AppIcons.bell,
@@ -95,44 +85,14 @@ class AdminDashboardScreen extends ConsumerWidget {
               ),
             )
           : AppRefreshIndicator(
-              inlineSlot: hasHeroBanner,
-              edgeOffset: hasHeroBanner ? 0 : AppBarDesign.bottomRadius,
               onRefresh: handleRefresh,
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: AppSpacing.withBottomClearance(context),
                 children: [
-                  // 1) Full-bleed Hero Banner merged behind transparent Top Bar
-                  //    (1:1 parity with Customer Home & Shop Dashboard)
-                  bannersAsync.skeletonWhen(
-                    onRetry: () => ref.invalidate(adminBannersProvider),
-                    placeholder: LoadingFixtures.banners,
-                    skipLoadingOnReload: true,
-                    error: (_, _) =>
-                        const SizedBox(height: AppBarDesign.bottomRadius),
-                    data: (banners) {
-                      final active = banners
-                          .where((b) => b.isApproved && b.isActive)
-                          .toList();
-                      if (active.isEmpty) {
-                        return const SizedBox(
-                          height: AppBarDesign.bottomRadius,
-                        );
-                      }
-                      return PromoBannerCarousel(
-                        banners: active,
-                        topOverlap: hasHeroBanner
-                            ? heroTopBarHeight
-                            : AppBarDesign.bottomRadius,
-                        onBannerTap: (_) => context.go(AppRoutes.adminBanners),
-                      );
-                    },
-                  ),
+                  const SizedBox(height: AppSpacing.xs),
 
-                  if (hasHeroBanner) const AppRefreshInlineSlot(),
-
-                  // 2) Top Horizontal Admin Quick Actions Strip
-                  //    (Exact CategoryDepartmentGrid / ShopQuickActionsStrip design)
+                  // 1) Top Fixed 5 Daily Admin Quick Actions Strip
                   _AdminQuickActionsStrip(
                     pendingShopsCount: pendingShopsCount,
                     pendingSubsCount: pendingSubsCount,
@@ -143,15 +103,7 @@ class AdminDashboardScreen extends ConsumerWidget {
                     onNotifications: () =>
                         context.push(AppRoutes.adminNotifications),
                     onBanners: () => context.go(AppRoutes.adminBanners),
-                    onCategories: () => context.push(AppRoutes.adminCategories),
                     onProducts: () => context.push(AppRoutes.adminProducts),
-                    onUsers: () => context.push(AppRoutes.adminUsers),
-                    onPlans: () =>
-                        context.push(AppRoutes.adminSubscriptionPlans),
-                    onRegions: () => context.push(AppRoutes.adminRegions),
-                    onPayments: () =>
-                        context.push(AppRoutes.adminPaymentMethods),
-                    onReports: () => context.push(AppRoutes.adminReports),
                   ),
 
                   Padding(
@@ -159,7 +111,6 @@ class AdminDashboardScreen extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const OperationsSummary(admin: true),
                         // 3) Pending Alert (only when action is needed)
                         if (pendingShopsCount > 0) ...[
                           AdminNoticeBanner(
@@ -225,9 +176,8 @@ class AdminDashboardScreen extends ConsumerWidget {
                                         icon: AppIcons.wallet,
                                         label: 'مبيعات اليوم'.tr,
                                         value: AppFormat.price(todaySales),
-                                        onTap: () => context.push(
-                                          AppRoutes.adminRevenue,
-                                        ),
+                                        onTap: () =>
+                                            context.go(AppRoutes.adminFinance),
                                       ),
                                     ),
                                     const SizedBox(width: gridGap),
@@ -263,19 +213,9 @@ class AdminDashboardScreen extends ConsumerWidget {
                                         value: AppFormat.price(
                                           stats.totalSales,
                                         ),
-                                        onTap: () => context.push(
-                                          AppRoutes.adminRevenue,
+                                        onTap: () => context.go(
+                                          AppRoutes.adminFinance,
                                         ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: gridGap),
-                                    Expanded(
-                                      child: _AdminCompactStatTile(
-                                        icon: AppIcons.checkCircle,
-                                        label: 'إجمالي الطلبات'.tr,
-                                        value: '${stats.orders}',
-                                        onTap: () =>
-                                            context.go(AppRoutes.adminOrders),
                                       ),
                                     ),
                                     const SizedBox(width: gridGap),
@@ -289,12 +229,7 @@ class AdminDashboardScreen extends ConsumerWidget {
                                         ),
                                       ),
                                     ),
-                                  ],
-                                ),
-                                const SizedBox(height: gridGap),
-                                // Row 3: Ecosystem & Catalog
-                                Row(
-                                  children: [
+                                    const SizedBox(width: gridGap),
                                     Expanded(
                                       child: _AdminCompactStatTile(
                                         icon: AppIcons.user,
@@ -302,27 +237,6 @@ class AdminDashboardScreen extends ConsumerWidget {
                                         value: '${stats.customers}',
                                         onTap: () =>
                                             context.push(AppRoutes.adminUsers),
-                                      ),
-                                    ),
-                                    const SizedBox(width: gridGap),
-                                    Expanded(
-                                      child: _AdminCompactStatTile(
-                                        icon: AppIcons.garment,
-                                        label: 'المنتجات'.tr,
-                                        value: '${stats.products}',
-                                        onTap: () => context.push(
-                                          AppRoutes.adminProducts,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: gridGap),
-                                    Expanded(
-                                      child: _AdminCompactStatTile(
-                                        icon: AppIcons.offers,
-                                        label: 'العروض النشطة'.tr,
-                                        value: '${stats.activeOffers}',
-                                        onTap: () =>
-                                            context.go(AppRoutes.adminBanners),
                                       ),
                                     ),
                                   ],
@@ -423,13 +337,7 @@ class _AdminQuickActionsStrip extends StatelessWidget {
     required this.onFinance,
     required this.onNotifications,
     required this.onBanners,
-    required this.onCategories,
     required this.onProducts,
-    required this.onUsers,
-    required this.onPlans,
-    required this.onRegions,
-    required this.onPayments,
-    required this.onReports,
   });
 
   final int pendingShopsCount;
@@ -439,13 +347,7 @@ class _AdminQuickActionsStrip extends StatelessWidget {
   final VoidCallback onFinance;
   final VoidCallback onNotifications;
   final VoidCallback onBanners;
-  final VoidCallback onCategories;
   final VoidCallback onProducts;
-  final VoidCallback onUsers;
-  final VoidCallback onPlans;
-  final VoidCallback onRegions;
-  final VoidCallback onPayments;
-  final VoidCallback onReports;
 
   @override
   Widget build(BuildContext context) {
@@ -459,7 +361,7 @@ class _AdminQuickActionsStrip extends StatelessWidget {
           ),
           (
             icon: AppIcons.payment,
-            label: 'الكشف المالي'.tr,
+            label: 'الاشتراكات'.tr,
             badge: pendingSubsCount,
             onTap: onFinance,
           ),
@@ -476,146 +378,101 @@ class _AdminQuickActionsStrip extends StatelessWidget {
             onTap: onBanners,
           ),
           (
-            icon: AppIcons.catalog,
-            label: 'التصنيفات'.tr,
-            badge: 0,
-            onTap: onCategories,
-          ),
-          (
             icon: AppIcons.garment,
             label: 'المنتجات'.tr,
             badge: 0,
             onTap: onProducts,
           ),
-          (
-            icon: AppIcons.user,
-            label: 'المستخدمون'.tr,
-            badge: 0,
-            onTap: onUsers,
-          ),
-          (
-            icon: AppIcons.wallet,
-            label: 'الباقات'.tr,
-            badge: 0,
-            onTap: onPlans,
-          ),
-          (
-            icon: AppIcons.location,
-            label: 'المناطق'.tr,
-            badge: 0,
-            onTap: onRegions,
-          ),
-          (
-            icon: IconsaxPlusLinear.bank,
-            label: 'طرق الدفع'.tr,
-            badge: 0,
-            onTap: onPayments,
-          ),
-          (
-            icon: AppIcons.dashboard,
-            label: 'التقارير'.tr,
-            badge: 0,
-            onTap: onReports,
-          ),
         ];
 
     const tileHeight = 46.0;
-    const itemWidth = 76.0;
 
-    return SizedBox(
-      height: tileHeight + 28,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.md,
-          AppSpacing.xs,
-          AppSpacing.md,
-          0,
-        ),
-        itemCount: items.length,
-        separatorBuilder: (_, _) =>
-            const SizedBox(width: HomeDesign.departmentGridGap),
-        itemBuilder: (context, index) {
-          final item = items[index];
-          return SizedBox(
-            width: itemWidth,
-            child: InkWell(
-              onTap: AppHaptics.action(item.onTap),
-              borderRadius: BorderRadius.circular(
-                HomeDesign.departmentCornerRadius,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      Container(
-                        width: itemWidth,
-                        height: tileHeight,
-                        decoration: BoxDecoration(
-                          color: AppColors.surfaceAlt,
-                          borderRadius: BorderRadius.circular(
-                            HomeDesign.departmentCornerRadius,
-                          ),
-                          border: Border.all(
-                            color: AppColors.border,
-                            width: 1.0,
-                          ),
-                        ),
-                        alignment: Alignment.center,
-                        child: Icon(
-                          item.icon,
-                          size: HomeDesign.departmentSquareSize * 0.44,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                      if (item.badge > 0)
-                        PositionedDirectional(
-                          top: -4,
-                          end: -4,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 5,
-                              vertical: 1.5,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.xs,
+        AppSpacing.md,
+        0,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) const SizedBox(width: 8),
+            Expanded(
+              child: InkWell(
+                onTap: AppHaptics.action(items[i].onTap),
+                borderRadius: BorderRadius.zero,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Container(
+                          width: double.infinity,
+                          height: tileHeight,
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceAlt,
+                            borderRadius: BorderRadius.zero,
+                            border: Border.all(
+                              color: AppColors.border,
+                              width: 1.0,
                             ),
-                            decoration: BoxDecoration(
-                              color: AppColors.primary,
-                              borderRadius: BorderRadius.circular(
-                                AppRadii.pill,
+                          ),
+                          alignment: Alignment.center,
+                          child: Icon(
+                            items[i].icon,
+                            size: HomeDesign.departmentSquareSize * 0.44,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                        if (items[i].badge > 0)
+                          PositionedDirectional(
+                            top: -4,
+                            end: -4,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 1.5,
                               ),
-                            ),
-                            child: Text(
-                              item.badge > 99 ? '99+' : '${item.badge}',
-                              style: TextStyle(
-                                fontSize: 9.5,
-                                fontWeight: AppFont.extraBold,
-                                color: AppColors.onPrimary,
+                              decoration: BoxDecoration(
+                                color: AppColors.primary,
+                                borderRadius: BorderRadius.zero,
+                              ),
+                              child: Text(
+                                items[i].badge > 99
+                                    ? '99+'
+                                    : '${items[i].badge}',
+                                style: TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: AppFont.extraBold,
+                                  color: AppColors.onPrimary,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    item.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: HomeDesign.departmentLabelSize,
-                      fontWeight: AppFont.bold,
-                      color: AppColors.text,
-                      height: 1.15,
+                      ],
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 5),
+                    Text(
+                      items[i].label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: AppFont.bold,
+                        color: AppColors.text,
+                        height: 1.15,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-          );
-        },
+          ],
+        ],
       ),
     );
   }

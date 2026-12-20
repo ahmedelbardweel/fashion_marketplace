@@ -139,14 +139,15 @@ class CustomerBottomNav extends StatelessWidget {
 
   int _indexFor(String location) {
     if (currentIndex != null) return currentIndex!;
-    if (location.startsWith(AppRoutes.customerProfile)) return 5;
-    if (location.startsWith(AppRoutes.customerOrders)) return 4;
-    if (location.startsWith(AppRoutes.customerFavorites)) return 3;
-    if (location.startsWith(AppRoutes.customerOffers)) return 2;
+    if (location.startsWith(AppRoutes.customerProfile)) return 6;
+    if (location.startsWith(AppRoutes.customerOrders)) return 5;
+    if (location.startsWith(AppRoutes.customerFavorites)) return 4;
+    if (location.startsWith(AppRoutes.customerOffers)) return 3;
     if (location.startsWith(AppRoutes.customerCatalog) ||
         location.startsWith('/customer/products')) {
-      return 1;
+      return 2;
     }
+    if (location.startsWith(AppRoutes.customerShops)) return 1;
     return 0;
   }
 
@@ -170,12 +171,23 @@ class CustomerBottomNav extends StatelessWidget {
           ),
         ),
         LiquidGlassNavItem(
+          label: 'المحلات'.tr,
+          icon: AppIcons.shop,
+          activeIcon: AppIcons.shopActive,
+          onTap: () => AppRefreshIndicator.handleBottomNavTap(
+            targetRoute: AppRoutes.customerShops,
+            selected: current == 1,
+            currentLocation: location,
+            onNavigate: () => context.go(AppRoutes.customerShops),
+          ),
+        ),
+        LiquidGlassNavItem(
           label: 'المنتجات'.tr,
           icon: AppIcons.grid,
           activeIcon: AppIcons.gridActive,
           onTap: () => AppRefreshIndicator.handleBottomNavTap(
             targetRoute: AppRoutes.customerCatalog,
-            selected: current == 1,
+            selected: current == 2,
             currentLocation: location,
             onNavigate: () => context.go(AppRoutes.customerCatalog),
           ),
@@ -186,7 +198,7 @@ class CustomerBottomNav extends StatelessWidget {
           activeIcon: AppIcons.offersActive,
           onTap: () => AppRefreshIndicator.handleBottomNavTap(
             targetRoute: AppRoutes.customerOffers,
-            selected: current == 2,
+            selected: current == 3,
             currentLocation: location,
             onNavigate: () => context.go(AppRoutes.customerOffers),
           ),
@@ -197,7 +209,7 @@ class CustomerBottomNav extends StatelessWidget {
           activeIcon: AppIcons.heartFilled,
           onTap: () => AppRefreshIndicator.handleBottomNavTap(
             targetRoute: AppRoutes.customerFavorites,
-            selected: current == 3,
+            selected: current == 4,
             currentLocation: location,
             onNavigate: () => context.go(AppRoutes.customerFavorites),
           ),
@@ -208,7 +220,7 @@ class CustomerBottomNav extends StatelessWidget {
           activeIcon: AppIcons.ordersActive,
           onTap: () => AppRefreshIndicator.handleBottomNavTap(
             targetRoute: AppRoutes.customerOrders,
-            selected: current == 4,
+            selected: current == 5,
             currentLocation: location,
             onNavigate: () => context.go(AppRoutes.customerOrders),
           ),
@@ -219,7 +231,7 @@ class CustomerBottomNav extends StatelessWidget {
           activeIcon: AppIcons.userActive,
           onTap: () => AppRefreshIndicator.handleBottomNavTap(
             targetRoute: AppRoutes.customerProfile,
-            selected: current == 5,
+            selected: current == 6,
             currentLocation: location,
             onNavigate: () => context.go(AppRoutes.customerProfile),
           ),

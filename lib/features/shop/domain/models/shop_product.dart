@@ -158,9 +158,10 @@ class ShopProduct {
   bool get has3dModel => model3dUrl != null;
 
   String? get coverImage {
-    if (galleryImages.isNotEmpty) return galleryImages.first.filePath;
-    if (images.isNotEmpty) return images.first.filePath;
-    return null;
+    for (final image in images) {
+      if (image.kind != 'ar') return image.filePath;
+    }
+    return images.firstOrNull?.filePath;
   }
 
   factory ShopProduct.fromMap(Map<String, dynamic> map) {

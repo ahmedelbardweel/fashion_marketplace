@@ -359,12 +359,12 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
                   child: Row(
                     children: [
                       ClipRRect(
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(0),
                         child: Container(
                           width: 64,
                           height: 64,
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(16),
+                            borderRadius: BorderRadius.circular(0),
                             border: Border.all(color: AppColors.borderStrong),
                           ),
                           child: Image.asset(
@@ -444,12 +444,12 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
                               clipBehavior: Clip.none,
                               children: [
                                 ClipRRect(
-                                  borderRadius: BorderRadius.circular(14),
+                                  borderRadius: BorderRadius.circular(0),
                                   child: Container(
                                     width: 58,
                                     height: 58,
                                     decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(14),
+                                      borderRadius: BorderRadius.circular(0),
                                       border: Border.all(
                                         color: AppColors.border,
                                       ),
@@ -1192,9 +1192,9 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
 
               const SizedBox(height: AppSpacing.md),
 
-              // 3) Finance & Operations (Compact 4-row group)
+              // 3) Marketplace Management (4 compact rows — excluding bottom-nav tabs)
               Text(
-                'المالية والتشغيل'.tr,
+                'إدارة السوق'.tr,
                 style: TextStyle(
                   fontSize: SectionDesign.titleSize,
                   fontWeight: SectionDesign.titleWeight,
@@ -1208,25 +1208,11 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
                 child: Column(
                   children: [
                     AdminProfileMenuRow(
-                      icon: AppIcons.shop,
-                      title: 'المحلات',
-                      subtitle: 'إدارة المحلات',
-                      onTap: () => context.push(AppRoutes.adminShopsManage),
-                    ),
-                    const Divider(height: 1),
-                    AdminProfileMenuRow(
                       icon: AppIcons.orders,
                       title: 'طلبات الانضمام',
                       subtitle: 'إدارة طلبات الانضمام',
                       onTap: () =>
                           context.push(AppRoutes.adminShopApplications),
-                    ),
-                    const Divider(height: 1),
-                    AdminProfileMenuRow(
-                      icon: AppIcons.banners,
-                      title: 'البنرات',
-                      subtitle: 'إدارة البنرات',
-                      onTap: () => context.push(AppRoutes.adminBanners),
                     ),
                     const Divider(height: 1),
                     AdminProfileMenuRow(
@@ -1244,9 +1230,36 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
                     ),
                     const Divider(height: 1),
                     AdminProfileMenuRow(
+                      icon: AppIcons.dashboard,
+                      title: 'التقارير',
+                      subtitle: 'تقارير الأداء والمبيعات',
+                      onTap: () => context.push(AppRoutes.adminReports),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: AppSpacing.md),
+
+              // 4) Subscriptions & Payments (4 compact rows)
+              Text(
+                'الاشتراكات والمدفوعات'.tr,
+                style: TextStyle(
+                  fontSize: SectionDesign.titleSize,
+                  fontWeight: SectionDesign.titleWeight,
+                  color: AppColors.text,
+                ),
+              ),
+              const SizedBox(height: SectionDesign.spacingBelow),
+
+              AppCard(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  children: [
+                    AdminProfileMenuRow(
                       icon: AppIcons.payment,
-                      title: 'الاشتراكات والكشف المالي للمحلات',
-                      subtitle: 'مراجعة إشعارات الاشتراك وكشف مستحقات المحلات',
+                      title: 'اشتراكات المحلات',
+                      subtitle: 'مراجعة إشعارات الاشتراك وحالة اشتراكات المتاجر',
                       onTap: () => context.push(AppRoutes.adminRevenue),
                     ),
                     const Divider(height: 1),
@@ -1259,18 +1272,18 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
                     ),
                     const Divider(height: 1),
                     AdminProfileMenuRow(
-                      icon: AppIcons.location,
-                      title: 'مناطق قطاع غزة والتوصيل',
-                      subtitle: 'إدارة المحافظات الخمس والأحياء ورسوم التوصيل',
-                      onTap: () => context.push(AppRoutes.adminRegions),
-                    ),
-                    const Divider(height: 1),
-                    AdminProfileMenuRow(
                       icon: IconsaxPlusLinear.bank,
                       title: 'طرق الدفع والحوالات (غزة)',
                       subtitle:
                           'أرقام بنك فلسطين والمحافظ الإلكترونية وتفعيلها وإيقافها',
                       onTap: () => context.push(AppRoutes.adminPaymentMethods),
+                    ),
+                    const Divider(height: 1),
+                    AdminProfileMenuRow(
+                      icon: AppIcons.location,
+                      title: 'مناطق قطاع غزة والتوصيل',
+                      subtitle: 'إدارة المحافظات الخمس والأحياء ورسوم التوصيل',
+                      onTap: () => context.push(AppRoutes.adminRegions),
                     ),
                   ],
                 ),
@@ -1374,7 +1387,6 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
                     ),
                     const Divider(height: 1),
                     const PushNotificationSettingsRow(),
-                    const Divider(height: 1),
                   ],
                 ),
               ),

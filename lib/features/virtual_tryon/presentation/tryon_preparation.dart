@@ -615,7 +615,7 @@ class LightingOnlyChecklist extends StatelessWidget {
           Row(
             children: [
               InkWell(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(0),
                 onTap: onChangeZone,
                 child: Container(
                   padding: const EdgeInsets.symmetric(
@@ -624,7 +624,7 @@ class LightingOnlyChecklist extends StatelessWidget {
                   ),
                   decoration: BoxDecoration(
                     color: zoneColor.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(0),
                     border: Border.all(color: zoneColor),
                   ),
                   child: Row(
@@ -673,7 +673,7 @@ class LightingOnlyChecklist extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           ClipRRect(
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(0),
             child: LinearProgressIndicator(
               value: assessment.progress > 0 ? assessment.progress : null,
               minHeight: 5,
@@ -765,7 +765,7 @@ class ZoneFramedGuidePainter extends CustomPainter {
       ),
     };
 
-    final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(24));
+    final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(0));
     canvas.drawRRect(
       rrect,
       Paint()

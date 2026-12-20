@@ -18,6 +18,7 @@ import '../../../../core/widgets/gaza_region_picker_sheet.dart';
 import '../../domain/models/shop.dart';
 import '../../domain/models/shop_product.dart';
 import '../providers/shop_catalog_providers.dart';
+import 'shop_logo_preview_sheet.dart';
 
 // =============================================================================
 //  1) دوال مساعدة موحدة لحالات المتجر والطلبات والمنتجات والتنسيق
@@ -1505,6 +1506,72 @@ class _ShopMediaManagerCardState extends ConsumerState<ShopMediaManagerCard> {
     }
   }
 
+  Future<void> _handleLogoPickAndUpload() async {
+    while (mounted) {
+      final picked = await MediaPicker.pickImage();
+      if (picked == null || !mounted) return;
+      final confirmed = await showShopLogoCustomerPreviewSheet(
+        context,
+        shop: widget.shop,
+        pickedLogoBytes: picked.bytes,
+        isConfirmUpload: true,
+      );
+      if (confirmed == false) {
+        continue;
+      }
+      if (confirmed != true || !mounted) {
+        return;
+      }
+
+      setState(() => _activeUpload = 'logo');
+      try {
+        final url = await ref
+            .read(shopStorageRepositoryProvider)
+            .uploadBytes(
+              bucket: 'shop-media',
+              folder: 'logo',
+              fileName: picked.fileName,
+              bytes: picked.bytes,
+              contentType: picked.contentType,
+            );
+        final ok = await ref
+            .read(shopCatalogActionProvider.notifier)
+            .setLogo(url);
+        if (!mounted) return;
+        showAppSnackBar(
+          context,
+          ok ? 'تم رفع الشعار'.tr : 'تعذر رفع الشعار'.tr,
+          isError: !ok,
+        );
+      } catch (error) {
+        if (!mounted) return;
+        showAppSnackBar(
+          context,
+          ref.read(shopStorageRepositoryProvider).mapError(error),
+          isError: true,
+        );
+      } finally {
+        if (mounted) setState(() => _activeUpload = null);
+      }
+      return;
+    }
+  }
+
+  Future<void> _openExistingLogoPreview(bool canUpload) async {
+    final logoUrl = widget.shop?.logoPath;
+    if (logoUrl == null || logoUrl.trim().isEmpty) return;
+    final wantsChange = await showShopLogoCustomerPreviewSheet(
+      context,
+      shop: widget.shop,
+      logoUrl: logoUrl,
+      isConfirmUpload: false,
+      canChangeExisting: canUpload,
+    );
+    if (wantsChange == true && canUpload && mounted) {
+      await _handleLogoPickAndUpload();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final images = ref.watch(shopImagesProvider).valueOrNull ?? const [];
@@ -1536,6 +1603,30 @@ class _ShopMediaManagerCardState extends ConsumerState<ShopMediaManagerCard> {
                 ),
             ],
           ),
+          if (shop?.logoPath?.trim().isNotEmpty ?? false) ...[
+            const SizedBox(height: AppSpacing.sm),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _activeUpload == 'logo'
+                    ? null
+                    : AppHaptics.action(
+                        () => _openExistingLogoPreview(canUpload),
+                      ),
+                icon: Icon(AppIcons.eye, size: 17, color: AppColors.primary),
+                label: Text('معاينة ظهور الشعار لدى العميل'.tr),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.text,
+                  backgroundColor: AppColors.surfaceAlt,
+                  side: BorderSide(color: AppColors.border),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppRadii.md),
+                  ),
+                  minimumSize: const Size(0, 40),
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: AppSpacing.md),
           Row(
             children: [
@@ -1547,19 +1638,7 @@ class _ShopMediaManagerCardState extends ConsumerState<ShopMediaManagerCard> {
                       : 'غير مرفوع'.tr,
                   imageUrl: shop?.logoPath,
                   loading: _activeUpload == 'logo',
-                  onTap: canUpload
-                      ? () => _handleUpload(
-                          key: 'logo',
-                          picker: MediaPicker.pickImage,
-                          bucket: 'shop-media',
-                          folder: 'logo',
-                          onUploaded: (url) => ref
-                              .read(shopCatalogActionProvider.notifier)
-                              .setLogo(url),
-                          successMessage: 'تم رفع الشعار',
-                          failMessage: 'تعذر رفع الشعار',
-                        )
-                      : null,
+                  onTap: canUpload ? _handleLogoPickAndUpload : null,
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
@@ -1588,6 +1667,30 @@ class _ShopMediaManagerCardState extends ConsumerState<ShopMediaManagerCard> {
               ),
             ],
           ),
+          if (shop?.logoPath?.trim().isNotEmpty ?? false) ...[
+            const SizedBox(height: AppSpacing.sm),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _activeUpload == 'logo'
+                    ? null
+                    : AppHaptics.action(
+                        () => _openExistingLogoPreview(canUpload),
+                      ),
+                icon: Icon(AppIcons.eye, size: 17, color: AppColors.primary),
+                label: Text('معاينة ظهور الشعار لدى العميل'.tr),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.text,
+                  backgroundColor: AppColors.surfaceAlt,
+                  side: BorderSide(color: AppColors.border),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppRadii.md),
+                  ),
+                  minimumSize: const Size(0, 40),
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: AppSpacing.md),
           Row(
             children: [

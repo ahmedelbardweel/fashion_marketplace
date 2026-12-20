@@ -853,7 +853,7 @@ class _SelectableLayerFrame extends StatelessWidget {
           padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
             border: Border.all(color: frameColor, width: 1.3),
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(0),
           ),
           child: child,
         ),
@@ -959,7 +959,7 @@ class _StudioGridGuidePainter extends CustomPainter {
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromLTRB(14, 12, size.width - 14, size.height - 12),
-        const Radius.circular(8),
+        const Radius.circular(0),
       ),
       safePaint,
     );

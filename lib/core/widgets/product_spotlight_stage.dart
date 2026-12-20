@@ -3,6 +3,7 @@ import 'dart:collection';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -43,7 +44,6 @@ class GarmentLuminanceAnalyzer {
   GarmentLuminanceAnalyzer._();
 
   static const int _maxCacheEntries = 500;
-  static const int _maxConcurrentJobs = 2;
   static const double darkLuminanceThreshold = 0.34;
   static const double lightLuminanceThreshold = 0.78;
 
@@ -75,8 +75,8 @@ class GarmentLuminanceAnalyzer {
   }
 
   /// Resolves the mean opaque luminance (`0.0..1.0`) of [url].
-  /// Deduplicates concurrent calls, limits GPU texture readbacks to
-  /// [_maxConcurrentJobs] LIFO workers, and skips cards scrolled off-screen.
+  /// Uses the device's worker limit, prioritizes recent requests and skips
+  /// cards that no longer need their luminance result.
   static Future<double?> measureLuminance(
     String? url, {
     bool Function()? isStillNeeded,
@@ -133,7 +133,7 @@ class GarmentLuminanceAnalyzer {
 
   static Future<void> _runJob(_PendingLuminanceJob job) async {
     try {
-      final result = await _computeLuminance(job.url);
+      final result = await _computeLuminance(job);
       if (result != null) {
         _cache[job.url] = result;
         if (_cache.length > _maxCacheEntries) {
@@ -154,10 +154,15 @@ class GarmentLuminanceAnalyzer {
     }
   }
 
-  static Future<double?> _computeLuminance(String url) async {
+  static Future<double?> _computeLuminance(_PendingLuminanceJob job) async {
+    final url = job.url;
     ImageProvider provider;
-    final cachedFile = OfflineImageCacheService.instance.getCachedFileSync(url);
-    if (cachedFile != null) {
+    final cache = OfflineImageCacheService.instance;
+    if (!kIsWeb) {
+      // Join the display image's download. A separate NetworkImage with a
+      // different resize key would fetch the full file a second time.
+      final cachedFile = await cache.getOrDownloadFile(url);
+      if (cachedFile == null || !job.anyStillNeeded) return null;
       provider = ResizeImage(FileImage(cachedFile), width: 16, height: 16);
     } else if (url.startsWith('http://') || url.startsWith('https://')) {
       provider = ResizeImage(NetworkImage(url), width: 16, height: 16);
@@ -173,6 +178,7 @@ class GarmentLuminanceAnalyzer {
         if (!completer.isCompleted) {
           completer.complete(info.image.clone());
         }
+        info.dispose();
         stream.removeListener(listener);
       },
       onError: (_, _) {
@@ -526,6 +532,7 @@ class ProductSpotlightStage extends StatefulWidget {
     this.fixtureTopOffset = 0,
     this.fixtureLeftOffset = 0,
     this.fixtureScale = 1.0,
+    this.reactToScroll = true,
     this.fixtureOpacity = 1.0,
     this.contentTranslateY = 0.0,
     this.contentScale = 1.0,
@@ -541,6 +548,7 @@ class ProductSpotlightStage extends StatefulWidget {
   final double fixtureTopOffset;
   final double fixtureLeftOffset;
   final double fixtureScale;
+  final bool reactToScroll;
   final double fixtureOpacity;
   final double contentTranslateY;
   final double contentScale;
@@ -668,7 +676,7 @@ class _ProductSpotlightStageState extends State<ProductSpotlightStage>
     super.didChangeDependencies();
     _disableAnimations = MediaQuery.disableAnimationsOf(context);
     _viewportHeight = MediaQuery.sizeOf(context).height;
-    _attachAncestorScrollListeners();
+    _syncScrollListeners();
 
     final darkNow = AppColors.isDark;
     if (darkNow != _lastIsDark) {
@@ -689,7 +697,13 @@ class _ProductSpotlightStageState extends State<ProductSpotlightStage>
     _lastPixels.clear();
   }
 
-  void _attachAncestorScrollListeners() {
+  void _syncScrollListeners() {
+    if (!widget.reactToScroll ||
+        _disableAnimations ||
+        AppPerformanceProfile.instance.isLowEnd) {
+      _detachScrollListeners();
+      return;
+    }
     final discovered = <ScrollPosition>[];
     context.visitAncestorElements((element) {
       if (element is StatefulElement && element.state is ScrollableState) {
@@ -733,6 +747,10 @@ class _ProductSpotlightStageState extends State<ProductSpotlightStage>
 
   void _onScrollPositionChanged(ScrollPosition pos) {
     if (!pos.hasPixels || _disableAnimations) return;
+    if (AppPerformanceProfile.instance.isLowEnd) {
+      _detachScrollListeners();
+      return;
+    }
     final current = pos.pixels;
     final prev = _lastPixels[pos] ?? current;
     final delta = current - prev;
@@ -778,6 +796,9 @@ class _ProductSpotlightStageState extends State<ProductSpotlightStage>
   @override
   void didUpdateWidget(covariant ProductSpotlightStage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.reactToScroll != widget.reactToScroll) {
+      _syncScrollListeners();
+    }
     if (oldWidget.imageUrl != widget.imageUrl) {
       _userOverridden = false;
       _aimController.value = _centerAimAngle;
@@ -787,6 +808,7 @@ class _ProductSpotlightStageState extends State<ProductSpotlightStage>
 
   void _resolveAutoSpotlight({required bool initial}) {
     _analysisDebounce?.cancel();
+    final gen = ++_analysisGen;
     final url = widget.imageUrl?.trim();
     if (url == null || url.isEmpty) {
       _applyLightState(false, instant: initial);
@@ -808,7 +830,6 @@ class _ProductSpotlightStageState extends State<ProductSpotlightStage>
       _lightController.value = 0.0;
     }
 
-    final gen = ++_analysisGen;
     _analysisDebounce = Timer(const Duration(milliseconds: 90), () {
       if (!mounted || gen != _analysisGen || _userOverridden) return;
       unawaited(
@@ -1784,8 +1805,8 @@ class _SpotlightFixtureAndCordPainter extends CustomPainter {
       -7.8,
       17.5,
       7.8,
-      topLeft: const Radius.circular(6.0),
-      bottomLeft: const Radius.circular(6.0),
+      topLeft: const Radius.circular(0),
+      bottomLeft: const Radius.circular(0),
       topRight: const Radius.circular(2.5),
       bottomRight: const Radius.circular(2.5),
     );

@@ -62,15 +62,19 @@ class AppBarCircleButton extends StatelessWidget {
       message: tooltip,
       child: Material(
         color: resolvedFill,
-        shape: const CircleBorder(),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.button),
+        ),
         child: InkWell(
-          customBorder: const CircleBorder(),
+          customBorder: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadii.button),
+          ),
           onTap: onTap == null ? null : AppHaptics.action(onTap!),
           child: Container(
             width: size,
             height: size,
             decoration: BoxDecoration(
-              shape: BoxShape.circle,
+              borderRadius: BorderRadius.circular(AppRadii.button),
               border: Border.all(color: resolvedBorder),
             ),
             alignment: Alignment.center,

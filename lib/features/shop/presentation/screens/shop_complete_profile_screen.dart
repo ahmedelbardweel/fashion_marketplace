@@ -2,13 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../config/supabase_config.dart';
 import '../../../../core/theme/app_design.dart';
 import '../../../../core/utils/media_picker.dart';
 import '../../../../core/utils/snackbar_utils.dart';
+import '../../../../core/utils/validators.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_empty.dart';
 import '../../../../core/widgets/app_skeleton.dart';
+import '../../../../core/widgets/app_text_field.dart';
 import '../../../../core/widgets/loading_fixtures.dart';
 import '../../../../core/widgets/receipt_image_viewer.dart';
 import '../../../../router/routes.dart';
@@ -51,10 +54,14 @@ class _ShopCompleteProfileScreenState
   late final TextEditingController _registerController;
   late final TextEditingController _ownerNameController;
   late final TextEditingController _phoneController;
+  late final TextEditingController _payoutRecipientController;
+  late final TextEditingController _payoutMethodController;
+  late final TextEditingController _payoutNumberController;
   late final TextEditingController _subscriptionNotesController;
 
   int _step = 0;
   var _seeded = false;
+  var _payoutSeeded = false;
   var _visitedIdentity = false;
 
   SubscriptionPlan? _selectedPlan;
@@ -75,7 +82,56 @@ class _ShopCompleteProfileScreenState
     _registerController = TextEditingController();
     _ownerNameController = TextEditingController(text: user?.fullName ?? '');
     _phoneController = TextEditingController(text: user?.phone ?? '');
+    _payoutRecipientController = TextEditingController(
+      text: user?.fullName ?? '',
+    );
+    _payoutMethodController = TextEditingController();
+    _payoutNumberController = TextEditingController();
     _subscriptionNotesController = TextEditingController();
+    _loadExistingPayoutAccount();
+  }
+
+  Future<void> _loadExistingPayoutAccount() async {
+    if (_payoutSeeded) return;
+    _payoutSeeded = true;
+    try {
+      final raw = await SupabaseConfig.client.rpc('shop_get_transfer_account');
+      if (!mounted || raw is! Map) return;
+      final recipient = raw['recipient']?.toString().trim() ?? '';
+      if (recipient.isEmpty) return;
+      final parts = recipient.split(' • ').map((e) => e.trim()).toList();
+      if (parts.isNotEmpty && parts[0].isNotEmpty) {
+        _payoutRecipientController.text = parts[0];
+      }
+      if (parts.length >= 2 && _payoutMethodController.text.trim().isEmpty) {
+        _payoutMethodController.text = parts[1];
+      }
+      if (parts.length >= 3 && _payoutNumberController.text.trim().isEmpty) {
+        _payoutNumberController.text = parts.sublist(2).join(' • ');
+      }
+      setState(() {});
+    } catch (_) {
+      // Safe fallback before migration 067 or when shop record does not exist yet
+    }
+  }
+
+  String _formattedPayoutDetail() => [
+    _payoutRecipientController.text.trim(),
+    _payoutMethodController.text.trim(),
+    _payoutNumberController.text.trim(),
+  ].join(' • ');
+
+  Future<void> _savePayoutAccountSafe({bool throwOnError = false}) async {
+    if (_completedPayoutFieldsCount() < 3) return;
+    final detail = _formattedPayoutDetail();
+    try {
+      await SupabaseConfig.client.rpc(
+        'shop_set_transfer_account',
+        params: {'p_detail': detail},
+      );
+    } catch (e) {
+      if (throwOnError) rethrow;
+    }
   }
 
   @override
@@ -88,6 +144,9 @@ class _ShopCompleteProfileScreenState
     _registerController.dispose();
     _ownerNameController.dispose();
     _phoneController.dispose();
+    _payoutRecipientController.dispose();
+    _payoutMethodController.dispose();
+    _payoutNumberController.dispose();
     _subscriptionNotesController.dispose();
     super.dispose();
   }
@@ -131,13 +190,23 @@ class _ShopCompleteProfileScreenState
     return fields.where((f) => f.trim().isNotEmpty).length;
   }
 
+  int _completedPayoutFieldsCount() {
+    final fields = [
+      _payoutRecipientController.text,
+      _payoutMethodController.text,
+      _payoutNumberController.text,
+    ];
+    return fields.where((f) => f.trim().isNotEmpty).length;
+  }
+
   bool _hasReceipt(Shop? shop) =>
       _pickedReceipt != null ||
       (shop?.subscriptionReceiptUrl?.trim().isNotEmpty ?? false);
 
   List<double> _stepProgress(Shop? shop) {
     final shopRatio = _completedShopFieldsCount() / 5.0;
-    final ownerRatio = _completedOwnerFieldsCount() / 2.0;
+    final ownerRatio =
+        (_completedOwnerFieldsCount() + _completedPayoutFieldsCount()) / 5.0;
     final identityDone =
         _visitedIdentity ||
         (shop?.logoPath?.trim().isNotEmpty ?? false) ||
@@ -179,10 +248,13 @@ class _ShopCompleteProfileScreenState
       case 1:
         if (_ownerFormKey.currentState != null &&
             !_ownerFormKey.currentState!.validate()) {
-          return 'يرجى إدخال اسم صاحب المحل ورقم الهاتف بشكل صحيح'.tr;
+          return 'يرجى إكمال بيانات المالك وحساب استلام المستحقات'.tr;
         }
         if (_completedOwnerFieldsCount() < 2) {
           return 'يرجى إدخال اسم صاحب المحل ورقم الهاتف بشكل صحيح'.tr;
+        }
+        if (_completedPayoutFieldsCount() < 3) {
+          return 'يرجى إدخال بيانات حساب استلام المستحقات بالكامل'.tr;
         }
         return null;
       case 2:
@@ -266,6 +338,8 @@ class _ShopCompleteProfileScreenState
       );
       return;
     }
+    await _savePayoutAccountSafe();
+    if (!mounted) return;
     showAppSnackBar(context, 'تم حفظ بيانات المتجر كمسودة بنجاح'.tr);
   }
 
@@ -275,19 +349,23 @@ class _ShopCompleteProfileScreenState
       showAppSnackBar(context, err, isError: true);
       return;
     }
-    // When leaving Step 1 (Owner info) into Step 2 (Identity), save draft shop
-    // so logo/cover/document uploads immediately have a valid shop record.
-    if (_step == 1 && (shop == null || !shop.isProfileReady)) {
-      final actions = ref.read(shopActionProvider.notifier);
-      await actions.completeProfile(
-        shopName: _shopNameController.text,
-        description: _descriptionController.text,
-        city: _cityController.text,
-        address: _addressController.text,
-        commercialRegister: _registerController.text,
-        ownerName: _ownerNameController.text,
-        phone: _phoneController.text,
-      );
+    // When leaving Step 1 (Owner & Payout info) into Step 2 (Identity), save draft shop
+    // so logo/cover/document uploads and payout account immediately have a valid shop record.
+    if (_step == 1) {
+      if (shop == null || !shop.isProfileReady) {
+        final actions = ref.read(shopActionProvider.notifier);
+        await actions.completeProfile(
+          shopName: _shopNameController.text,
+          description: _descriptionController.text,
+          city: _cityController.text,
+          address: _addressController.text,
+          commercialRegister: _registerController.text,
+          ownerName: _ownerNameController.text,
+          phone: _phoneController.text,
+        );
+        if (!mounted) return;
+      }
+      await _savePayoutAccountSafe();
       if (!mounted) return;
     }
     _goToStep(_step + 1, shop);
@@ -363,6 +441,20 @@ class _ShopCompleteProfileScreenState
       );
       return;
     }
+
+    try {
+      await _savePayoutAccountSafe(throwOnError: true);
+    } catch (error) {
+      if (mounted) {
+        showAppSnackBar(
+          context,
+          actions.errorMessage(error),
+          isError: true,
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
 
     showAppSnackBar(
       context,
@@ -542,20 +634,117 @@ class _ShopCompleteProfileScreenState
     bool isPlaceholder,
     bool canEdit,
   ) {
+    final payoutComplete = _completedPayoutFieldsCount() == 3;
     return Form(
       key: isPlaceholder ? null : _ownerFormKey,
-      child: ShopDetailsFormFields(
-        shopNameController: _shopNameController,
-        descriptionController: _descriptionController,
-        cityController: _cityController,
-        addressController: _addressController,
-        registerController: _registerController,
-        ownerNameController: _ownerNameController,
-        phoneController: _phoneController,
-        enabled: canEdit,
-        showShopInfo: false,
-        showOwnerInfo: true,
-        onChanged: () => setState(() {}),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ShopDetailsFormFields(
+            shopNameController: _shopNameController,
+            descriptionController: _descriptionController,
+            cityController: _cityController,
+            addressController: _addressController,
+            registerController: _registerController,
+            ownerNameController: _ownerNameController,
+            phoneController: _phoneController,
+            enabled: canEdit,
+            showShopInfo: false,
+            showOwnerInfo: true,
+            onChanged: () => setState(() {}),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          AppCard(
+            borderColor: payoutComplete
+                ? AppColors.success.withValues(alpha: 0.45)
+                : AppColors.border,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceAlt,
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(
+                        AppIcons.wallet,
+                        size: 17,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'حساب استلام المستحقات'.tr,
+                            style: Theme.of(context).textTheme.titleSmall
+                                ?.copyWith(fontWeight: AppFont.bold),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'يُحفظ مرة واحدة لتحويل أرباح متجرك الأسبوعية عليه (كل خميس).'
+                                .tr,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    AppStatusBadge(
+                      label: payoutComplete ? 'مكتمل'.tr : 'مطلوب'.tr,
+                      tone: payoutComplete
+                          ? BadgeTone.success
+                          : BadgeTone.warning,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.md),
+                AppTextField(
+                  controller: _payoutRecipientController,
+                  label: 'اسم المستلم'.tr,
+                  hint: 'الاسم الكامل لصاحب الحساب أو المحفظة'.tr,
+                  prefixIcon: AppIcons.user,
+                  enabled: canEdit,
+                  onChanged: (_) => setState(() {}),
+                  validator: (v) =>
+                      Validators.required(v, field: 'اسم المستلم'.tr),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                AppTextField(
+                  controller: _payoutMethodController,
+                  label: 'وسيلة التحويل'.tr,
+                  hint: 'مثال: بنك فلسطين، جوال باي، Reflect...'.tr,
+                  prefixIcon: AppIcons.payment,
+                  enabled: canEdit,
+                  onChanged: (_) => setState(() {}),
+                  validator: (v) =>
+                      Validators.required(v, field: 'وسيلة التحويل'.tr),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                AppTextField(
+                  controller: _payoutNumberController,
+                  label: 'رقم التحويل'.tr,
+                  hint: 'رقم الحساب أو المحفظة أو الآيبان'.tr,
+                  prefixIcon: AppIcons.wallet,
+                  enabled: canEdit,
+                  onChanged: (_) => setState(() {}),
+                  validator: (v) =>
+                      Validators.required(v, field: 'رقم التحويل'.tr),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -760,6 +949,19 @@ class _ShopCompleteProfileScreenState
                 value: _ownerNameController.text,
               ),
               _ReviewLine(label: 'رقم الهاتف'.tr, value: _phoneController.text),
+              const Divider(height: AppSpacing.sm),
+              _ReviewLine(
+                label: 'اسم المستلم'.tr,
+                value: _payoutRecipientController.text,
+              ),
+              _ReviewLine(
+                label: 'وسيلة التحويل'.tr,
+                value: _payoutMethodController.text,
+              ),
+              _ReviewLine(
+                label: 'رقم التحويل'.tr,
+                value: _payoutNumberController.text,
+              ),
             ],
           ),
         ),

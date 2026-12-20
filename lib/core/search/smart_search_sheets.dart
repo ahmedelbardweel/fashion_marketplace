@@ -671,7 +671,7 @@ class _ChatGptWaveOrbPainter extends CustomPainter {
           width: barWidth,
           height: barHeight,
         ),
-        const Radius.circular(99),
+        const Radius.circular(0),
       );
       canvas.drawRRect(rrect, paint);
     }
@@ -1547,7 +1547,7 @@ class _GarmentCropOverlayPainter extends CustomPainter {
     final full = Offset.zero & size;
     final scrimPath = Path()
       ..addRect(full)
-      ..addRRect(RRect.fromRectAndRadius(cropRect, const Radius.circular(10)))
+      ..addRRect(RRect.fromRectAndRadius(cropRect, const Radius.circular(0)))
       ..fillType = PathFillType.evenOdd;
     canvas.drawPath(
       scrimPath,
@@ -1556,7 +1556,7 @@ class _GarmentCropOverlayPainter extends CustomPainter {
 
     // Subtle crisp inner border
     canvas.drawRRect(
-      RRect.fromRectAndRadius(cropRect, const Radius.circular(10)),
+      RRect.fromRectAndRadius(cropRect, const Radius.circular(0)),
       Paint()
         ..color = const Color(0xCCFFFFFF)
         ..style = PaintingStyle.stroke

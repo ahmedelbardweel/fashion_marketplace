@@ -59,7 +59,7 @@ import '../features/shop/presentation/screens/shop_orders_screen.dart';
 import '../features/shop/presentation/screens/shop_product_form_screen.dart';
 import '../features/shop/presentation/screens/shop_products_screen.dart';
 import '../features/shop/presentation/screens/shop_profile_screen.dart';
-import '../features/shop/presentation/screens/shop_sales_screen.dart';
+import '../features/shop/presentation/screens/shop_subscription_renew_screen.dart';
 import 'routes.dart';
 import 'session_gate.dart';
 import 'shop_sign_in_gate.dart';
@@ -334,7 +334,12 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.shopSales,
         pageBuilder: (context, state) =>
-            _instantTabPage(state, const ShopSalesScreen()),
+            _instantTabPage(state, const OperationsScreen(mode: 2)),
+      ),
+      GoRoute(
+        path: AppRoutes.shopSubscriptionRenew,
+        pageBuilder: (context, state) =>
+            _instantTabPage(state, const ShopSubscriptionRenewScreen()),
       ),
       GoRoute(
         path: AppRoutes.shopNotifications,
@@ -530,6 +535,12 @@ String? sessionRedirect({
       final rawStatus = gate.shop?.status;
 
       if (shopStatus == ShopStatus.approved) {
+        final hasActiveSub = gate.shop?.isSubscriptionActive ?? false;
+        if (!hasActiveSub) {
+          return location == AppRoutes.shopSubscriptionRenew
+              ? null
+              : AppRoutes.shopSubscriptionRenew;
+        }
         if (location == AppRoutes.shopStatus ||
             location == AppRoutes.shopCompleteProfile) {
           return AppRoutes.shopHome;

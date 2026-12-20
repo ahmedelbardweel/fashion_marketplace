@@ -182,10 +182,7 @@ class _AppNetworkImageState extends State<AppNetworkImage> {
       return;
     }
 
-    if (!OfflineImageCacheService.instance.isReady) {
-      return;
-    }
-
+    // getOrDownloadFile also joins initialization during cold startup.
     _resolvingDisk = true;
     final targetUrl = widget.url;
     OfflineImageCacheService.instance.getOrDownloadFile(targetUrl).then((file) {
@@ -245,9 +242,9 @@ class _AppNetworkImageState extends State<AppNetworkImage> {
         ? FilterQuality.low
         : FilterQuality.medium;
 
-    final file =
-        _cachedFile ??
-        OfflineImageCacheService.instance.getCachedFileSync(widget.url);
+    // The URL is resolved on mount/change. Parent rebuilds during a download
+    // should not hash the URL and query the file system on every frame.
+    final file = _cachedFile;
 
     if (file != null) {
       return _wrapPadding(
@@ -272,8 +269,7 @@ class _AppNetworkImageState extends State<AppNetworkImage> {
       return AppSkeleton(child: _bone());
     }
 
-    // Fallback when disk cache service is not initialized (e.g. Web or unit tests)
-    // or if disk download failed while online.
+    // Fall back to the network when disk caching is unavailable.
     return Image.network(
       widget.url,
       width: widget.width,
@@ -287,8 +283,8 @@ class _AppNetworkImageState extends State<AppNetworkImage> {
       colorBlendMode: widget.colorBlendMode,
       alignment: widget.alignment,
       errorBuilder: widget.errorBuilder == null ? null : _buildError,
-      loadingBuilder: (context, child, progress) {
-        if (progress != null) return AppSkeleton(child: _bone());
+      frameBuilder: (context, child, frame, synchronous) {
+        if (!synchronous && frame == null) return AppSkeleton(child: _bone());
         return _wrapPadding(child);
       },
     );

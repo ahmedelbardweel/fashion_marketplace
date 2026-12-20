@@ -16,6 +16,8 @@ String _label(String ar, String en) => AppLang.isEn ? en : ar;
 
 final ValueNotifier<bool> _pickerOpen = ValueNotifier<bool>(false);
 OverlayEntry? _pickerEntry;
+Future<void> Function()? _pickerReverse;
+bool _pickerClosing = false;
 
 /// Shared launcher facade used by the bottom-nav assistant button and the
 /// magnetic edge pill to open Quick Talk or Deep Chat instantly (Cloud AI).
@@ -29,6 +31,7 @@ abstract final class AssistantLauncher {
     GoRouter? router,
     Offset? anchorCenter,
     bool? dockOnRight,
+    Rect? anchorRect,
   }) async {
     if (AssistantQuickOverlay.isOpen.value) {
       AssistantQuickOverlay.dismiss();
@@ -43,6 +46,7 @@ abstract final class AssistantLauncher {
       router: router,
       anchorCenter: anchorCenter,
       dockOnRight: dockOnRight,
+      anchorRect: anchorRect,
     );
   }
 
@@ -67,11 +71,35 @@ abstract final class AssistantLauncher {
   }
 }
 
-void _dismissModePicker() {
+void _dismissModePicker({bool immediate = false}) {
   final entry = _pickerEntry;
-  _pickerEntry = null;
-  entry?.remove();
+  if (entry == null) {
+    if (_pickerOpen.value) _pickerOpen.value = false;
+    return;
+  }
   if (_pickerOpen.value) _pickerOpen.value = false;
+
+  if (immediate || _pickerReverse == null) {
+    _pickerEntry = null;
+    _pickerReverse = null;
+    _pickerClosing = false;
+    entry.remove();
+    return;
+  }
+
+  if (_pickerClosing) return;
+  _pickerClosing = true;
+  final reverse = _pickerReverse!;
+  unawaited(
+    reverse().whenComplete(() {
+      if (_pickerEntry == entry) {
+        _pickerEntry = null;
+        _pickerReverse = null;
+        _pickerClosing = false;
+        entry.remove();
+      }
+    }),
+  );
 }
 
 void _showModePicker(
@@ -79,23 +107,35 @@ void _showModePicker(
   GoRouter? router,
   Offset? anchorCenter,
   bool? dockOnRight,
+  Rect? anchorRect,
 }) {
   if (_pickerEntry != null) {
-    _dismissModePicker();
-    return;
+    if (_pickerClosing) {
+      _dismissModePicker(immediate: true);
+    } else {
+      _dismissModePicker();
+      return;
+    }
   }
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   if (overlay == null) return;
 
   _pickerOpen.value = true;
+  _pickerClosing = false;
   late final OverlayEntry entry;
   entry = OverlayEntry(
     builder: (_) => _AssistantModePickerOverlay(
       anchorCenter: anchorCenter,
       dockOnRight: dockOnRight,
+      anchorRect: anchorRect,
+      onBindReverse: (reverseFn) {
+        if (_pickerEntry == entry) {
+          _pickerReverse = reverseFn;
+        }
+      },
       onDismiss: _dismissModePicker,
       onQuickTalk: () {
-        _dismissModePicker();
+        _dismissModePicker(immediate: true);
         if (!context.mounted) return;
         AssistantQuickOverlay.show(
           context,
@@ -111,7 +151,7 @@ void _showModePicker(
         );
       },
       onDeepChat: () {
-        _dismissModePicker();
+        _dismissModePicker(immediate: true);
         AssistantQuickOverlay.dismiss();
         if (!context.mounted) return;
         unawaited(AssistantChatScreen.open(context, router: router));
@@ -127,15 +167,19 @@ class _AssistantModePickerOverlay extends StatefulWidget {
     required this.onDismiss,
     required this.onQuickTalk,
     required this.onDeepChat,
+    required this.onBindReverse,
     this.anchorCenter,
     this.dockOnRight,
+    this.anchorRect,
   });
 
   final VoidCallback onDismiss;
   final VoidCallback onQuickTalk;
   final VoidCallback onDeepChat;
+  final ValueChanged<Future<void> Function()> onBindReverse;
   final Offset? anchorCenter;
   final bool? dockOnRight;
+  final Rect? anchorRect;
 
   @override
   State<_AssistantModePickerOverlay> createState() =>
@@ -147,13 +191,29 @@ class _AssistantModePickerOverlayState
     with SingleTickerProviderStateMixin {
   late final AnimationController _anim;
   late final Animation<double> _curve;
+  late final Animation<Offset> _slide;
 
   @override
   void initState() {
     super.initState();
-    _anim = AnimationController(vsync: this, duration: AppMotion.fast)
-      ..forward();
-    _curve = CurvedAnimation(parent: _anim, curve: AppMotion.curve);
+    _anim = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+      reverseDuration: const Duration(milliseconds: 180),
+    )..forward();
+    _curve = CurvedAnimation(
+      parent: _anim,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    _slide = Tween<Offset>(
+      begin: const Offset(0, 1.0),
+      end: Offset.zero,
+    ).animate(_curve);
+    widget.onBindReverse(() async {
+      if (!mounted) return;
+      await _anim.reverse();
+    });
   }
 
   @override
@@ -166,11 +226,13 @@ class _AssistantModePickerOverlayState
   Widget build(BuildContext context) {
     final screen = MediaQuery.sizeOf(context);
     final padding = MediaQuery.paddingOf(context);
-    final radius = BorderRadius.circular(AppRadii.pill);
+    final radius = BorderRadius.circular(BottomNavDesign.floatingRadius);
     final allowBlur = AppPerformanceProfile.instance.allowBlur;
-    final fill = AppColors.surface.withValues(
-      alpha: allowBlur ? (AppColors.isDark ? 0.88 : 0.94) : 0.98,
-    );
+    final fill = AppColors.primary;
+    final fg = AppColors.onPrimary;
+    final borderColor = fg.withValues(alpha: 0.18);
+    final anchorRect = widget.anchorRect;
+    final cardWidth = anchorRect?.width ?? BottomNavDesign.floatingHeight;
 
     final anchor = widget.anchorCenter;
     final isRight = widget.dockOnRight ?? true;
@@ -178,28 +240,30 @@ class _AssistantModePickerOverlayState
     final innerCard = Material(
       color: fill,
       child: Container(
-        padding: const EdgeInsets.all(4),
+        width: cardWidth,
         decoration: BoxDecoration(
           borderRadius: radius,
-          border: Border.all(color: AppColors.border),
+          border: Border.all(color: borderColor, width: 1.0),
         ),
-        child: Row(
+        child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _MiniModePillButton(
-              icon: AppIcons.voiceAi,
+              icon: AppIcons.voiceAiActive,
               label: _label('التحدث السريع', 'Quick Talk'),
+              foregroundColor: fg,
               onTap: widget.onQuickTalk,
             ),
-            Container(
-              width: 1,
-              height: 16,
-              margin: const EdgeInsets.symmetric(horizontal: 2),
-              color: AppColors.border,
+            Divider(
+              height: 1,
+              thickness: 1,
+              color: borderColor,
             ),
             _MiniModePillButton(
-              icon: AppIcons.reviews,
+              icon: IconsaxPlusBold.messages_2,
               label: _label('التحدث العميق', 'Deep Chat'),
+              foregroundColor: fg,
               onTap: widget.onDeepChat,
             ),
           ],
@@ -231,7 +295,22 @@ class _AssistantModePickerOverlayState
     );
 
     final Widget positionedPill;
-    if (anchor != null) {
+    if (anchorRect != null) {
+      positionedPill = Positioned(
+        left: anchorRect.left,
+        width: anchorRect.width,
+        bottom: (screen.height - anchorRect.top) + 6,
+        child: ClipRect(
+          child: SlideTransition(
+            position: _slide,
+            child: FadeTransition(
+              opacity: _curve,
+              child: pillContent,
+            ),
+          ),
+        ),
+      );
+    } else if (anchor != null) {
       const estimatedPillHeight = 42.0;
       final minTop = padding.top + 14.0;
       final maxTop = math.max(
@@ -265,21 +344,21 @@ class _AssistantModePickerOverlayState
           padding.bottom +
           BottomNavDesign.floatingHeight +
           BottomNavDesign.floatingBottomMargin +
-          14;
+          8;
+      final edgeInset = BottomNavDesign.floatingHorizontalMargin;
       final dockRight = widget.dockOnRight;
       if (dockRight != null) {
         positionedPill = Positioned(
-          left: dockRight ? null : 12,
-          right: dockRight ? 12 : null,
+          left: dockRight ? null : edgeInset,
+          right: dockRight ? edgeInset : null,
           bottom: bottomInset,
-          child: FadeTransition(
-            opacity: _curve,
-            child: ScaleTransition(
-              scale: Tween<double>(begin: 0.88, end: 1.0).animate(_curve),
-              alignment: dockRight
-                  ? Alignment.bottomRight
-                  : Alignment.bottomLeft,
-              child: pillContent,
+          child: ClipRect(
+            child: SlideTransition(
+              position: _slide,
+              child: FadeTransition(
+                opacity: _curve,
+                child: pillContent,
+              ),
             ),
           ),
         );
@@ -289,12 +368,13 @@ class _AssistantModePickerOverlayState
           right: 0,
           bottom: bottomInset,
           child: Center(
-            child: FadeTransition(
-              opacity: _curve,
-              child: ScaleTransition(
-                scale: Tween<double>(begin: 0.90, end: 1.0).animate(_curve),
-                alignment: Alignment.bottomCenter,
-                child: pillContent,
+            child: ClipRect(
+              child: SlideTransition(
+                position: _slide,
+                child: FadeTransition(
+                  opacity: _curve,
+                  child: pillContent,
+                ),
               ),
             ),
           ),
@@ -321,32 +401,40 @@ class _MiniModePillButton extends StatelessWidget {
   const _MiniModePillButton({
     required this.icon,
     required this.label,
+    required this.foregroundColor,
     required this.onTap,
   });
 
   final IconData icon;
   final String label;
+  final Color foregroundColor;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      borderRadius: BorderRadius.circular(AppRadii.pill),
+      borderRadius: BorderRadius.circular(BottomNavDesign.floatingRadius),
+      splashColor: foregroundColor.withValues(alpha: 0.14),
+      highlightColor: foregroundColor.withValues(alpha: 0.08),
       onTap: AppHaptics.action(onTap),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-        child: Row(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 11),
+        child: Column(
           mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 15, color: AppColors.icon),
-            const SizedBox(width: 5),
+            Icon(icon, size: 24, color: foregroundColor),
+            const SizedBox(height: 5),
             Text(
               label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
               style: TextStyle(
-                fontSize: 12,
-                fontWeight: AppFont.semiBold,
-                color: AppColors.text,
-                height: 1.1,
+                fontSize: 11.5,
+                fontWeight: AppFont.extraBold,
+                color: foregroundColor,
+                height: 1.15,
               ),
             ),
           ],

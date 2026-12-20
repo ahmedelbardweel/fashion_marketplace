@@ -268,8 +268,17 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
     final expand = BottomNavScrollCollapseScope.of(context).clamp(0.0, 1.0);
     final labelFactor = ((expand - 0.15) / 0.85).clamp(0.0, 1.0);
     final denseTabs = widget.items.length >= 6;
-    final expandedHorizontalMargin = denseTabs ? 10.0 : 14.0;
-    final labelSize = denseTabs ? 10.0 : 11.0;
+    final veryDenseTabs = widget.items.length >= 7;
+    final expandedHorizontalMargin = veryDenseTabs
+        ? 8.0
+        : denseTabs
+        ? 10.0
+        : 14.0;
+    final labelSize = veryDenseTabs
+        ? 9.2
+        : denseTabs
+        ? 10.0
+        : 11.0;
 
     // Smoothly morph between full height (62) + regular icons and compact
     // icon-only bar (42) docked low & squeezed toward the center while scrolling.
@@ -280,9 +289,17 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
       BottomNavDesign.floatingHeight,
       expand,
     )!;
-    final barRadius = barHeight / 2.0;
-    final expandedIconSize = denseTabs ? 20.5 : 22.0;
-    final compactIconSize = denseTabs ? 17.5 : 18.5;
+    final barRadius = BottomNavDesign.floatingRadius;
+    final expandedIconSize = veryDenseTabs
+        ? 19.5
+        : denseTabs
+        ? 20.5
+        : 22.0;
+    final compactIconSize = veryDenseTabs
+        ? 16.5
+        : denseTabs
+        ? 17.5
+        : 18.5;
     final iconSize = ui.lerpDouble(compactIconSize, expandedIconSize, expand)!;
     final topPad = ui.lerpDouble(2.0, 6.0, expand)!;
     final bottomMargin = ui.lerpDouble(
@@ -353,10 +370,17 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
               height: barHeight,
               child: LayoutBuilder(
                 builder: (context, outerConstraints) {
-                  final expandedCircle =
+                  final rawExpandedCircle =
                       (screenWidth - expandedHorizontalMargin * 2) < 360
                       ? 54.0
                       : BottomNavDesign.floatingHeight;
+                  final approxSlot =
+                      (screenWidth - expandedHorizontalMargin * 2 - 8) /
+                      widget.items.length;
+                  final expandedCircle = math.min(
+                    rawExpandedCircle,
+                    approxSlot,
+                  );
                   final circleSize = ui.lerpDouble(
                     compactHeight,
                     expandedCircle,
@@ -463,8 +487,8 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
                                                         color: pillFillColor,
                                                         borderRadius:
                                                             BorderRadius.circular(
-                                                              GlassDefaults
-                                                                  .capsuleRadius,
+                                                              BottomNavDesign
+                                                                  .pillRadius,
                                                             ),
                                                       ),
                                                     ),
@@ -575,8 +599,9 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
                                                       pinchStrength:
                                                           0.35 * liftVal,
                                                       settings: lensSettings,
-                                                      borderRadius: GlassDefaults
-                                                          .capsuleRadius,
+                                                      borderRadius:
+                                                          BottomNavDesign
+                                                              .pillRadius,
                                                     ),
                                                   ],
                                                 );
@@ -666,11 +691,28 @@ class _DetachedGlassAssistantButtonState
   void _handleTap() {
     AppHaptics.tap();
     final router = GoRouter.maybeOf(context);
+    final overlayBox =
+        Overlay.maybeOf(context, rootOverlay: true)?.context.findRenderObject()
+            as RenderBox?;
+    final box = context.findRenderObject() as RenderBox?;
+    Rect? anchorRect;
+    if (box != null &&
+        box.hasSize &&
+        overlayBox != null &&
+        overlayBox.hasSize) {
+      final topLeft = box.localToGlobal(Offset.zero, ancestor: overlayBox);
+      final bottomRight = box.localToGlobal(
+        box.size.bottomRight(Offset.zero),
+        ancestor: overlayBox,
+      );
+      anchorRect = Rect.fromPoints(topLeft, bottomRight);
+    }
     unawaited(
       AssistantLauncher.triggerTap(
         context,
         router: router,
         dockOnRight: !widget.isRtl,
+        anchorRect: anchorRect,
       ),
     );
   }
@@ -720,11 +762,13 @@ class _DetachedGlassAssistantButtonState
 
               final assistantLabel = AppLang.isEn ? 'AI' : 'المساعد';
 
-              final circle = Container(
+              final buttonBox = Container(
                 width: widget.size,
                 height: widget.size,
                 decoration: BoxDecoration(
-                  shape: BoxShape.circle,
+                  borderRadius: BorderRadius.circular(
+                    BottomNavDesign.floatingRadius,
+                  ),
                   color: BottomNavDesign.floatingSurface,
                   border: Border.all(
                     color: BottomNavDesign.floatingBorder,
@@ -733,7 +777,9 @@ class _DetachedGlassAssistantButtonState
                 ),
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    shape: BoxShape.circle,
+                    borderRadius: BorderRadius.circular(
+                      BottomNavDesign.floatingRadius,
+                    ),
                     color: active ? activeFill : Colors.transparent,
                   ),
                   child: Center(
@@ -794,7 +840,7 @@ class _DetachedGlassAssistantButtonState
                 ),
               );
 
-              return RepaintBoundary(child: circle);
+              return RepaintBoundary(child: buttonBox);
             },
           ),
         ),
@@ -838,7 +884,7 @@ class _LiquidGlassTabSlot extends StatelessWidget {
             scale: scale,
             child: Padding(
               padding: EdgeInsets.symmetric(
-                horizontal: ui.lerpDouble(4.0, 7.0, labelFactor)!,
+                horizontal: ui.lerpDouble(2.0, 4.0, labelFactor)!,
                 vertical: ui.lerpDouble(2.0, 5.0, labelFactor)!,
               ),
               child: Column(

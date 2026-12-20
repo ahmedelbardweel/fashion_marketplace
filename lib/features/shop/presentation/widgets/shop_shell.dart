@@ -141,24 +141,53 @@ class ShopBottomNav extends ConsumerWidget {
         AppIcons.dashboard,
         AppIcons.dashboardActive,
         AppRoutes.shopHome,
+        null,
       ),
       (
         'المنتجات',
         AppIcons.catalog,
         AppIcons.catalogActive,
         AppRoutes.shopProducts,
+        null,
       ),
-      ('الطلبات', AppIcons.orders, AppIcons.ordersActive, AppRoutes.shopOrders),
       (
-        'مستحقاتي',
+        'العروض',
+        AppIcons.offers,
+        AppIcons.offersActive,
+        AppRoutes.shopOffers,
+        null,
+      ),
+      (
+        'البنرات',
+        AppIcons.banners,
+        AppIcons.bannersActive,
+        AppRoutes.shopBanners,
+        null,
+      ),
+      (
+        'الطلبات',
+        AppIcons.orders,
+        AppIcons.ordersActive,
+        AppRoutes.shopOrders,
+        '2',
+      ),
+      (
+        'المحفظة',
         AppIcons.wallet,
         AppIcons.walletActive,
         AppRoutes.shopFinance,
+        '3',
       ),
-      ('متجري', AppIcons.shop, AppIcons.shopActive, AppRoutes.shopProfile),
+      (
+        'متجري',
+        AppIcons.shop,
+        AppIcons.shopActive,
+        AppRoutes.shopProfile,
+        null,
+      ),
     ];
     final found = tabs.indexWhere((t) => location.startsWith(t.$4));
-    final current = found < 0 ? 4 : found;
+    final current = found < 0 ? 6 : found;
     final counts = ref.watch(operationCountsProvider(false)).valueOrNull;
     return LiquidGlassBottomNav(
       currentIndex: current,
@@ -168,7 +197,7 @@ class ShopBottomNav extends ConsumerWidget {
             label: t.$1.tr,
             icon: t.$2,
             activeIcon: t.$3,
-            badgeCount: counts?['$i'] ?? 0,
+            badgeCount: t.$5 == null ? 0 : (counts?[t.$5] as int? ?? 0),
             onTap: () => AppRefreshIndicator.handleBottomNavTap(
               targetRoute: t.$4,
               selected: current == i,

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../theme/app_design.dart';
+import '../widgets/app_skeleton.dart';
 import 'notification_models.dart';
 import 'push_notification_service.dart';
 
@@ -196,7 +197,7 @@ class _InAppNotificationOverlayState extends State<InAppNotificationOverlay> {
                               ),
                               const SizedBox(width: 4),
                               InkWell(
-                                borderRadius: BorderRadius.circular(20),
+                                borderRadius: BorderRadius.circular(0),
                                 onTap: _hideAlert,
                                 child: Padding(
                                   padding: const EdgeInsets.all(4),
@@ -232,8 +233,8 @@ class _BannerLeading extends StatelessWidget {
     final imageUrl = alert.imageUrl;
     if (imageUrl != null && imageUrl.isNotEmpty) {
       return ClipRRect(
-        borderRadius: BorderRadius.circular(11),
-        child: Image.network(
+        borderRadius: BorderRadius.circular(0),
+        child: AppNetworkImage(
           imageUrl,
           width: 42,
           height: 42,

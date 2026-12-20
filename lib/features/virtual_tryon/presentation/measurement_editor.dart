@@ -229,7 +229,7 @@ class _MeasurementEditorState extends State<MeasurementEditor> {
                             ),
                             decoration: BoxDecoration(
                               color: AppColors.primarySoft,
-                              borderRadius: BorderRadius.circular(20),
+                              borderRadius: BorderRadius.circular(0),
                               border: Border.all(
                                 color: AppColors.borderStrong,
                               ),
@@ -271,11 +271,11 @@ class _MeasurementEditorState extends State<MeasurementEditor> {
                             filled: true,
                             fillColor: AppColors.surfaceAlt,
                             border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: BorderRadius.circular(0),
                               borderSide: BorderSide(color: AppColors.border),
                             ),
                             enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: BorderRadius.circular(0),
                               borderSide: BorderSide(color: AppColors.border),
                             ),
                           ),

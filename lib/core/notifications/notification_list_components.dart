@@ -10,6 +10,7 @@ import '../utils/app_haptics.dart';
 import '../widgets/app_bottom_sheet.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_card.dart';
+import '../widgets/app_skeleton.dart';
 import 'notification_models.dart';
 import 'read_notifications_provider.dart';
 
@@ -316,7 +317,7 @@ class _NotificationLeading extends StatelessWidget {
     if (url != null && url.isNotEmpty) {
       return ClipRRect(
         borderRadius: BorderRadius.circular(AppRadii.sm),
-        child: Image.network(
+        child: AppNetworkImage(
           url,
           width: NotificationsDesign.iconBoxSize,
           height: NotificationsDesign.iconBoxSize,

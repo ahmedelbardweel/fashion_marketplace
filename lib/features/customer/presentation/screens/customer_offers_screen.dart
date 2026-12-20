@@ -22,7 +22,7 @@ import '../widgets/product_cart_sheet.dart';
 class CustomerOffersScreen extends ConsumerWidget {
   const CustomerOffersScreen({super.key});
 
-  static const navIndex = 2;
+  static const navIndex = 3;
 
   Future<void> _toggleFavorite(WidgetRef ref, CustomerProduct product) async {
     final nextFav = !product.isFavorite;

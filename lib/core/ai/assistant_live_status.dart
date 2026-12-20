@@ -209,7 +209,7 @@ class _AssistantLiveStatusBubbleState extends State<AssistantLiveStatusBubble>
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
           color: AppColors.surfaceAlt,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(0),
           border: Border.all(color: AppColors.border),
         ),
         child: Row(

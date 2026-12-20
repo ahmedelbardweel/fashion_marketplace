@@ -1,4 +1,3 @@
-import '../../../operations/operations_screen.dart';
 import 'package:fashion_marketplace/core/utils/app_haptics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,7 +12,6 @@ import '../../../../core/widgets/auto_hide_bars_scaffold.dart';
 import '../../../../core/widgets/loading_fixtures.dart';
 import '../../../../core/widgets/promo_banner_carousel.dart';
 import '../../../../router/routes.dart';
-import '../../../auth/domain/models/app_user.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../domain/models/shop.dart';
 import '../providers/shop_catalog_providers.dart';
@@ -34,8 +32,9 @@ class ShopDashboardScreen extends ConsumerWidget {
     final statsAsync = ref.watch(shopStatsProvider);
     final ordersAsync = ref.watch(shopOrdersProvider);
     final bannersAsync = ref.watch(shopBannersProvider);
-    final currentUser = ref.watch(authControllerProvider).user;
-    final busy = ref.watch(shopCatalogActionProvider).isLoading;
+    final busy = ref.watch(
+      shopCatalogActionProvider.select((state) => state.isLoading),
+    );
 
     final shop = shopAsync.valueOrNull;
     final awaitingShop = shopAsync.isLoading && !shopAsync.hasValue;
@@ -61,7 +60,7 @@ class ShopDashboardScreen extends ConsumerWidget {
 
     return ShopScaffold(
       title: 'لوحة المحل'.tr,
-      titleWidget: _ShopGreetingHeader(shop: shop, user: currentUser),
+      titleWidget: _ShopGreetingHeader(shop: shop),
       showBack: false,
       extendBodyUnderTopCorners: !hasHeroBanner,
       extendBodyBehindTopBar: hasHeroBanner,
@@ -132,9 +131,6 @@ class ShopDashboardScreen extends ConsumerWidget {
                           showShopQuickBannerEditor(context, ref),
                       onSendNotification: () =>
                           showShopQuickSendNotificationSheet(context, ref),
-                      onDeliveryFee: () =>
-                          showShopQuickDeliveryFeeSheet(context, ref, shop),
-                      onOpenSales: () => context.push(AppRoutes.shopSales),
                     ),
 
                   Padding(
@@ -142,7 +138,6 @@ class ShopDashboardScreen extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (approved) const OperationsSummary(admin: false),
                         if (!awaitingShop && shop != null && !approved) ...[
                           _buildApprovalBanner(context, shop),
                           const SizedBox(height: AppSpacing.md),
@@ -157,7 +152,7 @@ class ShopDashboardScreen extends ConsumerWidget {
                                     .tr,
                             tone: BadgeTone.error,
                             actionLabel: 'تجديد الاشتراك الآن'.tr,
-                            onAction: () => context.push(AppRoutes.shopSales),
+                            onAction: () => context.go(AppRoutes.shopFinance),
                           ),
                           const SizedBox(height: AppSpacing.md),
                         ] else if (!awaitingShop &&
@@ -173,7 +168,7 @@ class ShopDashboardScreen extends ConsumerWidget {
                                 : 'متبقي ${shop.subscriptionDaysRemaining} أيام على انتهاء اشتراكك. يمكنك التجديد مبكراً دون انقطاع.',
                             tone: BadgeTone.warning,
                             actionLabel: 'تجديد الاشتراك'.tr,
-                            onAction: () => context.push(AppRoutes.shopSales),
+                            onAction: () => context.go(AppRoutes.shopFinance),
                           ),
                           const SizedBox(height: AppSpacing.md),
                         ],
@@ -200,15 +195,12 @@ class ShopDashboardScreen extends ConsumerWidget {
                             final todaySales = todayList
                                 .where((o) => o.status != 'cancelled')
                                 .fold<double>(0, (sum, o) => sum + o.netAmount);
-                            final deliveredCount = allOrders
-                                .where((o) => o.status == 'delivered')
-                                .length;
 
                             const gridGap = 10.0;
 
                             return Column(
                               children: [
-                                // Row 1: Today & Pending
+                                // Row 1: Today's Pulse
                                 Row(
                                   children: [
                                     Expanded(
@@ -217,7 +209,7 @@ class ShopDashboardScreen extends ConsumerWidget {
                                         label: 'مبيعات اليوم'.tr,
                                         value: AppFormat.price(todaySales),
                                         onTap: () =>
-                                            context.push(AppRoutes.shopSales),
+                                            context.push(AppRoutes.shopFinance),
                                       ),
                                     ),
                                     const SizedBox(width: gridGap),
@@ -243,7 +235,7 @@ class ShopDashboardScreen extends ConsumerWidget {
                                   ],
                                 ),
                                 const SizedBox(height: gridGap),
-                                // Row 2: Overall Performance
+                                // Row 2: Store Overview
                                 Row(
                                   children: [
                                     Expanded(
@@ -254,7 +246,7 @@ class ShopDashboardScreen extends ConsumerWidget {
                                           stats.salesTotal,
                                         ),
                                         onTap: () =>
-                                            context.push(AppRoutes.shopSales),
+                                            context.push(AppRoutes.shopFinance),
                                       ),
                                     ),
                                     const SizedBox(width: gridGap),
@@ -270,44 +262,9 @@ class ShopDashboardScreen extends ConsumerWidget {
                                     const SizedBox(width: gridGap),
                                     Expanded(
                                       child: _ShopCompactStatTile(
-                                        icon: AppIcons.verified,
-                                        label: 'طلبات مكتملة'.tr,
-                                        value: '$deliveredCount',
-                                        onTap: () =>
-                                            context.go(AppRoutes.shopOrders),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: gridGap),
-                                // Row 3: Catalog & Inventory
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: _ShopCompactStatTile(
                                         icon: AppIcons.garment,
-                                        label: 'كل المنتجات'.tr,
+                                        label: 'المنتجات'.tr,
                                         value: '${stats.products}',
-                                        onTap: () =>
-                                            context.go(AppRoutes.shopProducts),
-                                      ),
-                                    ),
-                                    const SizedBox(width: gridGap),
-                                    Expanded(
-                                      child: _ShopCompactStatTile(
-                                        icon: AppIcons.eye,
-                                        label: 'المنشورة'.tr,
-                                        value: '${stats.publishedProducts}',
-                                        onTap: () =>
-                                            context.go(AppRoutes.shopProducts),
-                                      ),
-                                    ),
-                                    const SizedBox(width: gridGap),
-                                    Expanded(
-                                      child: _ShopCompactStatTile(
-                                        icon: AppIcons.inbox,
-                                        label: 'قطع المخزون'.tr,
-                                        value: '${stats.stockUnits}',
                                         onTap: () =>
                                             context.go(AppRoutes.shopProducts),
                                       ),
@@ -465,8 +422,6 @@ class _ShopQuickActionsStrip extends StatelessWidget {
     required this.onAddOffer,
     required this.onAddBanner,
     required this.onSendNotification,
-    required this.onDeliveryFee,
-    required this.onOpenSales,
   });
 
   final bool canAddProduct;
@@ -474,8 +429,6 @@ class _ShopQuickActionsStrip extends StatelessWidget {
   final VoidCallback onAddOffer;
   final VoidCallback onAddBanner;
   final VoidCallback onSendNotification;
-  final VoidCallback onDeliveryFee;
-  final VoidCallback onOpenSales;
 
   @override
   Widget build(BuildContext context) {
@@ -485,12 +438,6 @@ class _ShopQuickActionsStrip extends StatelessWidget {
       (icon: AppIcons.offers, label: 'عرض جديد'.tr, onTap: onAddOffer),
       (icon: AppIcons.banners, label: 'بنر جديد'.tr, onTap: onAddBanner),
       (icon: AppIcons.bell, label: 'إرسال إشعار'.tr, onTap: onSendNotification),
-      (
-        icon: IconsaxPlusLinear.truck_fast,
-        label: 'سعر التوصيل'.tr,
-        onTap: onDeliveryFee,
-      ),
-      (icon: AppIcons.wallet, label: 'الكشف المالي'.tr, onTap: onOpenSales),
     ];
 
     return RepaintBoundary(
@@ -675,14 +622,16 @@ class _ShopCompactStatTile extends StatelessWidget {
 
 /// Shop greeting header in the AppBar with Hero-overlay foreground adaptation
 /// identical to Customer's `_HomeGreetingHeader`.
-class _ShopGreetingHeader extends StatelessWidget {
-  const _ShopGreetingHeader({required this.shop, required this.user});
+class _ShopGreetingHeader extends ConsumerWidget {
+  const _ShopGreetingHeader({required this.shop});
 
   final Shop? shop;
-  final AppUser? user;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ownerEmail = ref.watch(
+      authControllerProvider.select((state) => state.user?.email.trim() ?? ''),
+    );
     final heroScope = HeroTopBarOverlayScope.maybeOf(context);
     final overHero = heroScope?.useHeroForeground ?? false;
     final onWhiteBar = heroScope?.useLightSurfaceForeground ?? false;
@@ -700,8 +649,8 @@ class _ShopGreetingHeader extends StatelessWidget {
 
     final rawName = shop?.name.trim() ?? '';
     final shopName = rawName.isNotEmpty ? rawName : 'متجري'.tr;
-    final email = (user?.email.trim().isNotEmpty ?? false)
-        ? user!.email.trim()
+    final email = ownerEmail.isNotEmpty
+        ? ownerEmail
         : (shop?.ownerEmail?.trim() ?? '');
     final city = shop?.city?.trim() ?? '';
     final address = shop?.address?.trim() ?? '';

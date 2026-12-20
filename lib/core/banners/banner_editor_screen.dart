@@ -535,7 +535,7 @@ class _BannerEditorScreenState extends State<BannerEditorScreen> {
                                 height: 32,
                                 decoration: BoxDecoration(
                                   color: AppColors.surface,
-                                  borderRadius: BorderRadius.circular(8),
+                                  borderRadius: BorderRadius.circular(0),
                                   border: Border.all(color: AppColors.border),
                                 ),
                                 alignment: Alignment.center,
@@ -2023,7 +2023,7 @@ class _BannerEditorScreenState extends State<BannerEditorScreen> {
                   opacity: sk == BannerShapeKind.frame ? 0.30 : 0.16,
                   strokeWidth: sk == BannerShapeKind.frame ? 1.5 : 0.0,
                   rotationDeg: sk == BannerShapeKind.diagonalStripe ? 18 : 0,
-                  borderRadius: 16,
+                  borderRadius: 5,
                 ),
               ),
             ),

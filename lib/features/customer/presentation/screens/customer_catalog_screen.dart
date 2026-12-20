@@ -80,7 +80,6 @@ class _CustomerCatalogScreenState extends ConsumerState<CustomerCatalogScreen> {
     final categories = ref.watch(customerCategoriesProvider).value ?? const [];
     final shops = ref.watch(customerShopsProvider).value ?? const [];
     final productsState = ref.watch(catalogProductsProvider);
-    final compareList = ref.watch(productComparisonProvider);
     final catalogQuick = buildHierarchicalCategoryQuickOptions(
       categories: categories,
       selectedCategoryId: filter.categoryId,
@@ -117,7 +116,7 @@ class _CustomerCatalogScreenState extends ConsumerState<CustomerCatalogScreen> {
 
     return CustomerScaffold(
       title: 'المنتجات'.tr,
-      currentNavIndex: 1,
+      currentNavIndex: 2,
       showBack: false,
       appBarBottom: AppFilterToolbar(
         padding: const EdgeInsets.fromLTRB(12, 0, 12, AppSpacing.xs),
@@ -163,8 +162,8 @@ class _CustomerCatalogScreenState extends ConsumerState<CustomerCatalogScreen> {
             : productsState.items.length,
         hasActiveCustomization: filter.hasActiveFilters,
         showingSimilarFallback: productsState.isSimilarFallback,
-        onClearAll: () =>
-            ref.read(productFilterProvider.notifier).state = ProductFilter.empty,
+        onClearAll: () => ref.read(productFilterProvider.notifier).state =
+            ProductFilter.empty,
         showCountWhenUnfiltered:
             !productsState.isInitialLoading &&
             (productsState.totalCount != null || !productsState.hasMore),
@@ -323,45 +322,56 @@ class _CustomerCatalogScreenState extends ConsumerState<CustomerCatalogScreen> {
             ),
           ),
 
-          // Quick Compare Bottom Banner
-          if (compareList.isNotEmpty)
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.md,
-                vertical: AppSpacing.sm,
-              ),
-              decoration: BoxDecoration(
-                color: AppColors.primarySoft,
-                border: Border(top: BorderSide(color: AppColors.primaryBorder)),
-              ),
-              child: Row(
-                children: [
-                  Icon(AppIcons.compare, color: AppColors.icon),
-                  const SizedBox(width: AppSpacing.sm),
-                  Text(
-                    'تم تحديد ${compareList.length} منتجات للمقارنة'.tr,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: AppFont.bold,
-                      color: AppColors.text,
-                    ),
-                  ),
-                  const Spacer(),
-                  TextButton(
-                    onPressed: AppHaptics.action(
-                      () => context.push(AppRoutes.customerCompare),
-                    ),
-                    child: Text(
-                      'فتح المقارنة'.tr,
-                      style: TextStyle(
-                        color: AppColors.primaryDark,
-                        fontWeight: AppFont.extraBold,
-                      ),
-                    ),
-                  ),
-                ],
+          const _ComparisonBanner(),
+        ],
+      ),
+    );
+  }
+}
+
+class _ComparisonBanner extends ConsumerWidget {
+  const _ComparisonBanner();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final count = ref.watch(
+      productComparisonProvider.select((items) => items.length),
+    );
+    if (count == 0) return const SizedBox.shrink();
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.primarySoft,
+        border: Border(top: BorderSide(color: AppColors.primaryBorder)),
+      ),
+      child: Row(
+        children: [
+          Icon(AppIcons.compare, color: AppColors.icon),
+          const SizedBox(width: AppSpacing.sm),
+          Text(
+            'تم تحديد $count منتجات للمقارنة'.tr,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: AppFont.bold,
+              color: AppColors.text,
+            ),
+          ),
+          const Spacer(),
+          TextButton(
+            onPressed: AppHaptics.action(
+              () => context.push(AppRoutes.customerCompare),
+            ),
+            child: Text(
+              'فتح المقارنة'.tr,
+              style: TextStyle(
+                color: AppColors.primaryDark,
+                fontWeight: AppFont.extraBold,
               ),
             ),
+          ),
         ],
       ),
     );

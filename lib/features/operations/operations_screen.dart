@@ -14,7 +14,12 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme/app_design.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/app_button.dart';
+import '../../core/widgets/app_empty.dart';
+import '../../core/widgets/app_refresh_indicator.dart';
+import '../../core/widgets/app_skeleton.dart';
+import '../admin/domain/models/subscription_models.dart';
 import '../admin/presentation/widgets/admin_app_bar.dart';
+import '../shop/presentation/providers/shop_providers.dart';
 import '../shop/presentation/widgets/shop_shell.dart';
 
 typedef RowData = Map<String, dynamic>;
@@ -226,6 +231,198 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
   Future<void> refresh() async {
     ref.invalidate(operationCountsProvider(admin));
     ref.invalidate(_data(admin));
+    if (!admin) {
+      ref.invalidate(myShopFinancialStatementProvider);
+      ref.invalidate(myShopProvider);
+    }
+  }
+
+  String _formatShortDate(DateTime? dt) {
+    if (dt == null) return '—';
+    final l = dt.toLocal();
+    return '${l.day.toString().padLeft(2, '0')}/${l.month.toString().padLeft(2, '0')}/${l.year}';
+  }
+
+  void _openRenewSubscriptionScreen() {
+    context.push(AppRoutes.shopSubscriptionRenew);
+  }
+
+  Widget _shopSubscriptionCard(ShopFinancialStatement stmt) {
+    final isExpired = stmt.isSubscriptionExpired;
+    final isActive = stmt.isSubscriptionActive;
+    final dotColor = isExpired
+        ? AppColors.error
+        : isActive
+        ? AppColors.success
+        : AppColors.warning;
+    final statusLabel = isExpired
+        ? 'منتهي — يحتاج تجديد'.tr
+        : isActive
+        ? 'فعّال'.tr
+        : stmt.subscriptionStatus == 'pending'
+        ? 'بانتظار المراجعة'.tr
+        : 'غير مفعّل'.tr;
+    final planName = (stmt.subscriptionPlanName?.trim().isNotEmpty ?? false)
+        ? stmt.subscriptionPlanName!.trim()
+        : 'بدون باقة نشطة'.tr;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceAlt,
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    AppIcons.shieldTick,
+                    size: 18,
+                    color: AppColors.primary,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'حالة اشتراك المتجر'.tr,
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: AppFont.bold,
+                          color: AppColors.text,
+                        ),
+                      ),
+                      Text(
+                        planName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                _statusTag(statusLabel, dotColor),
+              ],
+            ),
+            if (isActive && stmt.subscriptionEndsAt != null) ...[
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  _metricCell(
+                    'ينتهي في'.tr,
+                    _formatShortDate(stmt.subscriptionEndsAt),
+                  ),
+                  const SizedBox(width: 8),
+                  _metricCell(
+                    'الأيام المتبقية'.tr,
+                    '${stmt.daysRemaining}',
+                  ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 12),
+            button(
+              isExpired || !isActive
+                  ? 'تجديد أو تفعيل الاشتراك'
+                  : 'تجديد أو ترقية الباقة',
+              _openRenewSubscriptionScreen,
+              primary: isExpired || !isActive,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _subscriptionHistoryCard(ShopSubscriptionRecord record) {
+    final dotColor = switch (record.status) {
+      'approved' => AppColors.success,
+      'rejected' => AppColors.error,
+      _ => AppColors.warning,
+    };
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceAlt,
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    AppIcons.shieldTick,
+                    size: 17,
+                    color: AppColors.primary,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '${record.planName} • ${AppFormat.price(record.amount)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: AppFont.bold,
+                      color: AppColors.text,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                _statusTag(record.statusLabel.tr, dotColor),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '${record.isRenewal ? 'تجديد اشتراك'.tr : 'اشتراك تأسيس'.tr} • ${_formatShortDate(record.createdAt)}',
+              style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+            ),
+            if (record.startsAt != null && record.endsAt != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                '${'الفترة'.tr}: ${_formatShortDate(record.startsAt)} → ${_formatShortDate(record.endsAt)}',
+                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+              ),
+            ],
+            if (record.rejectionReason?.trim().isNotEmpty ?? false) ...[
+              const SizedBox(height: 6),
+              Text(
+                '${'سبب الرفض'.tr}: ${record.rejectionReason!.trim()}',
+                style: TextStyle(fontSize: 12, color: AppColors.error),
+              ),
+            ],
+            if (record.receiptUrl.trim().isNotEmpty) ...[
+              const SizedBox(height: 10),
+              ReceiptThumbnailCard(
+                imageUrl: record.receiptUrl.trim(),
+                subtitle: 'إشعار تحويل الاشتراك'.tr,
+                height: 120,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> act(
@@ -329,8 +526,116 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
     }
   }
 
-  Widget button(String label, VoidCallback fn) =>
-      TextButton(onPressed: busy ? null : fn, child: Text(label.tr));
+  Widget button(String label, VoidCallback fn, {bool primary = false}) {
+    if (primary) {
+      return SizedBox(
+        height: 38,
+        child: ElevatedButton(
+          onPressed: busy ? null : fn,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.primary,
+            foregroundColor: AppColors.onPrimary,
+            elevation: 0,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.zero,
+            ),
+            textStyle: const TextStyle(
+              fontSize: 12.5,
+              fontWeight: AppFont.bold,
+            ),
+          ),
+          child: Text(label.tr),
+        ),
+      );
+    }
+    return SizedBox(
+      height: 38,
+      child: OutlinedButton(
+        onPressed: busy ? null : fn,
+        style: OutlinedButton.styleFrom(
+          backgroundColor: AppColors.surfaceAlt,
+          foregroundColor: AppColors.text,
+          side: BorderSide(color: AppColors.border),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.zero,
+          ),
+          textStyle: const TextStyle(
+            fontSize: 12.5,
+            fontWeight: AppFont.semiBold,
+          ),
+        ),
+        child: Text(label.tr),
+      ),
+    );
+  }
+
+  Widget _statusTag(String label, Color dotColor) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+    decoration: BoxDecoration(
+      color: AppColors.surfaceAlt,
+      border: Border.all(color: AppColors.border),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 6,
+          height: 6,
+          decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 5),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: AppFont.semiBold,
+            color: AppColors.textSecondary,
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _metricCell(String label, String value) => Expanded(
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceAlt,
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: AppFont.medium,
+              color: AppColors.textMuted,
+            ),
+          ),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              value,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: AppFont.extraBold,
+                color: AppColors.text,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
   Widget card(
     String title,
     String body,
@@ -344,12 +649,22 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
         children: [
           Row(
             children: [
-              Icon(icon, size: 20, color: AppColors.primary),
-              const SizedBox(width: 8),
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceAlt,
+                  border: Border.all(color: AppColors.border),
+                ),
+                alignment: Alignment.center,
+                child: Icon(icon, size: 17, color: AppColors.primary),
+              ),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   title,
                   style: TextStyle(
+                    fontSize: 14,
                     fontWeight: AppFont.bold,
                     color: AppColors.text,
                   ),
@@ -357,12 +672,19 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           SelectableText(
             body,
-            style: TextStyle(color: AppColors.textSecondary, height: 1.6),
+            style: TextStyle(
+              fontSize: 12.5,
+              color: AppColors.textSecondary,
+              height: 1.55,
+            ),
           ),
-          if (actions.isNotEmpty) Wrap(spacing: 6, children: actions),
+          if (actions.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, runSpacing: 8, children: actions),
+          ],
         ],
       ),
     ),
@@ -425,7 +747,11 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
     );
   }
 
-  Widget account(RowData shop, List<RowData> orders) {
+  Widget account(
+    RowData shop,
+    List<RowData> orders, {
+    double? totalTransferred,
+  }) {
     final id = shop['id'];
     final due = orders.where(payable).toList();
     final balance = netDue(orders, shop);
@@ -436,67 +762,255 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
           !r['refund'] &&
           r['status'] != 'cancelled',
     );
-    final recipient = shop['recipient'];
+    final recipient = shop['recipient']?.toString();
+    final hasRecipient = recipient != null && recipient.trim().isNotEmpty;
     final approved = shop['approved'] == true;
-    return card(
-      shop['name'],
-      '${(shop['deduction'] ?? 0) > 0 ? "خصم مرتجعات سابقة ${money(shop['deduction'])}\n" : ""}متاح ${money(balance.clamp(0, double.infinity) / 100)} • معلّق ${money(cents(waiting, 'amount') / 100)}\n${recipient ?? "لم تُضف بيانات التحويل"} ${approved ? "✓" : "• بانتظار الاعتماد"}\n${due.length} طلب مستحق • الخميس',
-      [
-        if (!admin)
-          button(
-            'بيانات التحويل',
-            () => act(
-              'account',
-              'حساب استلام المستحقات',
-              fields: {
-                'اسم المستلم': '',
-                'وسيلة التحويل': '',
-                'رقم التحويل': '',
-              },
+    final deduction = (shop['deduction'] as num? ?? 0).toDouble();
+
+    final actions = <Widget>[
+      if (!admin)
+        button(
+          hasRecipient ? 'تعديل بيانات التحويل' : 'بيانات التحويل',
+          () => act(
+            'account',
+            'حساب استلام المستحقات',
+            fields: {
+              'اسم المستلم': '',
+              'وسيلة التحويل': '',
+              'رقم التحويل': '',
+            },
+          ),
+          primary: !hasRecipient,
+        ),
+      if (admin && hasRecipient && !approved)
+        button(
+          'اعتماد الحساب',
+          () =>
+              act('approve', 'اعتماد $recipient؟', id: id, detail: recipient),
+          primary: true,
+        ),
+      if (due.isNotEmpty)
+        button(
+          'كشف الطلبات',
+          () => showModalBottomSheet<void>(
+            context: context,
+            showDragHandle: true,
+            builder: (_) => ListView(
+              shrinkWrap: true,
+              children: [
+                for (final r in due)
+                  ListTile(
+                    title: Text(code(r)),
+                    subtitle: Text(
+                      '${'المنتجات'.tr} ${money(r["gross"])} • ${'العمولة'.tr} ${money(r["commission"])}',
+                    ),
+                    trailing: Text(money(r['amount'])),
+                  ),
+              ],
             ),
           ),
-        if (admin && recipient != null && !approved)
-          button(
-            'اعتماد الحساب',
-            () =>
-                act('approve', 'اعتماد $recipient؟', id: id, detail: recipient),
+        ),
+      if (admin && approved && balance > 0)
+        button(
+          'توثيق التحويل',
+          () => act(
+            'pay',
+            'بعد تحويل ${money(balance / 100)} إلى $recipient، أرفق الإثبات',
+            id: id,
+            orders: due,
+            fixedAmount: balance / 100,
+            detail: recipient ?? '',
+            fields: {'رقم العملية': ''},
           ),
-        if (due.isNotEmpty)
-          button(
-            'كشف الطلبات',
-            () => showModalBottomSheet<void>(
-              context: context,
-              showDragHandle: true,
-              builder: (_) => ListView(
-                shrinkWrap: true,
-                children: [
-                  for (final r in due)
-                    ListTile(
-                      title: Text(code(r)),
-                      subtitle: Text(
-                        'المنتجات ${money(r["gross"])} • العمولة ${money(r["commission"])}',
+          primary: true,
+        ),
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceAlt,
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    admin ? AppIcons.shop : AppIcons.wallet,
+                    size: 18,
+                    color: AppColors.primary,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        admin
+                            ? (shop['name']?.toString() ?? '')
+                            : 'التسوية الأسبوعية'.tr,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: AppFont.bold,
+                          color: AppColors.text,
+                        ),
                       ),
-                      trailing: Text(money(r['amount'])),
+                      if (!admin)
+                        Text(
+                          'الخميس'.tr,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                _statusTag(
+                  approved ? 'معتمد'.tr : 'بانتظار الاعتماد'.tr,
+                  approved ? AppColors.success : AppColors.warning,
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (!admin) ...[
+              Row(
+                children: [
+                  _metricCell(
+                    'المتاح'.tr,
+                    money(balance.clamp(0, double.infinity) / 100),
+                  ),
+                  const SizedBox(width: 8),
+                  _metricCell(
+                    'معلّق'.tr,
+                    money(cents(waiting, 'amount') / 100),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  _metricCell('المحوّل'.tr, money(totalTransferred ?? 0)),
+                  const SizedBox(width: 8),
+                  _metricCell('طلبات مستحقة'.tr, '${due.length}'),
+                ],
+              ),
+            ] else
+              Row(
+                children: [
+                  _metricCell(
+                    'المتاح'.tr,
+                    money(balance.clamp(0, double.infinity) / 100),
+                  ),
+                  const SizedBox(width: 8),
+                  _metricCell(
+                    'معلّق'.tr,
+                    money(cents(waiting, 'amount') / 100),
+                  ),
+                  const SizedBox(width: 8),
+                  _metricCell(
+                    'طلبات مستحقة'.tr,
+                    '${due.length}',
+                  ),
+                ],
+              ),
+            if (deduction > 0) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.error.withValues(alpha: 0.08),
+                  border: Border.all(
+                    color: AppColors.error.withValues(alpha: 0.25),
+                  ),
+                ),
+                child: Text(
+                  '${'خصم مرتجعات سابقة'.tr}: ${money(deduction)}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: AppFont.semiBold,
+                    color: AppColors.error,
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceAlt,
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    AppIcons.payment,
+                    size: 16,
+                    color: AppColors.textMuted,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      hasRecipient
+                          ? recipient
+                          : 'لم تُضف بيانات التحويل'.tr,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: hasRecipient
+                            ? AppFont.semiBold
+                            : AppFont.regular,
+                        color: hasRecipient
+                            ? AppColors.text
+                            : AppColors.textMuted,
+                      ),
                     ),
+                  ),
                 ],
               ),
             ),
-          ),
-        if (admin && approved && balance > 0)
-          button(
-            'توثيق التحويل',
-            () => act(
-              'pay',
-              'بعد تحويل ${money(balance / 100)} إلى $recipient، أرفق الإثبات',
-              id: id,
-              orders: due,
-              fixedAmount: balance / 100,
-              detail: recipient,
-              fields: {'رقم العملية': ''},
-            ),
-          ),
-      ],
-      icon: AppIcons.shop,
+            if (!admin) ...[
+              const SizedBox(height: 10),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(AppIcons.info, size: 14, color: AppColors.textMuted),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'تتاح قيمة المنتجات بعد 48 ساعة من التسليم.'.tr,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: AppColors.textMuted,
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            if (actions.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Wrap(spacing: 8, runSpacing: 8, children: actions),
+            ],
+          ],
+        ),
+      ),
     );
   }
 
@@ -713,6 +1227,9 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
     final unpaid = charges.where((c) => c['payment_id'] == null).toList();
     final settings = data['settings'];
     final phone = settings?['carrier'] ?? '';
+    final shopStatement = !admin
+        ? ref.watch(myShopFinancialStatementProvider).valueOrNull
+        : null;
     final tabs = delivery
         ? ['الكل', ...stages.values]
         : [
@@ -720,6 +1237,7 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
             'الحوالات',
             'الطلبات',
             'الاعتراضات والإرجاع',
+            if (!admin) 'الاشتراكات',
             if (admin) ...['شركة التوصيل', 'سجل المدفوعات', 'فروقات الحوالات'],
           ];
     bool matches(RowData r) =>
@@ -734,15 +1252,25 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
         }
       }
     } else if (tab == 0) {
+      final shopTransferred = cents(transfers, 'amount') / 100;
       for (final s in shops.where(matches)) {
         final rows = orders.where((r) => r['shop'] == s['id']).toList();
         if (!admin || rows.isNotEmpty || s['recipient'] != null) {
-          cards.add(account(s, rows));
+          cards.add(
+            account(s, rows, totalTransferred: admin ? null : shopTransferred),
+          );
         }
       }
     } else if (tab == 1) {
       for (final t in transfers.where(matches)) {
         cards.add(transfer(t, orders));
+      }
+    } else if (!admin && tab == 4) {
+      if (shopStatement != null) {
+        cards.add(_shopSubscriptionCard(shopStatement));
+        for (final sub in shopStatement.subscriptions) {
+          cards.add(_subscriptionHistoryCard(sub));
+        }
       }
     } else if (admin && tab == 4) {
       cards.add(
@@ -828,21 +1356,33 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
         );
       }
     }
-    return RefreshIndicator(
+    final totalAvailable =
+        shops.fold<num>(
+          0,
+          (sum, s) => sum + netDue(orders, s).clamp(0, double.infinity),
+        ) /
+        100;
+    final totalTransferred = cents(transfers, 'amount') / 100;
+    final showSearchBar = admin || delivery || (tab != 0 && tab != 4);
+
+    return AppRefreshIndicator(
       onRefresh: refresh,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 130),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 130),
         children: [
           if (delivery)
-            button(
-              'أسعار مناطق التوصيل',
-              () => context.push(AppRoutes.adminRegions),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: button(
+                'أسعار مناطق التوصيل',
+                () => context.push(AppRoutes.adminRegions),
+              ),
             ),
           if (delivery)
             card(
-              'شركة التوصيل',
-              '${phone == "" ? "أضف رقم الشركة" : phone} • ${money(settings["fee"])} افتراضي لكل محل',
+              'شركة التوصيل'.tr,
+              '${phone == "" ? "أضف رقم الشركة".tr : phone} • ${money(settings["fee"])}',
               [
                 button(
                   'إعدادات التوصيل',
@@ -858,30 +1398,130 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
               ],
               icon: AppIcons.truck,
             )
-          else if (tab == 0)
-            card(
-              'التسوية الأسبوعية • الخميس',
-              'المتاح ${money(shops.fold<num>(0, (sum, s) => sum + netDue(orders, s).clamp(0, double.infinity)) / 100)} • المحوّل ${money(cents(transfers, "amount") / 100)}\nتتاح قيمة المنتجات بعد 48 ساعة من التسليم.${admin ? '\nالاشتراكات ${money(data["subscriptions"])} • عمولات مسلّمة ${money(cents(orders.where((r) => r["status"] == "delivered" && !r["refund"] && !r["held"]), "commission") / 100)}\nرسوم التوصيل ${money(cents(orders.where((r) => !r["refund"] || r["changed"]), "fee") / 100)} • التكاليف المسجلة ${money(cents(charges, "amount") / 100)}' : ''}',
-              [
-                if (admin) ...[
-                  button(
-                    'فروقات الحوالات • للرد ${transferMoney(excessDue)}',
-                    () => setState(() => tab = 6),
-                  ),
-                  button(
-                    'نسبة العمولة ${settings["rate"]}%',
-                    () => act(
-                      'rate',
-                      'نسبة من المنتجات للطلبات الجديدة فقط',
-                      fields: {'النسبة من 0 إلى 100': '${settings["rate"]}'},
+          else if (admin && tab == 0)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceAlt,
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          alignment: Alignment.center,
+                          child: Icon(
+                            AppIcons.wallet,
+                            size: 17,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'التسوية الأسبوعية'.tr,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: AppFont.bold,
+                              color: AppColors.text,
+                            ),
+                          ),
+                        ),
+                        _statusTag('الخميس'.tr, AppColors.primary),
+                      ],
                     ),
-                  ),
-                  button(
-                    'الاشتراكات',
-                    () => context.push(AppRoutes.adminRevenue),
-                  ),
-                ],
-              ],
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        _metricCell('المتاح'.tr, money(totalAvailable)),
+                        const SizedBox(width: 8),
+                        _metricCell('المحوّل'.tr, money(totalTransferred)),
+                      ],
+                    ),
+                    if (admin) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          _metricCell(
+                            'الاشتراكات'.tr,
+                            money(data['subscriptions'] ?? 0),
+                          ),
+                          const SizedBox(width: 8),
+                          _metricCell(
+                            'عمولات مسلّمة'.tr,
+                            money(
+                              cents(
+                                    orders.where(
+                                      (r) =>
+                                          r['status'] == 'delivered' &&
+                                          !r['refund'] &&
+                                          !r['held'],
+                                    ),
+                                    'commission',
+                                  ) /
+                                  100,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          AppIcons.info,
+                          size: 14,
+                          color: AppColors.textMuted,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'تتاح قيمة المنتجات بعد 48 ساعة من التسليم.'.tr,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: AppColors.textMuted,
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (admin) ...[
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          button(
+                            '${'فروقات الحوالات'.tr} (${transferMoney(excessDue)})',
+                            () => setState(() => tab = 6),
+                          ),
+                          button(
+                            '${'نسبة العمولة'.tr} ${settings["rate"]}%',
+                            () => act(
+                              'rate',
+                              'نسبة من المنتجات للطلبات الجديدة فقط',
+                              fields: {
+                                'النسبة من 0 إلى 100': '${settings["rate"]}',
+                              },
+                            ),
+                          ),
+                          button(
+                            'الاشتراكات',
+                            () => context.push(AppRoutes.adminRevenue),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -890,30 +1530,159 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
                 for (final (i, t) in tabs.indexed)
                   Padding(
                     padding: const EdgeInsetsDirectional.only(end: 6),
-                    child: ChoiceChip(
-                      label: Text(t.tr),
-                      selected: i == tab,
-                      onSelected: (_) => setState(() => tab = i),
+                    child: Material(
+                      color: i == tab
+                          ? AppColors.primary
+                          : AppColors.surfaceAlt,
+                      child: InkWell(
+                        onTap: () => setState(() => tab = i),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 9,
+                          ),
+                          decoration: BoxDecoration(
+                            border: Border.all(
+                              color: i == tab
+                                  ? AppColors.primary
+                                  : AppColors.border,
+                            ),
+                          ),
+                          child: Text(
+                            t.tr,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: i == tab
+                                  ? AppFont.bold
+                                  : AppFont.semiBold,
+                              color: i == tab
+                                  ? AppColors.onPrimary
+                                  : AppColors.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
               ],
             ),
           ),
-          const SizedBox(height: 10),
-          AppTextField(
-            hint: 'بحث'.tr,
-            prefixIcon: AppIcons.search,
-            onChanged: (s) => setState(() => query = s.trim()),
-          ),
+          if (showSearchBar) ...[
+            const SizedBox(height: 10),
+            AppTextField(
+              hint: 'بحث'.tr,
+              prefixIcon: AppIcons.search,
+              onChanged: (s) => setState(() => query = s.trim()),
+            ),
+          ],
           const SizedBox(height: 12),
           if (busy) const LinearProgressIndicator(),
           if (cards.isEmpty)
             Padding(
-              padding: const EdgeInsets.all(30),
-              child: Center(child: Text('لا توجد نتائج'.tr)),
+              padding: const EdgeInsets.symmetric(vertical: 28),
+              child: AppEmpty(
+                icon: AppIcons.wallet,
+                message: 'لا توجد نتائج'.tr,
+              ),
             )
           else
             ...cards,
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLoadingSkeleton() {
+    return AppSkeleton(
+      child: ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 130),
+        children: [
+          if (admin) ...[
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Row(
+                    children: [
+                      Bone(width: 34, height: 34),
+                      SizedBox(width: 10),
+                      Expanded(child: Bone(width: 140, height: 15)),
+                      SizedBox(width: 10),
+                      Bone(width: 64, height: 22),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  const Row(
+                    children: [
+                      Expanded(child: Bone(height: 58)),
+                      SizedBox(width: 8),
+                      Expanded(child: Bone(height: 58)),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  const Bone(width: 220, height: 12),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
+          Row(
+            children: [
+              for (var i = 0; i < 4; i++) ...[
+                if (i > 0) const SizedBox(width: 6),
+                const Expanded(child: Bone(height: 36)),
+              ],
+            ],
+          ),
+          const SizedBox(height: 12),
+          for (var c = 0; c < (admin ? 3 : 2); c++) ...[
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Row(
+                    children: [
+                      Bone(width: 36, height: 36),
+                      SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Bone(width: 130, height: 14),
+                            SizedBox(height: 6),
+                            Bone(width: 72, height: 11),
+                          ],
+                        ),
+                      ),
+                      Bone(width: 78, height: 22),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  const Row(
+                    children: [
+                      Expanded(child: Bone(height: 56)),
+                      SizedBox(width: 8),
+                      Expanded(child: Bone(height: 56)),
+                    ],
+                  ),
+                  if (!admin && c == 0) ...[
+                    const SizedBox(height: 8),
+                    const Row(
+                      children: [
+                        Expanded(child: Bone(height: 56)),
+                        SizedBox(width: 8),
+                        Expanded(child: Bone(height: 56)),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  const Bone(height: 38),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
         ],
       ),
     );
@@ -924,18 +1693,20 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
     final body = ref
         .watch(_data(admin))
         .when(
+          skipLoadingOnReload: true,
           data: content,
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (_, _) =>
-              Center(child: button('تعذر التحميل • إعادة المحاولة', refresh)),
+          loading: _buildLoadingSkeleton,
+          error: (error, _) => Center(
+            child: AppErrorView.fromError(error: error, onRetry: refresh),
+          ),
         );
     return admin
         ? AdminScaffold(
-            title: delivery ? 'التوصيل'.tr : 'المالية'.tr,
+            title: delivery ? 'التوصيل'.tr : 'المحفظة'.tr,
             showBack: false,
             body: body,
           )
-        : ShopScaffold(title: 'مستحقاتي'.tr, showBack: false, body: body);
+        : ShopScaffold(title: 'المحفظة'.tr, showBack: false, body: body);
   }
 }
 
@@ -956,11 +1727,11 @@ class OperationsSummary extends ConsumerWidget {
                     ? [
                         (1, 'الحوالات', AppIcons.orders, AppRoutes.adminOrders),
                         (2, 'التوصيل', AppIcons.truck, AppRoutes.adminDelivery),
-                        (3, 'المالية', AppIcons.wallet, AppRoutes.adminFinance),
+                        (3, 'المحفظة', AppIcons.wallet, AppRoutes.adminFinance),
                       ]
                     : [
                         (2, 'الطلبات', AppIcons.orders, AppRoutes.shopOrders),
-                        (3, 'مستحقاتي', AppIcons.wallet, AppRoutes.shopFinance),
+                        (3, 'المحفظة', AppIcons.wallet, AppRoutes.shopFinance),
                       ]))
               Expanded(
                 child: InkWell(
