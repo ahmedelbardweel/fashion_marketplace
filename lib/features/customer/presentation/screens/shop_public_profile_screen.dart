@@ -403,6 +403,7 @@ class _ShopPublicProfileScreenState
                   return ProductGridCard(
                     productId: p.id,
                     imageUrl: p.coverImage,
+              imageUrls: p.galleryImages,
                     meta: AppFormat.price(p.price),
                     originalMeta: p.hasOffer
                         ? AppFormat.price(p.originalPrice!)
@@ -505,6 +506,7 @@ class _ShopPublicProfileScreenState
             return ProductGridCard(
               productId: p.id,
               imageUrl: p.coverImage,
+              imageUrls: p.galleryImages,
               meta: AppFormat.price(p.price),
               originalMeta: p.hasOffer ? AppFormat.price(p.originalPrice!) : null,
               discountPercent: p.hasOffer ? p.discountPercent : null,

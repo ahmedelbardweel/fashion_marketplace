@@ -70,7 +70,7 @@ abstract final class LoadingFixtures {
     ],
   );
   static final orders = copies(order);
-  static final categories = copies(CatalogCategory.fromMap(map), 6);
+  static final categories = copies(CatalogCategory.fromMap(map), 10);
   static final banners = copies(AdminBanner.fromMap(map), 2);
   static final notifications = copies(AdminNotification.fromMap(map));
   static final adminProducts = copies(AdminProduct.fromMap(map));

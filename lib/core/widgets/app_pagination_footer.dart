@@ -6,7 +6,7 @@ import 'app_skeleton.dart';
 import 'product_grid_skeleton.dart';
 
 /// Returns true when the scroll position is within [threshold] pixels of the end.
-bool shouldLoadNextPage(ScrollMetrics metrics, {double threshold = 1400}) {
+bool shouldLoadNextPage(ScrollMetrics metrics, {double threshold = 160}) {
   if (metrics.maxScrollExtent <= 0) return false;
   return metrics.pixels >= metrics.maxScrollExtent - threshold;
 }
@@ -20,7 +20,7 @@ class AppPaginationScrollListener extends StatefulWidget {
     required this.child,
     this.hasMore = true,
     this.isLoadingMore = false,
-    this.threshold = 1400,
+    this.threshold = 160,
     this.loadMoreError,
   });
 
@@ -58,9 +58,7 @@ class _AppPaginationScrollListenerState
         widget.isLoadingMore) {
       return;
     }
-    if (metrics.axis == Axis.vertical &&
-        (metrics.maxScrollExtent <= 0 ||
-            shouldLoadNextPage(metrics, threshold: widget.threshold))) {
+    if (metrics.axis == Axis.vertical && metrics.maxScrollExtent <= 0) {
       _pendingPostFrameCheck = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _pendingPostFrameCheck = false;

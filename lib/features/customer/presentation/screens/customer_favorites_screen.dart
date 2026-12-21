@@ -259,6 +259,7 @@ class _CustomerFavoritesScreenState
                               return ProductGridCard(
                                 productId: product.id,
                                 imageUrl: product.coverImage,
+                                imageUrls: product.galleryImages,
                                 meta: AppFormat.price(product.price),
                                 originalMeta: product.hasOffer
                                     ? AppFormat.price(product.originalPrice!)

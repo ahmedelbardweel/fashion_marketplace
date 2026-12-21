@@ -263,6 +263,7 @@ class _CustomerCatalogScreenState extends ConsumerState<CustomerCatalogScreen> {
                               return ProductGridCard(
                                 productId: product.id,
                                 imageUrl: product.coverImage,
+                                imageUrls: product.galleryImages,
                                 meta: AppFormat.price(product.price),
                                 originalMeta: product.hasOffer
                                     ? AppFormat.price(product.originalPrice!)

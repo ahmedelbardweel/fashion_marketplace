@@ -1143,12 +1143,46 @@ class CustomerRepository {
                     );
 
                     final rows = raw is List ? raw : const <dynamic>[];
-                    final items = rows
+                    var items = rows
                         .map(
                           (row) =>
                               CustomerProduct.fromLiteFeedMap(asStringMap(row)),
                         )
                         .toList();
+
+                    // Hydrate gallery images for this small page (6 items) so
+                    // multi-image product cards can swipe/auto-slide smoothly.
+                    if (items.isNotEmpty) {
+                      try {
+                        final ids = items.map((e) => e.id).toList();
+                        final imgRows = await _client
+                            .from('product_images')
+                            .select(
+                              'id, product_id, file_path, kind, sort_order',
+                            )
+                            .inFilter('product_id', ids)
+                            .eq('kind', 'gallery')
+                            .order('sort_order', ascending: true);
+                        final byProduct = <String, List<ProductImage>>{};
+                        for (final r in (imgRows as List)) {
+                          final m = asStringMap(r);
+                          final pid = m['product_id']?.toString() ?? '';
+                          if (pid.isEmpty) continue;
+                          byProduct
+                              .putIfAbsent(pid, () => <ProductImage>[])
+                              .add(ProductImage.fromMap(m));
+                        }
+                        if (byProduct.isNotEmpty) {
+                          items = items.map((item) {
+                            final imgs = byProduct[item.id];
+                            if (imgs == null || imgs.isEmpty) return item;
+                            return item.copyWith(images: imgs);
+                          }).toList();
+                        }
+                      } catch (_) {
+                        // Non-fatal: keep cover_image from RPC.
+                      }
+                    }
 
                     NetworkMonitorService.instance.reportNetworkSuccess();
 

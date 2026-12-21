@@ -424,6 +424,26 @@ class CustomerProduct {
     return images.firstOrNull?.filePath;
   }
 
+  /// Ordered unique gallery image URLs for product card sliders.
+  List<String> get galleryImages {
+    final seen = <String>{};
+    final result = <String>[];
+    for (final image in images) {
+      if (image.kind != 'gallery') continue;
+      final url = image.filePath.trim();
+      if (url.isNotEmpty && seen.add(url)) {
+        result.add(url);
+      }
+    }
+    if (result.isEmpty) {
+      final cover = coverImage?.trim();
+      if (cover != null && cover.isNotEmpty) {
+        result.add(cover);
+      }
+    }
+    return result;
+  }
+
   String? get arImage {
     final ar = images.where((img) => img.kind == 'ar').toList();
     if (ar.isNotEmpty) return ar.first.filePath;
@@ -507,6 +527,7 @@ class CustomerProduct {
     bool? isFavorite,
     double? ratingAvg,
     int? ratingCount,
+    List<ProductImage>? images,
   }) {
     return CustomerProduct(
       id: id,
@@ -531,7 +552,7 @@ class CustomerProduct {
       offerEndsAt: offerEndsAt,
       status: status,
       variants: variants,
-      images: images,
+      images: images ?? this.images,
       ratingAvg: ratingAvg ?? this.ratingAvg,
       ratingCount: ratingCount ?? this.ratingCount,
       viewsCount: viewsCount,

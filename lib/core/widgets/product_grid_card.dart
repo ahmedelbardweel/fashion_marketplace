@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fashion_marketplace/core/utils/app_haptics.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
@@ -58,6 +60,7 @@ class ProductGridCard extends StatefulWidget {
     this.title = '',
     this.subtitle = '',
     this.imageUrl,
+    this.imageUrls = const [],
     this.onTap,
     this.onAddToCart,
     this.onToggleFavorite,
@@ -94,6 +97,7 @@ class ProductGridCard extends StatefulWidget {
   /// the smart trend wave to pick the strongest persuasive reason automatically.
   final ProductTrendSignal? trendSignal;
   final String? imageUrl;
+  final List<String> imageUrls;
   final VoidCallback? onTap;
   final VoidCallback? onAddToCart;
   final Future<void> Function()? onToggleFavorite;
@@ -113,11 +117,72 @@ class _ProductGridCardState extends State<ProductGridCard> {
   bool _subscribedToTracker = false;
   ProductSpotlightStage? _stage;
   EdgeInsets? _stagePadding;
+  PageController? _pageController;
+  Timer? _autoSlideTimer;
+  int _currentPage = 0;
+  bool _userDragging = false;
+
+  List<String> get _effectiveImages {
+    final list = <String>[];
+    final seen = <String>{};
+    for (final raw in widget.imageUrls) {
+      final url = raw.trim();
+      if (url.isNotEmpty && seen.add(url)) list.add(url);
+    }
+    if (list.isEmpty) {
+      final single = widget.imageUrl?.trim();
+      if (single != null && single.isNotEmpty) list.add(single);
+    }
+    return list;
+  }
 
   @override
   void initState() {
     super.initState();
     _syncTrackerSubscription();
+    _syncSliderState();
+  }
+
+  void _syncSliderState() {
+    final images = _effectiveImages;
+    if (images.length > 1) {
+      _pageController ??= PageController();
+      if (_currentPage >= images.length) _currentPage = 0;
+      _startAutoSlide(images.length);
+    } else {
+      _autoSlideTimer?.cancel();
+      _autoSlideTimer = null;
+      _pageController?.dispose();
+      _pageController = null;
+      _currentPage = 0;
+    }
+  }
+
+  void _startAutoSlide(int count) {
+    _autoSlideTimer?.cancel();
+    if (count <= 1) return;
+    final staggerMs =
+        ((widget.productId ?? widget.imageUrl ?? widget.meta).hashCode.abs() %
+            5) *
+        450;
+    _autoSlideTimer = Timer.periodic(
+      Duration(milliseconds: 3800 + staggerMs),
+      (_) {
+        if (!mounted ||
+            _userDragging ||
+            _pageController == null ||
+            !_pageController!.hasClients) {
+          return;
+        }
+        if (MediaQuery.disableAnimationsOf(context)) return;
+        final next = (_currentPage + 1) % count;
+        _pageController!.animateToPage(
+          next,
+          duration: const Duration(milliseconds: 420),
+          curve: Curves.easeOutCubic,
+        );
+      },
+    );
   }
 
   void _syncTrackerSubscription() {
@@ -154,10 +219,16 @@ class _ProductGridCardState extends State<ProductGridCard> {
       );
       _syncTrackerSubscription();
     }
+    if (oldWidget.imageUrl != widget.imageUrl ||
+        oldWidget.imageUrls.length != widget.imageUrls.length) {
+      _syncSliderState();
+    }
   }
 
   @override
   void dispose() {
+    _autoSlideTimer?.cancel();
+    _pageController?.dispose();
     if (_subscribedToTracker) {
       ProductTrendTracker.instance.removeListener(_onTrendTrackerChanged);
     }
@@ -249,9 +320,13 @@ class _ProductGridCardState extends State<ProductGridCard> {
       phaseOffset: wavePhase,
     );
     // Lift the garment upward cleanly above active bottom wave ribbons so the
-    // product is never covered.
+    // product stays large and is never covered.
+    final images = _effectiveImages;
+    final hasSlider = images.length > 1;
     final effectiveImagePadding = waveBadges.hasAny
-        ? EdgeInsets.fromLTRB(16, 10, 16, waveBadges.totalHeight + 4)
+        ? EdgeInsets.fromLTRB(4, 4, 4, waveBadges.totalHeight + (hasSlider ? 12 : 2))
+        : hasSlider
+        ? const EdgeInsets.fromLTRB(4, 4, 4, 14)
         : ProductCardDesign.imageInnerPadding;
 
     return RepaintBoundary(
@@ -309,8 +384,7 @@ class _ProductGridCardState extends State<ProductGridCard> {
                                       ? 1
                                       : ProductCardDesign
                                             .outOfStockImageOpacity,
-                                  child: widget.imageUrl == null ||
-                                          widget.imageUrl!.isEmpty
+                                  child: images.isEmpty
                                       ? Center(
                                           child: Icon(
                                             AppIcons.garment,
@@ -319,11 +393,94 @@ class _ProductGridCardState extends State<ProductGridCard> {
                                                 .placeholderIcon,
                                           ),
                                         )
+                                      : hasSlider
+                                      ? NotificationListener<
+                                          ScrollNotification
+                                        >(
+                                          onNotification: (n) {
+                                            if (n
+                                                is ScrollStartNotification) {
+                                              _userDragging = true;
+                                            } else if (n
+                                                is ScrollEndNotification) {
+                                              _userDragging = false;
+                                            }
+                                            return false;
+                                          },
+                                          child: PageView.builder(
+                                            controller: _pageController,
+                                            itemCount: images.length,
+                                            onPageChanged: (idx) {
+                                              if (mounted &&
+                                                  _currentPage != idx) {
+                                                setState(
+                                                  () => _currentPage = idx,
+                                                );
+                                              }
+                                            },
+                                            itemBuilder: (context, index) {
+                                              final url = images[index];
+                                              return AppNetworkImage(
+                                                url,
+                                                fit: ProductCardDesign.imageFit,
+                                                contentPadding:
+                                                    effectiveImagePadding,
+                                                width: double.infinity,
+                                                height: double.infinity,
+                                                cacheWidth: 420,
+                                                errorBuilder: (_, _, _) =>
+                                                    Center(
+                                                      child: Icon(
+                                                        AppIcons.imageBroken,
+                                                        size: 28,
+                                                        color: ProductCardDesign
+                                                            .placeholderIcon,
+                                                      ),
+                                                    ),
+                                              );
+                                            },
+                                          ),
+                                        )
                                       : _buildStage(
-                                          widget.imageUrl!,
+                                          images.first,
                                           effectiveImagePadding,
                                         ),
                                 ),
+
+                                if (hasSlider)
+                                  Positioned(
+                                    left: 0,
+                                    right: 0,
+                                    bottom: waveBadges.hasAny
+                                        ? waveBadges.totalHeight + 4
+                                        : 6,
+                                    child: IgnorePointer(
+                                      child: Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: List.generate(
+                                          images.length.clamp(0, 6),
+                                          (i) {
+                                            final active = i == _currentPage;
+                                            return Container(
+                                              width: active ? 14 : 5,
+                                              height: 3,
+                                              margin:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 2,
+                                                  ),
+                                              color: active
+                                                  ? AppColors.primary
+                                                  : AppColors.primary
+                                                        .withValues(
+                                                          alpha: 0.28,
+                                                        ),
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                    ),
+                                  ),
 
                                 if (waveBadges.hasAny)
                                   Positioned(

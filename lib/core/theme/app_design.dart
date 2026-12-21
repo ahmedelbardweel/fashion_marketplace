@@ -843,14 +843,14 @@ abstract final class SectionDesign {
 // -----------------------------------------------------------------------------
 abstract final class ProductCardDesign {
   // --- الصورة ---
-  /// نسبة العرض إلى الارتفاع (أقل من 1 = صورة طولية).
-  static const double imageAspectRatio = 0.88;
+  /// نسبة العرض إلى الارتفاع (أقل من 1 = صورة طولية أكبر للمنتج).
+  static const double imageAspectRatio = 0.72;
   static const double imageRadius = AppRadii.image;
   static Color get imageBackground => AppColors.surfaceAlt;
   static Color get imageBorderColor => AppColors.border;
   static const double imageBorderWidth = 1;
   static const BoxFit imageFit = BoxFit.contain;
-  static const EdgeInsets imageInnerPadding = EdgeInsets.all(20);
+  static const EdgeInsets imageInnerPadding = EdgeInsets.all(4);
   static Color get placeholderIcon => AppColors.iconMuted;
 
   // --- البطاقة ---

@@ -284,7 +284,7 @@ class ColorSwatchCircle extends StatelessWidget {
         opacity: enabled ? 1.0 : 0.35,
         child: Material(
           color: Colors.transparent,
-          shape: const CircleBorder(),
+          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
           child: InkWell(
             onTap: enabled && onTap != null
                 ? () {
@@ -296,14 +296,15 @@ class ColorSwatchCircle extends StatelessWidget {
                     onTap!();
                   }
                 : null,
-            customBorder: const CircleBorder(),
+            customBorder: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.zero,
+            ),
             child: AnimatedContainer(
               duration: AppMotion.fast,
               width: size + 6,
               height: size + 6,
               padding: const EdgeInsets.all(2.5),
               decoration: BoxDecoration(
-                shape: BoxShape.circle,
                 border: Border.all(
                   color: selected ? ringColor : Colors.transparent,
                   width: 1.8,
@@ -312,7 +313,6 @@ class ColorSwatchCircle extends StatelessWidget {
               child: Container(
                 decoration: BoxDecoration(
                   color: swatch,
-                  shape: BoxShape.circle,
                   border: Border.all(
                     color: isLight
                         ? AppColors.borderStrong

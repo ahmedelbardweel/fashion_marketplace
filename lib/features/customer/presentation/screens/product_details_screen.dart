@@ -1725,44 +1725,50 @@ class _FloatingCircleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final size = AppBarDesign.searchHeight;
     final iconWidget = Icon(
       icon,
-      size: ProductDetailsDesign.floatingIconSize,
-      color: selected
-          ? AppColors.onPrimary
-          : ProductDetailsDesign.floatingButtonIcon,
+      size: 19,
+      color: selected ? AppColors.onPrimary : AppBarDesign.iconColor,
     );
 
-    return Tooltip(
+    Widget button = Tooltip(
       message: tooltip,
       child: Material(
-        color: Colors.transparent,
+        color: selected ? AppColors.primary : AppColors.surfaceAlt,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
         child: InkWell(
           onTap: AppHaptics.action(onTap),
-          customBorder: const CircleBorder(),
+          customBorder: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.zero,
+          ),
           child: Container(
-            width: ProductDetailsDesign.floatingButtonSize,
-            height: ProductDetailsDesign.floatingButtonSize,
+            width: size,
+            height: size,
             decoration: BoxDecoration(
-              color: selected
-                  ? AppColors.primary
-                  : ProductDetailsDesign.floatingButtonBackground,
-              shape: BoxShape.circle,
-              boxShadow: ProductDetailsDesign.floatingButtonShadow,
+              borderRadius: BorderRadius.zero,
+              border: Border.all(
+                color: selected ? AppColors.primary : AppColors.border,
+              ),
             ),
             alignment: Alignment.center,
-            child: badgeCount > 0
-                ? Badge(
-                    label: Text('$badgeCount'),
-                    backgroundColor: AppBarDesign.badgeBackground,
-                    textColor: AppBarDesign.badgeText,
-                    child: iconWidget,
-                  )
-                : iconWidget,
+            child: iconWidget,
           ),
         ),
       ),
     );
+
+    if (badgeCount > 0) {
+      button = Badge(
+        label: Text(badgeCount > 99 ? '99+' : '$badgeCount'),
+        backgroundColor: AppBarDesign.badgeBackground,
+        textColor: AppBarDesign.badgeText,
+        offset: const Offset(-2, 2),
+        child: button,
+      );
+    }
+
+    return button;
   }
 }
 

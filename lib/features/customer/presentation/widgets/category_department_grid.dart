@@ -257,6 +257,7 @@ const _kCategoryAssets = <String, String>{
   'accessories': 'assets/images/categories/accessories.png',
   'bags': 'assets/images/categories/bags.png',
   'electronics': 'assets/images/categories/electronics.png',
+  'perfumes': 'assets/images/categories/perfumes.png',
   'beauty': 'assets/images/categories/beauty.png',
 };
 
