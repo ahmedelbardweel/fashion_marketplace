@@ -891,7 +891,7 @@ final homeOffersPreviewProvider =
       ref.cacheFor(const Duration(minutes: 5));
       final notifier = PaginatedOffersNotifier(
         repository: ref.watch(customerRepositoryProvider),
-        pageSize: 24,
+        pageSize: 12,
       );
       ref.recoverReadOnReconnect(reload: notifier.recoverConnection);
       return notifier;

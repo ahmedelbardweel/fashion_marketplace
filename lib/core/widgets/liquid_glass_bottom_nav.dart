@@ -624,6 +624,7 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
                       SizedBox(width: gap),
                       _DetachedGlassAssistantButton(
                         size: circleSize,
+                        height: barHeight,
                         expand: expand,
                         labelFactor: labelFactor,
                         isDark: isDark,
@@ -649,6 +650,7 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
 class _DetachedGlassAssistantButton extends StatefulWidget {
   const _DetachedGlassAssistantButton({
     required this.size,
+    required this.height,
     required this.expand,
     required this.labelFactor,
     required this.isDark,
@@ -657,6 +659,7 @@ class _DetachedGlassAssistantButton extends StatefulWidget {
   });
 
   final double size;
+  final double height;
   final double expand;
   final double labelFactor;
   final bool isDark;
@@ -764,7 +767,7 @@ class _DetachedGlassAssistantButtonState
 
               final buttonBox = Container(
                 width: widget.size,
-                height: widget.size,
+                height: widget.height,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(
                     BottomNavDesign.floatingRadius,

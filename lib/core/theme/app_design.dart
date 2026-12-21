@@ -1393,23 +1393,46 @@ class AppLogoMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
-    final fontSize = (size * 0.40).clamp(10.5, 32.0);
-    final letterSpacing = fontSize * 0.229;
-    const horizontalStretch = 1.16;
+    final fontSize = (size * 0.42).clamp(11.0, 34.0);
+    final letterSpacing = fontSize * 0.24;
+    const horizontalStretch = 1.32;
+    final resolvedColor = color ?? AppColors.text;
+    final strokePaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = (fontSize * 0.065).clamp(0.9, 2.8)
+      ..strokeJoin = StrokeJoin.round
+      ..color = previewStyle != null ? AppPalette.white : resolvedColor;
 
     final baseText = Directionality(
       textDirection: TextDirection.ltr,
-      child: Text(
-        'INSHOW',
-        maxLines: 1,
-        softWrap: false,
-        style: TextStyle(
-          fontSize: fontSize,
-          fontWeight: FontWeight.w900,
-          letterSpacing: letterSpacing,
-          height: 1.0,
-          color: color ?? AppColors.text,
-        ),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Text(
+            'INSHOW',
+            maxLines: 1,
+            softWrap: false,
+            style: TextStyle(
+              fontSize: fontSize,
+              fontWeight: FontWeight.w900,
+              letterSpacing: letterSpacing,
+              height: 1.0,
+              foreground: strokePaint,
+            ),
+          ),
+          Text(
+            'INSHOW',
+            maxLines: 1,
+            softWrap: false,
+            style: TextStyle(
+              fontSize: fontSize,
+              fontWeight: FontWeight.w900,
+              letterSpacing: letterSpacing,
+              height: 1.0,
+              color: previewStyle != null ? AppPalette.white : resolvedColor,
+            ),
+          ),
+        ],
       ),
     );
 

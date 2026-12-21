@@ -162,8 +162,9 @@ class _GlobalBrandsMarqueeState extends State<GlobalBrandsMarquee>
                   reverse: widget.reverse,
                   physics: const BouncingScrollPhysics(),
                   itemBuilder: (context, index) {
-                    final brand = kMarqueeBrandLogos[
-                        (index + widget.startIndex) % kMarqueeBrandLogos.length];
+                    final ordered = _orderedMarqueeBrands;
+                    final brand =
+                        ordered[(index + widget.startIndex) % ordered.length];
                     return Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -180,7 +181,11 @@ class _GlobalBrandsMarqueeState extends State<GlobalBrandsMarquee>
                             ),
                             child: BrandLogoMark(
                               brand: brand,
-                              color: logoColor,
+                              color: _brandSignatureColor(
+                                brand.id,
+                                isDark: AppColors.isDark,
+                                fallback: logoColor,
+                              ),
                             ),
                           ),
                         ),
@@ -245,3 +250,76 @@ class _GlobalBrandsMarqueeState extends State<GlobalBrandsMarquee>
     );
   }
 }
+
+Color _brandSignatureColor(
+  String id, {
+  required bool isDark,
+  required Color fallback,
+}) {
+  switch (id) {
+    case 'handm':
+      return const Color(0xFFE50010);
+    case 'newbalance':
+      return const Color(0xFFCF0A2C);
+    case 'jordan':
+      return const Color(0xFFCE1141);
+    case 'puma':
+      return const Color(0xFFE4002B);
+    case 'gucci':
+      return isDark ? const Color(0xFF34A86E) : const Color(0xFF1B6B44);
+    case 'fendi':
+      return isDark ? const Color(0xFFF2C94C) : const Color(0xFFC8920A);
+    case 'fila':
+      return isDark ? const Color(0xFF4B8BF5) : const Color(0xFF0B2D6B);
+    case 'reebok':
+      return const Color(0xFFD91E2A);
+    case 'thenorthface':
+      return const Color(0xFFE02020);
+    case 'uniqlo':
+      return const Color(0xFFE60012);
+    case 'stockx':
+      return isDark ? const Color(0xFF10B981) : const Color(0xFF006340);
+    case 'zalando':
+      return const Color(0xFFFF6900);
+    case 'converse':
+      return isDark ? const Color(0xFF60A5FA) : const Color(0xFF1D3557);
+    default:
+      // Monochrome heritage luxury & sportswear marks (Nike, Adidas, Zara, Chanel, Dior, Farfetch, Under Armour)
+      return fallback;
+  }
+}
+
+const List<String> _kMarqueeBrandOrder = [
+  'nike', // mono
+  'handm', // red
+  'gucci', // green
+  'fila', // blue
+  'jordan', // red
+  'dior', // mono
+  'fendi', // gold
+  'puma', // red
+  'chanel', // mono
+  'stockx', // green
+  'newbalance', // red
+  'converse', // blue
+  'zara', // mono
+  'reebok', // red
+  'zalando', // orange
+  'adidas', // mono
+  'thenorthface', // red
+  'farfetch', // mono
+  'uniqlo', // red
+  'underarmour', // mono
+];
+
+final List<FashionBrand> _orderedMarqueeBrands = (() {
+  final byId = {for (final b in kMarqueeBrandLogos) b.id: b};
+  final result = <FashionBrand>[
+    for (final id in _kMarqueeBrandOrder)
+      if (byId.containsKey(id)) byId[id]!,
+  ];
+  for (final b in kMarqueeBrandLogos) {
+    if (!result.any((e) => e.id == b.id)) result.add(b);
+  }
+  return List<FashionBrand>.unmodifiable(result);
+})();

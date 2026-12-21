@@ -355,8 +355,8 @@ class InshowShimmerWordmark extends StatelessWidget {
     super.key,
     required this.shimmerPhase,
     this.fontSize = 24,
-    this.letterSpacing = 5.5,
-    this.horizontalStretch = 1.16,
+    this.letterSpacing = 5.8,
+    this.horizontalStretch = 1.32,
     this.scale = 1.0,
     this.isComplete = false,
     this.overDarkBanner = false,
@@ -395,28 +395,51 @@ class InshowShimmerWordmark extends StatelessWidget {
 
     final sweepCenter = sweepCenterOverride ?? (-0.45 + shimmerPhase * 1.90);
 
+    final strokePaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = (fontSize * 0.065).clamp(1.2, 2.8)
+      ..strokeJoin = StrokeJoin.round
+      ..color = AppPalette.white;
+
     final wordmarkText = Directionality(
       textDirection: TextDirection.ltr,
-      child: Text(
-        'INSHOW',
-        maxLines: 1,
-        softWrap: false,
-        style: TextStyle(
-          fontSize: fontSize,
-          fontWeight: FontWeight.w900,
-          letterSpacing: letterSpacing,
-          height: 1.0,
-          color: AppPalette.white,
-          shadows: overDarkBanner
-              ? const [
-                  Shadow(
-                    color: Color(0x66000000),
-                    blurRadius: 10,
-                    offset: Offset(0, 2),
-                  ),
-                ]
-              : null,
-        ),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Text(
+            'INSHOW',
+            maxLines: 1,
+            softWrap: false,
+            style: TextStyle(
+              fontSize: fontSize,
+              fontWeight: FontWeight.w900,
+              letterSpacing: letterSpacing,
+              height: 1.0,
+              foreground: strokePaint,
+            ),
+          ),
+          Text(
+            'INSHOW',
+            maxLines: 1,
+            softWrap: false,
+            style: TextStyle(
+              fontSize: fontSize,
+              fontWeight: FontWeight.w900,
+              letterSpacing: letterSpacing,
+              height: 1.0,
+              color: AppPalette.white,
+              shadows: overDarkBanner
+                  ? const [
+                      Shadow(
+                        color: Color(0x66000000),
+                        blurRadius: 10,
+                        offset: Offset(0, 2),
+                      ),
+                    ]
+                  : null,
+            ),
+          ),
+        ],
       ),
     );
 

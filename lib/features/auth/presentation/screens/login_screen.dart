@@ -101,9 +101,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const SizedBox(height: AppSpacing.md),
-                    const Center(child: AppLogoMark(size: AuthDesign.logoSize)),
-                    const SizedBox(height: AppSpacing.xl),
+                    const SizedBox(height: AppSpacing.lg),
                     Text(
                       'تسجيل الدخول'.tr,
                       style: TextStyle(

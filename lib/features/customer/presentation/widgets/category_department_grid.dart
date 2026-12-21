@@ -137,6 +137,10 @@ class CategoryDepartmentGrid extends StatelessWidget {
     final textColor = useLightAppBar ? AppPalette.gray900 : AppColors.text;
     final radius = HomeDesign.departmentCornerRadius;
     final iconSize = compact ? 20.0 : HomeDesign.departmentIconSize;
+    final kind = category.iconKey ?? '';
+    final assetPath = _categoryAssetFor(kind);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final cacheW = (tileWidth * dpr).round().clamp(96, 360);
 
     final labelStyle = TextStyle(
       fontSize: compact ? 10.5 : HomeDesign.departmentLabelSize,
@@ -175,24 +179,64 @@ class CategoryDepartmentGrid extends StatelessWidget {
                   : Container(
                       width: tileWidth,
                       height: tileHeight,
+                      clipBehavior: Clip.antiAlias,
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(radius),
                         color: tileBg,
                         border: Border.all(color: tileBorder),
                       ),
-                      child: Center(
-                        child: SizedBox(
-                          width: iconSize,
-                          height: iconSize,
-                          child: CustomPaint(
-                            painter: _DepartmentIcon(
-                              category.iconKey ?? '',
-                              iconColor,
-                              tileBg,
+                      child: assetPath != null
+                          ? Padding(
+                              padding: (kind == 'women' ||
+                                      kind == 'men' ||
+                                      kind == 'kids')
+                                  ? const EdgeInsets.only(
+                                      top: 2,
+                                      left: 2,
+                                      right: 2,
+                                    )
+                                  : const EdgeInsets.all(3),
+                              child: Image.asset(
+                                assetPath,
+                                width: tileWidth,
+                                height: tileHeight,
+                                fit: BoxFit.contain,
+                                alignment: (kind == 'women' ||
+                                        kind == 'men' ||
+                                        kind == 'kids')
+                                    ? Alignment.bottomCenter
+                                    : Alignment.center,
+                                cacheWidth: cacheW,
+                                gaplessPlayback: true,
+                                filterQuality: FilterQuality.medium,
+                                errorBuilder: (_, _, _) => Center(
+                                  child: SizedBox(
+                                    width: iconSize,
+                                    height: iconSize,
+                                    child: CustomPaint(
+                                      painter: _DepartmentIcon(
+                                        kind,
+                                        iconColor,
+                                        tileBg,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            )
+                          : Center(
+                              child: SizedBox(
+                                width: iconSize,
+                                height: iconSize,
+                                child: CustomPaint(
+                                  painter: _DepartmentIcon(
+                                    kind,
+                                    iconColor,
+                                    tileBg,
+                                  ),
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                      ),
                     ),
               SizedBox(height: compact ? 3 : AppSpacing.xs),
               labelWidget,
@@ -204,37 +248,61 @@ class CategoryDepartmentGrid extends StatelessWidget {
   }
 }
 
-/// Clean flat vector artwork in [fill] without outer white borders.
+const _kCategoryAssets = <String, String>{
+  'women': 'assets/images/categories/women.png',
+  'men': 'assets/images/categories/men.png',
+  'kids': 'assets/images/categories/kids.png',
+  'clothing': 'assets/images/categories/clothing.png',
+  'shoes': 'assets/images/categories/shoes.png',
+  'accessories': 'assets/images/categories/accessories.png',
+  'bags': 'assets/images/categories/bags.png',
+  'electronics': 'assets/images/categories/electronics.png',
+  'beauty': 'assets/images/categories/beauty.png',
+};
+
+String? _categoryAssetFor(String kind) => _kCategoryAssets[kind];
+
+/// Editorial fine-line outlined vector artwork with subtle 14% duotone fill
+/// (luxury fashion look, never flat emoji-like solids).
 class _DepartmentIcon extends CustomPainter {
-  _DepartmentIcon(this.kind, this.fill, this.cutout);
+  _DepartmentIcon(this.kind, this.fill, this.cutout, {this.gradient});
   final String kind;
   final Color fill, cutout;
+  final Gradient? gradient;
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
     canvas.scale(size.width / 64, size.height / 64);
 
-    final fillPaint = Paint()..color = fill;
+    final shader = gradient?.createShader(const Rect.fromLTWH(0, 0, 64, 64));
+    final tintPaint = Paint()..color = fill.withValues(alpha: 0.14);
     final fillStroke = Paint()
       ..color = fill
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.6
+      ..strokeWidth = 2.6
       ..strokeJoin = StrokeJoin.round
       ..strokeCap = StrokeCap.round;
+    if (shader != null) fillStroke.shader = shader;
+
     final detailStroke = Paint()
-      ..color = cutout.withValues(alpha: 0.85)
+      ..color = fill.withValues(alpha: 0.72)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.4
+      ..strokeWidth = 2.0
       ..strokeJoin = StrokeJoin.round
       ..strokeCap = StrokeCap.round;
+    if (shader != null) detailStroke.shader = shader;
 
-    void shape(Path path) => canvas.drawPath(path, fillPaint);
+    void shape(Path path) {
+      canvas.drawPath(path, tintPaint);
+      canvas.drawPath(path, fillStroke);
+    }
 
-    void box(Rect rect, double radius) => canvas.drawRRect(
-      RRect.fromRectAndRadius(rect, Radius.circular(radius)),
-      fillPaint,
-    );
+    void box(Rect rect, double radius) {
+      final rrect = RRect.fromRectAndRadius(rect, Radius.circular(radius));
+      canvas.drawRRect(rrect, tintPaint);
+      canvas.drawRRect(rrect, fillStroke);
+    }
 
     switch (kind) {
       case 'women':
@@ -256,9 +324,9 @@ class _DepartmentIcon extends CustomPainter {
           detailStroke,
         );
         final pleat = Paint()
-          ..color = cutout.withValues(alpha: 0.45)
+          ..color = fill.withValues(alpha: 0.45)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.0
+          ..strokeWidth = 1.8
           ..strokeCap = StrokeCap.round;
         canvas.drawLine(const Offset(27, 35), const Offset(24, 51), pleat);
         canvas.drawLine(const Offset(37, 35), const Offset(40, 51), pleat);
@@ -302,7 +370,7 @@ class _DepartmentIcon extends CustomPainter {
           const Offset(47, 34),
           detailStroke,
         );
-        final dotPaint = Paint()..color = cutout.withValues(alpha: 0.85);
+        final dotPaint = Paint()..color = fill.withValues(alpha: 0.85);
         canvas.drawCircle(const Offset(32, 41), 1.9, dotPaint);
         canvas.drawCircle(const Offset(32, 49), 1.9, dotPaint);
         break;
@@ -333,9 +401,9 @@ class _DepartmentIcon extends CustomPainter {
             ..quadraticBezierTo(30.5, 34.5, 25, 33)
             ..quadraticBezierTo(30.5, 31.5, 32, 26)
             ..close(),
-          Paint()..color = cutout.withValues(alpha: 0.9),
+          detailStroke,
         );
-        final snap = Paint()..color = cutout.withValues(alpha: 0.85);
+        final snap = Paint()..color = fill.withValues(alpha: 0.85);
         canvas.drawCircle(const Offset(29, 50), 1.5, snap);
         canvas.drawCircle(const Offset(32, 50.5), 1.5, snap);
         canvas.drawCircle(const Offset(35, 50), 1.5, snap);
@@ -385,8 +453,9 @@ class _DepartmentIcon extends CustomPainter {
         canvas.drawCircle(
           const Offset(32, 33),
           11,
-          Paint()..color = cutout.withValues(alpha: 0.9),
+          Paint()..color = cutout,
         );
+        canvas.drawCircle(const Offset(32, 33), 11, detailStroke);
         final hand = Paint()
           ..color = fill
           ..strokeWidth = 3
@@ -409,7 +478,7 @@ class _DepartmentIcon extends CustomPainter {
             const Rect.fromLTWH(28, 31, 8, 10),
             const Radius.circular(2.5),
           ),
-          Paint()..color = cutout.withValues(alpha: 0.9),
+          detailStroke,
         );
         break;
       case 'electronics':
@@ -444,7 +513,7 @@ class _DepartmentIcon extends CustomPainter {
             ..quadraticBezierTo(31, 41, 26, 40)
             ..quadraticBezierTo(31, 39, 32, 34)
             ..close(),
-          Paint()..color = cutout.withValues(alpha: 0.9),
+          detailStroke,
         );
         break;
       default:
@@ -459,5 +528,8 @@ class _DepartmentIcon extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _DepartmentIcon old) =>
-      old.kind != kind || old.fill != fill || old.cutout != cutout;
+      old.kind != kind ||
+      old.fill != fill ||
+      old.cutout != cutout ||
+      old.gradient != gradient;
 }

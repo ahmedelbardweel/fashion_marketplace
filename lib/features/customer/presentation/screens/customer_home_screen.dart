@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:fashion_marketplace/core/utils/app_haptics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -58,7 +56,6 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
     final brandStyle = ref.watch(brandStyleProvider);
     final categoriesAsync = ref.watch(customerCategoriesProvider);
     final shopsAsync = ref.watch(customerShopsProvider);
-    final homeOffersState = ref.watch(homeOffersPreviewProvider);
     final productsState = ref.watch(homeProductsProvider);
     final homeFilter = ref.watch(homeProductFilterProvider);
     final bannersList = bannersAsync.asData?.value;
@@ -168,7 +165,6 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
             ref.refresh(customerCategoriesProvider.future),
             ref.refresh(customerShopsProvider.future),
             ref.refresh(customerNotificationsProvider.future),
-            ref.read(homeOffersPreviewProvider.notifier).refreshUnseen(),
             ref.read(homeProductsProvider.notifier).refreshUnseen(),
           ]);
         },
@@ -298,7 +294,6 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                 context: context,
                 ref: ref,
                 productsState: productsState,
-                homeOffersState: homeOffersState,
                 homeFilter: homeFilter,
               ),
               const SliverToBoxAdapter(
@@ -315,7 +310,6 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
     required BuildContext context,
     required WidgetRef ref,
     required PaginatedListState<CustomerProduct> productsState,
-    required PaginatedListState<CustomerProduct> homeOffersState,
     required ProductFilter homeFilter,
   }) {
     final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
@@ -420,90 +414,38 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
       ];
     }
 
-    const chunkSize = 20;
-    const offersPerShelf = 8;
-    final slivers = <Widget>[];
-    var shelfIndex = 0;
-
-    for (var start = 0; start < products.length; start += chunkSize) {
-      final end = math.min(start + chunkSize, products.length);
-      final chunkLength = end - start;
-      final chunkStart = start;
-
-      slivers.add(
-        SliverPadding(
-          padding: AppSpacing.pageHorizontal,
-          sliver: SliverGrid(
-            gridDelegate: ProductGridDelegate(textScale: textScale),
-            delegate: SliverChildBuilderDelegate((context, index) {
-              final product = products[chunkStart + index];
-              return ProductGridCard(
-                productId: product.id,
-                imageUrl: product.coverImage,
-                meta: AppFormat.price(product.price),
-                originalMeta: product.hasOffer
-                    ? AppFormat.price(product.originalPrice!)
-                    : null,
-                discountPercent:
-                    product.hasOffer ? product.discountPercent : null,
-                offerEndsAt: product.hasOffer ? product.offerEndsAt : null,
-                isTrending: product.isTrending,
-                trendSignal: ProductTrendSignal.fromProduct(product),
-                inStock: product.totalStock > 0,
-                isFavorite: product.isFavorite,
-                onToggleFavorite: () => _toggleFavorite(ref, product),
-                onAddToCart: () => showProductCartSheet(context, product.id),
-                onTap: () => context.push(
-                  AppRoutes.customerProductDetailsPath(product.id),
-                ),
-              );
-            }, childCount: chunkLength),
-          ),
+    final slivers = <Widget>[
+      SliverPadding(
+        padding: AppSpacing.pageHorizontal,
+        sliver: SliverGrid(
+          gridDelegate: ProductGridDelegate(textScale: textScale),
+          delegate: SliverChildBuilderDelegate((context, index) {
+            final product = products[index];
+            return ProductGridCard(
+              productId: product.id,
+              imageUrl: product.coverImage,
+              meta: AppFormat.price(product.price),
+              originalMeta: product.hasOffer
+                  ? AppFormat.price(product.originalPrice!)
+                  : null,
+              discountPercent: product.hasOffer
+                  ? product.discountPercent
+                  : null,
+              offerEndsAt: product.hasOffer ? product.offerEndsAt : null,
+              isTrending: product.isTrending,
+              trendSignal: ProductTrendSignal.fromProduct(product),
+              inStock: product.totalStock > 0,
+              isFavorite: product.isFavorite,
+              onToggleFavorite: () => _toggleFavorite(ref, product),
+              onAddToCart: () => showProductCartSheet(context, product.id),
+              onTap: () => context.push(
+                AppRoutes.customerProductDetailsPath(product.id),
+              ),
+            );
+          }, childCount: products.length),
         ),
-      );
-
-      final shouldInsertOffers =
-          !homeFilter.hasActiveFilters &&
-          chunkLength == chunkSize &&
-          (end < products.length || productsState.hasMore);
-
-      if (shouldInsertOffers) {
-        final currentShelf = shelfIndex++;
-        slivers.add(
-          SliverToBoxAdapter(
-            child: _HomeHorizontalProductsSection(
-              title: 'عروض وخصومات'.tr,
-              productsState: homeOffersState,
-              shelfIndex: currentShelf,
-              showTopSpacing: true,
-              showBottomDivider: true,
-              onToggleFavorite: (product) => _toggleFavorite(ref, product),
-              onBrandTap: (brandQuery) {
-                ref.read(productFilterProvider.notifier).state = ProductFilter(
-                  search: brandQuery,
-                );
-                context.push(AppRoutes.customerCatalog);
-              },
-            ),
-          ),
-        );
-      }
-    }
-
-    // Automatically prefetch fresh offer pages so every interleaved shelf gets
-    // 8 completely unique offers without ever repeating previously shown ones.
-    if (!homeFilter.hasActiveFilters && shelfIndex > 0) {
-      final neededOffers = (shelfIndex + 1) * offersPerShelf;
-      if (homeOffersState.items.length < neededOffers &&
-          homeOffersState.hasMore &&
-          !homeOffersState.isInitialLoading &&
-          !homeOffersState.isLoadingMore &&
-          homeOffersState.loadMoreError == null) {
-        Future.microtask(
-          () => ref.read(homeOffersPreviewProvider.notifier).loadMore(),
-        );
-      }
-    }
+      ),
+    ];
 
     if (!productsState.isInitialLoading) {
       slivers.add(
@@ -657,172 +599,6 @@ class _HomeGreetingHeader extends ConsumerWidget {
           ),
         ],
       ],
-    );
-  }
-}
-
-/// Horizontal carousel of up to 8 discounted products interleaved in the home feed.
-class _HomeHorizontalProductsSection extends StatelessWidget {
-  const _HomeHorizontalProductsSection({
-    required this.title,
-    required this.productsState,
-    required this.onToggleFavorite,
-    required this.onBrandTap,
-    this.shelfIndex = 0,
-    this.showTopSpacing = false,
-    this.showBottomDivider = false,
-  });
-
-  final String title;
-  final PaginatedListState<CustomerProduct> productsState;
-  final Future<void> Function(CustomerProduct) onToggleFavorite;
-  final ValueChanged<String> onBrandTap;
-  final int shelfIndex;
-  final bool showTopSpacing;
-  final bool showBottomDivider;
-
-  List<CustomerProduct> _selectUniqueShelfItems(List<CustomerProduct> all) {
-    const shelfSize = 8;
-    final start = shelfIndex * shelfSize;
-    if (start >= all.length) return const [];
-    final end = math.min(start + shelfSize, all.length);
-    return all.sublist(start, end);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final shelfItems = _selectUniqueShelfItems(productsState.items);
-    final isWaitingForPage =
-        shelfItems.isEmpty &&
-        productsState.loadMoreError == null &&
-        (productsState.isInitialLoading ||
-            productsState.isLoadingMore ||
-            productsState.hasMore);
-    final items = isWaitingForPage
-        ? LoadingFixtures.products.take(4).toList()
-        : shelfItems;
-
-    if (!isWaitingForPage && items.isEmpty) {
-      return const SizedBox.shrink();
-    }
-
-    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
-    final availableWidth =
-        (MediaQuery.sizeOf(context).width - (AppSpacing.pageGutter * 2)).clamp(
-          160.0,
-          double.infinity,
-        );
-    final columns = availableWidth < 280
-        ? 1
-        : (availableWidth / ProductGridDesign.minCardWidth).floor().clamp(
-            ProductGridDesign.minColumns,
-            ProductGridDesign.maxColumns,
-          );
-    final cardWidth =
-        (availableWidth - (columns - 1) * ProductGridDesign.crossSpacing) /
-        columns;
-    final imageHeight = cardWidth / ProductCardDesign.imageAspectRatio;
-    final footerHeight = ProductCardDesign.infoHeight + (textScale - 1) * 14;
-    final listHeight = imageHeight + footerHeight;
-
-    final list = SizedBox(
-      height: listHeight,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: AppSpacing.pageHorizontal,
-        itemCount: items.length,
-        separatorBuilder: (_, _) =>
-            const SizedBox(width: ProductGridDesign.crossSpacing),
-        itemBuilder: (context, index) {
-          final product = items[index];
-          return SizedBox(
-            width: cardWidth,
-            child: ProductGridCard(
-              productId: product.id,
-              imageUrl: product.coverImage,
-              meta: AppFormat.price(product.price),
-              originalMeta: product.hasOffer
-                  ? AppFormat.price(product.originalPrice!)
-                  : null,
-              discountPercent:
-                  product.hasOffer ? product.discountPercent : null,
-              offerEndsAt: product.hasOffer ? product.offerEndsAt : null,
-              isTrending: product.isTrending,
-              trendSignal: ProductTrendSignal.fromProduct(product),
-              inStock: product.totalStock > 0,
-              isFavorite: product.isFavorite,
-              onToggleFavorite: () => onToggleFavorite(product),
-              onAddToCart: () => showProductCartSheet(context, product.id),
-              onTap: () => context.push(
-                AppRoutes.customerProductDetailsPath(product.id),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (showTopSpacing) const SizedBox(height: AppSpacing.md),
-        GlobalBrandsMarquee(
-          onBrandTap: onBrandTap,
-          startIndex: (shelfIndex * 5) + 3,
-        ),
-        const SizedBox(height: AppSpacing.md),
-        _HomeSectionHeader(title: title),
-        const SizedBox(height: AppSpacing.sm),
-        if (isWaitingForPage) AppSkeleton(child: list) else list,
-        const SizedBox(height: AppSpacing.md),
-        if (showBottomDivider) ...[
-          GlobalBrandsMarquee(
-            onBrandTap: onBrandTap,
-            startIndex: (shelfIndex * 7) + 9,
-            reverse: true,
-          ),
-          const SizedBox(height: AppSpacing.md),
-        ],
-      ],
-    );
-  }
-}
-
-/// Minimal, high-clarity section header strictly adhering to our design system.
-class _HomeSectionHeader extends StatelessWidget {
-  const _HomeSectionHeader({required this.title});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: AppSpacing.pageHorizontal,
-      child: Row(
-        children: [
-          Container(
-            width: 3,
-            height: 17,
-            decoration: BoxDecoration(
-              color: AppColors.primary,
-              borderRadius: BorderRadius.circular(AppRadii.pill),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: SectionDesign.titleSize,
-                fontWeight: SectionDesign.titleWeight,
-                color: SectionDesign.titleColor,
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

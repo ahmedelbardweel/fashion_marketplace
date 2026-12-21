@@ -68,6 +68,7 @@ flutter:
     - .env
     - assets/images/app_logo.png
     - assets/images/app_icons/
+    - assets/images/categories/
     - assets/images/tryon_body_model_slim.png
     - assets/images/tryon_body_model.png
     - assets/images/tryon_body_model_plus.png

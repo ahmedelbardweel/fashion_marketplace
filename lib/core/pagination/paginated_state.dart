@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Standard batch size requested per product fetch across all roles.
-const int kProductPageSize = 18;
+const int kProductPageSize = 6;
 
 /// Result returned by a single paginated repository request.
 class PaginatedPage<T> {
